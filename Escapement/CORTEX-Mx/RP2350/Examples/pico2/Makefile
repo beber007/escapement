@@ -137,7 +137,9 @@ $(shell mkdir -p $(B))
 # KERNEL=PA in the same directory), the objects are removed and made again rather than
 # linked as they were, which the dependencies of -MMD do not see; removed, not dated, since
 # make 3.81, macOS's, dates to the second (a review, 2026-10-11).
-FLAGS := $(CFLAGS) $(AFLAGS)
+# The 32.768 kHz oscillator outside the chip, on EXT_CLOCK_PIN (DormantPico2.c).
+EXT_CLOCK_PIN ?= 20
+FLAGS := $(CFLAGS) $(AFLAGS) EXT_CLOCK_PIN=$(EXT_CLOCK_PIN)
 # Not under make -n, which only prints: tools/check_order_mutants.sh asks it for the
 # commands of other kernels, and the images of this one went with them (2026-10-11).
 ifeq (,$(findstring n,$(firstword -$(MAKEFLAGS))))
@@ -158,7 +160,7 @@ all: $(B)/TaskLEDPico2.elf $(B)/UARTEchoPico2.elf $(B)/TestTimerEventPico2.elf \
      $(B)/UARTSendersPico2.elf $(B)/SleepPico2.elf $(B)/IdlePico2.elf \
      $(B)/StackGuardPico2.elf $(B)/LposcPico2.elf $(B)/DormantPico2.elf \
      $(B)/DormantCalAsleepPico2.elf $(B)/AwakeCalAsleepPico2.elf \
-     $(B)/RoscCalAsleepPico2.elf $(B)/LatencyPico2.elf
+     $(B)/RoscCalAsleepPico2.elf $(B)/LatencyPico2.elf $(B)/DormantExtPico2.elf
 ifeq ($(LIVE),4)
 all: $(B)/LiveTasksPico2.elf
 endif
@@ -267,6 +269,8 @@ $(B)/RoscCalAsleepPico2.o : DormantPico2.c
 	$(CC) $(CFLAGS) -DCAL_ASLEEP_CLOCKS -DSLEEP_ON_ROSC $(INCLUDE_ESCAPEMENT) -o $@ $<
 $(B)/LatencyPico2.o : LatencyPico2.c
 	$(CC) $(CFLAGS) $(INCLUDE_ESCAPEMENT) -o $@ $<
+$(B)/DormantExtPico2.o : DormantPico2.c
+	$(CC) $(CFLAGS) -DEXT_CLOCK=$(EXT_CLOCK_PIN) $(INCLUDE_ESCAPEMENT) -o $@ $<
 $(B)/UARTEchoPico2.o : UARTEchoPico2.c
 	$(CC) $(CFLAGS) $(INCLUDE_ESCAPEMENT) -o $@ $<
 $(B)/UARTSendersPico2.o : UARTSendersPico2.c
@@ -314,6 +318,8 @@ $(B)/RoscCalAsleepPico2.elf : $(COMMON) $(B)/RoscCalAsleepPico2.o
 	$(CC) $(LDFLAGS) -o $@ $(COMMON) $(B)/RoscCalAsleepPico2.o -T$(LINKERFILE) -lgcc
 $(B)/LatencyPico2.elf : $(COMMON) $(B)/LatencyPico2.o
 	$(CC) $(LDFLAGS) -o $@ $(COMMON) $(B)/LatencyPico2.o -T$(LINKERFILE) -lgcc
+$(B)/DormantExtPico2.elf : $(COMMON) $(B)/DormantExtPico2.o
+	$(CC) $(LDFLAGS) -o $@ $(COMMON) $(B)/DormantExtPico2.o -T$(LINKERFILE) -lgcc
 $(B)/UARTEchoPico2.elf : $(COMMON) $(B)/Escapement_UART.o $(B)/UARTEchoPico2.o
 	$(CC) $(LDFLAGS) -o $@ $(COMMON) $(B)/Escapement_UART.o $(B)/UARTEchoPico2.o -T$(LINKERFILE) -lgcc
 $(B)/UARTSendersPico2.elf : $(COMMON) $(B)/Escapement_UART.o $(B)/UARTSendersPico2.o

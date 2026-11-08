@@ -26,6 +26,12 @@
 ** awake, the clocks as asleep, the control of what DORMANT itself adds. Built with
 ** SLEEP_ON_ROSC, clk_sys goes to the ring oscillator for the sleep, which DORMANT stops
 ** instead of the crystal, left running: whether the crystal stopping is what moves LPOSC.
+** Built with EXT_CLOCK, DormantExtPico2 (make EXT_CLOCK_PIN=20, the default), a 32.768 kHz
+** oscillator outside the chip on that pin, 12, 14, 20 or 22, takes LPOSC's place as the
+** low-power clock (POWMAN_EXT_TIME_REF_DRIVE_LPCK, RP2350 datasheet 12.10.7), for the
+** timer and for clk_ref asleep: the next step of issue #6. The calibration then measures
+** that oscillator against the crystal. Without a clock on the pin, the timer never starts
+** and the image stops in StartTimer, cycles done 0.
 **
 ** Results, in words: 0 marker, 1 cycles done, 2 LPOSC's frequency found, in 1/65536 kHz.
 ** Platform version: RP2350 (Raspberry Pi Pico 2).
@@ -56,6 +62,9 @@
 #define IO_BANK0_CTRL(p)  *((volatile UINT32 *)(0x40028000 + 0x04 + 8 * (p)))
 #define PADS_BANK0_GPIO(p) *((volatile UINT32 *)(0x40038000 + 0x04 + 4 * (p)))
 #define PADS_ISO_BIT      (1u << 8)
+#define PADS_IE_BIT       (1u << 6)
+#define PADS_PUE_BIT      (1u << 3)
+#define PADS_PDE_BIT      (1u << 2)
 #define FUNCSEL_UART      2u
 #define UART0_BASE        0x40070000
 #define UART0_DR          *((volatile UINT32 *)(UART0_BASE + 0x00))
@@ -104,6 +113,23 @@
 #define TIMER_ALARM       (1u << 6)
 #define TIMER_USE_LPOSC   (1u << 8)
 #define TIMER_USING_LPOSC (1u << 17)
+#define POWMAN_EXT_TIME_REF   *((volatile UINT32 *)(POWMAN_BASE + 0x4C))  /* with TIMER_RUN 0 */
+#define EXT_TIME_REF_DRIVE_LPCK (1u << 4)
+
+#if defined(EXT_CLOCK)
+   /* SOURCE_SEL: 0 GPIO 12, 1 GPIO 20, 2 GPIO 14, 3 GPIO 22 (powman.h). */
+   #if EXT_CLOCK == 12
+      #define EXT_SOURCE  0u
+   #elif EXT_CLOCK == 20
+      #define EXT_SOURCE  1u
+   #elif EXT_CLOCK == 14
+      #define EXT_SOURCE  2u
+   #elif EXT_CLOCK == 22
+      #define EXT_SOURCE  3u
+   #else
+      #error "EXT_CLOCK must be GPIO 12, 14, 20 or 22"
+   #endif
+#endif
 
 volatile UINT32 Results[3];
 
@@ -137,6 +163,16 @@ int main(void)
   Results[1] = 0;
   /* The nominal 32.768 kHz Calibrate measures against, whatever a previous image left. */
   POWMAN_TIMER = POWMAN_KEY | TIMER_USE_LPOSC;
+#if defined(EXT_CLOCK)
+  /* The pin an input with its pull-up, the DS3231's 32K output being open drain; the
+  ** timer stopped by the write above. POWMAN keeps the choice across a reset of the
+  ** processors, so each image writes it. */
+  PADS_BANK0_GPIO(EXT_CLOCK) = (PADS_BANK0_GPIO(EXT_CLOCK) | PADS_IE_BIT | PADS_PUE_BIT)
+                               & ~(PADS_ISO_BIT | PADS_PDE_BIT);
+  POWMAN_EXT_TIME_REF = POWMAN_KEY | EXT_TIME_REF_DRIVE_LPCK | EXT_SOURCE;
+#else
+  POWMAN_EXT_TIME_REF = POWMAN_KEY;
+#endif
   POWMAN_LPOSC_KHZ_INT = POWMAN_KEY | 32u;
   POWMAN_LPOSC_KHZ_FRAC = POWMAN_KEY | 0xC49Cu;
   StartTimer(0);
