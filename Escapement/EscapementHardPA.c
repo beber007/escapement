@@ -858,12 +858,10 @@ void _OSTimerInterruptHandler(void)
               ** and a task preempting one slowed down on the slack got it whole again. */
               if ((DMSlackAmount -= currentTime - LastRemainingWorkUpdate) < 0)
                  DMSlackAmount = 0;
-              /* As under the other policies, not while the context of the task that ran
-              ** is not to be saved: that task ended or was suspended, and no task has run
-              ** since the last update of the work. _OSActiveTask is then the next task
-              ** to run, to start or to resume. An interrupt entering the handler before
-              ** the context switch took that time from its work (#107). */
-              if (!_OSNoSaveContext && _OSActiveTask != OSQueueTail)
+              /* As under the other policies, only for a task that ran since the last
+              ** update of the work (#107, #121). */
+              if (!_OSNoSaveContext && (_OSActiveTask->TaskState & STATE_RUNNING) &&
+                  _OSActiveTask != OSQueueTail)
                  UpdateRemainingWork(_OSActiveTask,SavedCurrentSpeed,currentTime);
               LastRemainingWorkUpdate = currentTime;
            }
@@ -876,8 +874,22 @@ void _OSTimerInterruptHandler(void)
            }
         #elif POWER_MANAGEMENT != NONE
            /* Only a periodic task has work to update: testing TASKTYPE_BLOCKING leaves out
-           ** both the event-driven tasks and the idle task, which carries the flag too. */
-           if (!_OSNoSaveContext && (_OSActiveTask->TaskState & TASKTYPE_BLOCKING) == 0)
+           ** both the event-driven tasks and the idle task, which carries the flag too.
+           ** And only one that ran since the last update. An interrupt can enter the
+           ** handler before the context switch that follows a pass. When the task that
+           ** ran ended or was suspended, its context is not to be saved (_OSNoSaveContext),
+           ** and _OSActiveTask is the next to start or to resume (#107). Otherwise the
+           ** pass elected an instance just released over the interrupted task, and it is
+           ** not yet STATE_RUNNING, which only the context switch sets: a task preempted
+           ** before comes back to the head only through an end or a suspension, which set
+           ** _OSNoSaveContext. The update took the time since that pass from the work of
+           ** that instance, which had not run (#121). A window is left: the context switch
+           ** clears _OSNoSaveContext or sets STATE_RUNNING a few instructions before the
+           ** task runs. An interrupt above the switch that enters the handler there takes
+           ** the time since the last update from that task, however long the switch was
+           ** delayed. */
+           if (!_OSNoSaveContext && (_OSActiveTask->TaskState & STATE_RUNNING) &&
+               (_OSActiveTask->TaskState & TASKTYPE_BLOCKING) == 0)
               UpdateRemainingWork(_OSActiveTask,SavedCurrentSpeed,currentTime);
         #endif
         /* Process pending event-driven tasks found in the RescheduleSynchronousTaskList. */
