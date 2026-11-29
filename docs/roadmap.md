@@ -500,6 +500,24 @@ and, from "Not in 0.1", #18, #19 and #20. The items done are kept below, under D
 
 ### Issues closed
 
+- **DM_SLACK charges no work to a task that has not run (#107), 2026-11-29.** Under
+  DM_SLACK, the timer's handler took the time since the last update from the work of
+  `_OSActiveTask` whenever no slack was pending. The other policies skip that update
+  while `_OSNoSaveContext` is set. An interrupt can enter the handler after a task ends
+  (`OSEndTask`) or is suspended, and before the context switch. `_OSActiveTask` is then
+  the next task, which has not run, and it lost that time from its work. The issue named
+  the suspension only; the host test found the end of a task too. In `suspendagain` on
+  `main`, 268 instances started short of their work, 67 of them periodic. DM_SLACK now
+  tests `_OSNoSaveContext` as the other policies do. `suspendagain` and
+  `suspendaloneagain` fail on `main` under DM_SLACK and pass on the fix, and the 14
+  other builds pass both. The three mutants of the line changed are killed. The tests
+  had let it pass: no test entered the handler after a task ended or was suspended and
+  before the switch, and the host clears `_OSNoSaveContext` before it serves a pending
+  soft timer interrupt. `differential.py` gave the same traces on `main` and on the fix,
+  for 1,000 sets and 300 that overrun, under DM_SLACK (2026-11-29): its runs never take
+  an interrupt in that window. The images under NONE, OTE, DRA and DR_OTE are the same
+  as `main`'s, byte for byte (Pico and NUCLEO-U385, 96 images). How often the window is
+  met on a board was not measured.
 - **DRA's simulation brought up to date before each insertion (#108), 2026-11-29.**
   Under DRA and DR_OTE, the timer's handler brought the simulation up to date before an
   insertion only if the head of the ready queue changed, and once a pass at most. A task

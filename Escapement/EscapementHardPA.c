@@ -858,7 +858,12 @@ void _OSTimerInterruptHandler(void)
               ** and a task preempting one slowed down on the slack got it whole again. */
               if ((DMSlackAmount -= currentTime - LastRemainingWorkUpdate) < 0)
                  DMSlackAmount = 0;
-              if (_OSActiveTask != OSQueueTail)
+              /* As under the other policies, not while the context of the task that ran
+              ** is not to be saved: that task ended or was suspended, and no task has run
+              ** since the last update of the work. _OSActiveTask is then the next task
+              ** to run, to start or to resume. An interrupt entering the handler before
+              ** the context switch took that time from its work (#107). */
+              if (!_OSNoSaveContext && _OSActiveTask != OSQueueTail)
                  UpdateRemainingWork(_OSActiveTask,SavedCurrentSpeed,currentTime);
               LastRemainingWorkUpdate = currentTime;
            }

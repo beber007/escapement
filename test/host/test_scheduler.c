@@ -456,6 +456,13 @@ static void Dispatch(HostTCB *task)
      MeasureSwitch(task);
 }
 
+/* BeforeSwitchHook: Called where a task has ended or been suspended, its context not to
+** be saved, before the context switch that follows (suspendagain, #107). */
+static void (*BeforeSwitchHook)(void) = NULL;
+#if defined(ESCAPEMENT_VERSION_HARD_PA) && POWER_MANAGEMENT == DM_SLACK
+   static unsigned StartedCharged = 0;
+#endif
+
 static void RunElected(HostTCB *interrupted)
 {
   BOOL started = FALSE;
@@ -467,6 +474,14 @@ static void RunElected(HostTCB *interrupted)
      if (task == NULL || task == IdleTCB || task == interrupted)
         break;
      ElectedNoZombie(task, FALSE);
+     #if defined(ESCAPEMENT_VERSION_HARD_PA) && POWER_MANAGEMENT == DM_SLACK
+        /* An instance that starts has its whole work left, nothing having run it (#107).
+        ** A task that resumes is not checked: its work left is known only to the kernel.
+        ** Under the other policies the work lies past the fields HostTCB mirrors. */
+        if (BeforeSwitchHook != NULL && !(task->TaskState & 0x01) &&
+            task->RemainingWork != task->WCET)
+           StartedCharged += 1;
+     #endif
      Dispatch(task);
      if (IsLate(task, HostClockNow()))
         LateArrivals += 1;
@@ -492,6 +507,8 @@ static void RunElected(HostTCB *interrupted)
             (!_OSNoSaveContext || HostContextSwitchesRequested == asked))
            EndBreaks += 1;
      }
+     if (BeforeSwitchHook != NULL)  /* an interrupt after OSEndTask, before the switch */
+        BeforeSwitchHook();
      _OSNoSaveContext = FALSE;
      if (!ReadyQueueHolds()) {
         QueueBreaks += 1;
@@ -538,6 +555,8 @@ static void SoftTimerNow(void)
   SoftTimerServed += 1;
   Finalize();
   TimerHandler();
+  if (BeforeSwitchHook != NULL)
+     BeforeSwitchHook();
   if (_OSNoSaveContext)
      longjmp(TaskFrame, 1);
   memcpy(frame, TaskFrame, sizeof frame);
@@ -1415,7 +1434,43 @@ static void SoftTimerSecondTurn(void)
   HostTimeReadHook = AdvanceOnce;
   SoftTimerNow();
 }
+/* The modes suspendagain and suspendaloneagain: an interrupt raises the soft timer
+** interrupt 3 ticks after a task ends (OSEndTask) or the handler suspends it, before the
+** context switch that would start the next: the handler is entered with that task at
+** the head of the ready queue, the context of the one ended not yet discarded
+** (_OSNoSaveContext). Under DM_SLACK that entry took its 3 ticks from the work of the
+** task, which had not run (#107). */
+static unsigned EnteredAgain = 0;
+static void SoftTimerAgain(void)
+{
+  if (!_OSNoSaveContext)
+     return;
+  EnteredAgain += 1;
+  HostAdvanceBy(3);
+  HostSoftTimerRequests += 1;
+  SoftTimerServed += 1;
+  Finalize();
+  TimerHandler();
+}
 static unsigned SuspendRuns, SuspendBreaks, SuspendChain;
+
+/* CheckEnteredAgain: In the modes suspendagain and suspendaloneagain, that the handler
+** was entered before the switch, and that each instance started with its whole work. */
+static void CheckEnteredAgain(void)
+{
+  char label[80];
+  if (BeforeSwitchHook == NULL)
+     return;
+  snprintf(label, sizeof label, "  the handler entered again before the switch: %u times",
+           EnteredAgain);
+  Check(label, EnteredAgain > 0);
+  #if defined(ESCAPEMENT_VERSION_HARD_PA) && POWER_MANAGEMENT == DM_SLACK
+     snprintf(label, sizeof label, "  each instance started with its whole work: %u not",
+              StartedCharged);
+     Check(label, StartedCharged == 0);
+  #endif
+}
+
 static void SuspendingTask(void *event)
 {
   SuspendRuns += 1;
@@ -1482,6 +1537,7 @@ static void TestSuspend(void)
   Check(label, SuspendRuns + 2 >= 2 * ToSuspending.Runs && SuspendRuns <= 2 * ToSuspending.Runs);
   Check("  the ready queue stays whole", QueueBreaks == 0);
   Check("  no deadline missed", LateArrivals == 0);
+  CheckEnteredAgain();
   snprintf(label, sizeof label, "  each instance measured and simulated apart: %u breaks",
            SuspendBreaks);
   Check(label, SuspendBreaks == 0);
@@ -1511,6 +1567,7 @@ static void TestSuspendAlone(void)
            SuspendRuns, ToSuspending.Runs);
   Check(label, SuspendRuns + 10 >= 10 * ToSuspending.Runs && SuspendRuns <= 10 * ToSuspending.Runs);
   Check("  the ready queue stays whole", QueueBreaks == 0);
+  CheckEnteredAgain();
   snprintf(label, sizeof label, "  each instance measured and simulated apart: %u breaks",
            SuspendBreaks);
   Check(label, SuspendBreaks == 0);
@@ -4743,6 +4800,14 @@ int main(int argc, char *argv[])
   }
   else if (argc > 1 && strcmp(argv[1], "suspendaloneturn") == 0) {
      SuspendSecondTurn = TRUE;
+     TestSuspendAlone();
+  }
+  else if (argc > 1 && strcmp(argv[1], "suspendagain") == 0) {
+     BeforeSwitchHook = SoftTimerAgain;
+     TestSuspend();
+  }
+  else if (argc > 1 && strcmp(argv[1], "suspendaloneagain") == 0) {
+     BeforeSwitchHook = SoftTimerAgain;
      TestSuspendAlone();
   }
 #if defined(ESCAPEMENT_VERSION_HARD_PA) && (POWER_MANAGEMENT == DRA || POWER_MANAGEMENT == DR_OTE)
