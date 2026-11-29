@@ -1428,18 +1428,25 @@ static void SuspendingTask(void *event)
         SuspendBreaks += 1;
   #endif
   #if defined(ESCAPEMENT_VERSION_HARD_PA) && (POWER_MANAGEMENT == DRA || POWER_MANAGEMENT == DR_OTE)
-     if (_OSActiveTask->CompletionTime != _OSActiveTask->WCET)
-        SuspendBreaks += 1;
      /* The instance is in the simulation when it starts: the handler had removed it there
-     ** before it charged the time of the one ended (#102). */
+     ** before it charged the time of the one ended (#102). Started late, in the modes
+     ** that turn the handler's loop, it is charged the ticks since its release, which
+     ** the simulation, brought up to date at the end of the pass, gives its head, here
+     ** this instance: its WCET of 1 runs out in those 3, and it leaves the simulation.
+     ** The handler skipped that update once it had made one in the pass, and chose the
+     ** speed on a simulation 3 ticks behind (#108). Those modes no longer see an instance
+     ** never inserted: the modes without the turn do. */
      {
         HostTCB *t = _OSQueueHead;
         BOOL in = FALSE;
         int n = 0;
+        INT32 since = HostClockNow() - _OSActiveTask->CurrentArrivalTimeLow;
         while ((t = t->NextSim) != IdleTCB && n++ <= MAX_TASKS + 1)
            if (t == _OSActiveTask)
               in = TRUE;
-        if (!in)
+        if (since == 0 ? !in || _OSActiveTask->CompletionTime != _OSActiveTask->WCET
+                       : in ? _OSActiveTask->CompletionTime != _OSActiveTask->WCET - since
+                            : since < _OSActiveTask->WCET)
            SuspendBreaks += 1;
      }
   #elif defined(ESCAPEMENT_VERSION_HARD_PA) && POWER_MANAGEMENT == DM_SLACK
@@ -2903,6 +2910,92 @@ static void TestSuspendSim(void)
   Check(label, (_OSActiveTask->TaskState & TASKTYPE_BLOCKING) && Timed[2].Ends == 1 &&
                _OSActiveTask->CompletionTime == _OSActiveTask->WCET);
 }
+
+/* TestSimOrder: A task of WCET 10 every 100 takes 55 at its second instance, released at
+** 100 while a task of WCET 200, deadline 1000, ended after 5 is still a zombie in the
+** simulation queue. At 150 a task of WCET 60 and deadline 150 arrives behind the first,
+** still running: the head of the ready queue does not change. The 50 ticks since 100
+** belong to the first task's 10, then to the zombie. The handler brought the simulation
+** up to date only after the insertion, where the new instance sorts ahead of the zombie:
+** it entered with 20 of its 60, the zombie kept 170 in place of 130 (#108). The mode
+** simorderevent signals an event-driven task of the same WCET and workload 150 at 150,
+** released by the list of tasks to reschedule. */
+static void TestSimOrder(BOOL event)
+{
+  HostTCB *task, *released = NULL, *zombie = NULL;
+  char label[96];
+  unsigned steps;
+  BOOL inSim = FALSE;
+  TimedRun = TIMED_BUSY;
+  CreateTimedTask(10, 100, 100, 55, 1);
+  if (event) {
+     TimedTask *timed = &Timed[NbTimed++];
+     timed->WCET = 60;
+     timed->Only = -1;
+     timed->Work = timed->WCET * 256;
+     timed->Event = OSCreateEventDescriptor();
+     OSCreateSynchronousTask(TimedTaskCode, 60, 150, (UINT8)((60 * 256 + 150 - 1) / 150),
+                             timed->Event, timed);
+     SignalAt[NbSignals] = 150;
+     SignalTo[NbSignals++] = timed->Event;
+  }
+  else
+     CreateTimedTask(60, 150, 150, 0, -1);
+  CreateTimedTask(200, 1000, 1000, 5, -1);
+  StartKernel(NULL, NULL);
+  RunTimed(event ? 151 : 150);
+  for (task = _OSQueueHead; (task = task->Next[0]) != IdleTCB; )
+     if (task->Argument == &Timed[1])
+        released = task;
+  task = _OSQueueHead;
+  for (steps = 0; steps <= MAX_TASKS + 1 && (task = task->NextSim) != IdleTCB; steps += 1) {
+     if (task == released)
+        inSim = TRUE;
+     if (task->Argument == &Timed[2])
+        zombie = task;
+  }
+  printf("\nA release behind a task past its WCET, a zombie behind both in the simulation\n\n");
+  snprintf(label, sizeof label, "  the new instance enters the simulation whole: %d of 60",
+           released != NULL ? (int)released->CompletionTime : -1);
+  Check(label, released != NULL && _OSActiveTask->Argument == &Timed[0] && inSim &&
+               steps <= MAX_TASKS + 1 && released->CompletionTime == released->WCET);
+  /* The event-driven task's server drains part of that time as its excess. */
+  if (!event) {
+     snprintf(label, sizeof label, "  the zombie charged the 40 past the first task: %d of 130",
+              zombie != NULL ? (int)zombie->CompletionTime : -1);
+     Check(label, zombie != NULL && zombie->CompletionTime == 130);
+  }
+}
+
+/* TestSimBehind: The simulation keeps an instance past the release of the next one only
+** when it misses that instance's deadline: the WCETs declared overload the processor,
+** which the kernel does not refuse. A task of WCET 80, deadline 90 every 1000, and one
+** of WCET 30 every 100 ask 110 of the first 100 ticks; each takes 5. At 100 the second
+** task's previous instance still has 10 in the simulation: the insertion must take it
+** out on the way rather than link the task twice, which loops the queue. */
+static void TestSimBehind(void)
+{
+  HostTCB *task, *released = NULL;
+  char label[96];
+  unsigned steps, seen = 0;
+  TimedRun = TIMED_BUSY;
+  CreateTimedTask(30, 100, 100, 5, -1);
+  CreateTimedTask(80, 1000, 90, 5, -1);
+  StartKernel(NULL, NULL);
+  RunTimed(100);
+  for (task = _OSQueueHead; (task = task->Next[0]) != IdleTCB; )
+     if (task->Argument == &Timed[0])
+        released = task;
+  task = _OSQueueHead;
+  for (steps = 0; steps <= MAX_TASKS + 1 && (task = task->NextSim) != IdleTCB; steps += 1)
+     if (task == released)
+        seen += 1;
+  printf("\nAn instance released while the simulation still holds the one before\n\n");
+  snprintf(label, sizeof label, "  the new instance once in the simulation, whole: %u, %d of 30",
+           seen, released != NULL ? (int)released->CompletionTime : -1);
+  Check(label, released != NULL && steps <= MAX_TASKS + 1 && seen == 1 &&
+               released->CompletionTime == released->WCET);
+}
 #endif
 
 #if defined(ESCAPEMENT_VERSION_HARD_PA) && POWER_MANAGEMENT == DM_SLACK
@@ -3111,13 +3204,14 @@ static void TestTimes(void)
 #endif
 
 /* TestSimStale: Under DRA and DR_OTE a task ending early leaves its entry in the simulation
-** queue until the simulation, which runs every instance for its WCET, has used it up; and
-** the simulation is brought up to date at an arrival only if the head of the ready queue
-** changes. A task of 30 every 100 ends after 5, then a task of 140 every 1000, deadline
-** 150, runs on: at 100 the first arrives behind it, its previous instance still in the
-** simulation queue, which the insertion must take out rather than link it twice. Both
-** tasks keep their deadlines under every kernel, and under DRA and DR_OTE the simulation
-** queue stays whole. */
+** queue until the simulation, which runs every instance for its WCET, has used it up. A
+** task of 30 every 100 ends after 5, then a task of 140 every 1000, deadline 150, runs
+** on: at 100 the first arrives behind it. The simulation was brought up to date at an
+** arrival only if the head of the ready queue changed, and the previous instance was
+** still in the simulation queue, which the insertion must take out rather than link it
+** twice; brought up to date before each insertion since #108, it has used that instance
+** up, and simbehind takes that path. Both tasks keep their deadlines under every kernel,
+** and under DRA and DR_OTE the simulation queue stays whole. */
 static void TestSimStale(void)
 {
   char label[96];
@@ -4654,6 +4748,12 @@ int main(int argc, char *argv[])
 #if defined(ESCAPEMENT_VERSION_HARD_PA) && (POWER_MANAGEMENT == DRA || POWER_MANAGEMENT == DR_OTE)
   else if (argc > 1 && strcmp(argv[1], "suspendsim") == 0)
      TestSuspendSim();
+  else if (argc > 1 && strcmp(argv[1], "simorder") == 0)
+     TestSimOrder(FALSE);
+  else if (argc > 1 && strcmp(argv[1], "simorderevent") == 0)
+     TestSimOrder(TRUE);
+  else if (argc > 1 && strcmp(argv[1], "simbehind") == 0)
+     TestSimBehind();
 #endif
   else if (argc > 1 && strcmp(argv[1], "signalinside") == 0)
      TestSignalInside();
