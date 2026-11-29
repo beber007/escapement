@@ -90,6 +90,10 @@ KERNEL_pa_dmslack = $(PA)
 
 $(shell mkdir -p $(BUILD))
 
+# endagain and suspendedagain are left out of the builds that measure times (_wcet),
+# in the case of run below: the 3 ticks they add after an end count in the time of the
+# instance ended until the switch, as on the target, and the check of the times read
+# would see them.
 run: $(BUILDS:%=$(BUILD)/test_scheduler_%) $(IPC:%=$(BUILD)/test_ipc_%)
 	@for b in $(BUILDS); do \
 	   echo; echo "=== $$b"; \
@@ -149,7 +153,9 @@ run: $(BUILDS:%=$(BUILD)/test_scheduler_%) $(IPC:%=$(BUILD)/test_ipc_%)
 	                      ./$(BUILD)/test_scheduler_$$b firmoverload && \
 	                      ./$(BUILD)/test_scheduler_$$b firmoverloadinstances || exit 1;; esac; \
 	   case $$b in soft_dm|soft_dm_wcet) ./$(BUILD)/test_scheduler_$$b firmeventahead || exit 1;; esac; \
-	   case $$b in *_wcet) ./$(BUILD)/test_scheduler_$$b wcet || exit 1;; esac; \
+	   case $$b in *_wcet) ./$(BUILD)/test_scheduler_$$b wcet || exit 1;; \
+	               *) ./$(BUILD)/test_scheduler_$$b endagain && \
+	                  ./$(BUILD)/test_scheduler_$$b suspendedagain || exit 1;; esac; \
 	   case $$b in *_live|*_live_wcet) ./$(BUILD)/test_scheduler_$$b live && \
 	                      ./$(BUILD)/test_scheduler_$$b livewrap && \
 	                      ./$(BUILD)/test_scheduler_$$b liveonly && \

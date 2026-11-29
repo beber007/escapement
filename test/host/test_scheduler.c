@@ -511,7 +511,8 @@ static void RunElected(HostTCB *interrupted)
      ElectedNoZombie(task, FALSE);
      #ifdef HOST_REMAINING_WORK
         /* An instance that starts has its whole work left, nothing having run it (#107).
-        ** A task that resumes is not checked: its work left is known only to the kernel. */
+        ** A task that resumes is not checked here: endagain and suspendedagain check it in
+        ** RunTimedUntil, where tasks preempt one another (#124). */
         if (BeforeSwitchHook != NULL && !(task->TaskState & 0x01) &&
             (POWER_MANAGEMENT == DM_SLACK || !(task->TaskState & TASKTYPE_BLOCKING)) &&
             task->RemainingWork != task->WCET)
@@ -2101,6 +2102,60 @@ static void EnterAgainIfElected(HostTCB *before)
   TimerHandler();
 }
 
+/* The mode endagain: an interrupt raises the soft timer interrupt 3 ticks after a task
+** ends, before the context switch, _OSNoSaveContext still set as on the target. The task
+** at the head of the ready queue has not run since: an instance not yet started, or a
+** task preempted before, which resumes. Each must keep the work it had, the one that
+** resumes the work it had when it was preempted. The test of _OSNoSaveContext in the
+** handler is all that keeps the second (#107, #124). Not when a signal or a timer event
+** falls within those ticks. */
+static BOOL EndedAgain = FALSE;
+static unsigned EndedEntries = 0;
+#ifdef HOST_REMAINING_WORK
+   static BOOL Preempted[TIMED_TASKS], EnteredOver[TIMED_TASKS];
+   static INT32 PreemptedWork[TIMED_TASKS], PreemptedArrival[TIMED_TASKS];
+   static unsigned ResumedChecked = 0, ResumedCharged = 0;
+#endif
+static void EnterAgainIfEnded(void)
+{
+  if (!EndedAgain || !_OSNoSaveContext || HostTicksToNextEvent() <= 3 ||
+      (NextSignal < NbSignals && SignalAt[NextSignal] - TimedNow() <= 3))
+     return;
+  EndedEntries += 1;
+  HostAdvanceBy(3);
+  HostSoftTimerRequests += 1;
+  SoftTimerServed += 1;
+  Finalize();
+  #ifdef HOST_REMAINING_WORK
+     /* The task at the head once the one ended is gone is the one the entry could charge:
+     ** its resume is checked only then. */
+     if (_OSActiveTask != IdleTCB) {
+        int i = (int)((TimedTask *)_OSActiveTask->Argument - Timed);
+        if (Preempted[i])
+           EnteredOver[i] = TRUE;
+     }
+  #endif
+  TimerHandler();
+}
+
+/* NotePreempted: After a pass, the work left of the task it preempted, still running. */
+static void NotePreempted(HostTCB *before)
+{
+  #ifdef HOST_REMAINING_WORK
+     if (EndedAgain && before != IdleTCB && _OSActiveTask != before &&
+         (before->TaskState & 0x01) &&                               /* STATE_RUNNING */
+         (POWER_MANAGEMENT == DM_SLACK || !(before->TaskState & TASKTYPE_BLOCKING))) {
+        int i = (int)((TimedTask *)before->Argument - Timed);
+        Preempted[i] = TRUE;
+        EnteredOver[i] = FALSE;
+        PreemptedWork[i] = before->RemainingWork;
+        PreemptedArrival[i] = before->NextArrivalTimeLow;
+     }
+  #else
+     (void)before;
+  #endif
+}
+
 /* RunTimedUntil: The loop of RunTimed, which an interrupt inside the kernel enters again
 ** to run the tasks it elected, until the one it interrupted is elected again. */
 static void RunTimedUntil(INT32 duration, HostTCB *interrupted)
@@ -2119,8 +2174,9 @@ static void RunTimedUntil(INT32 duration, HostTCB *interrupted)
         NextSignal += 1;
         OSScheduleSuspendedTask(SignalTo[NextSignal - 1] != NULL ? SignalTo[NextSignal - 1]
                                                                  : SignalEvent);
-        if (ElectedAgain) {
+        if (ElectedAgain || EndedAgain) {
            ServeSoftTimer();           /* the soft timer interrupt it raises */
+           NotePreempted(before);
            EnterAgainIfElected(before);
         }
         continue;                      /* else the soft timer interrupt it raises is served */
@@ -2136,10 +2192,22 @@ static void RunTimedUntil(INT32 duration, HostTCB *interrupted)
         #ifdef HOST_REMAINING_WORK
            /* An instance that starts has its whole work left, nothing having run it. Only
            ** DM_SLACK keeps the work of an event-driven task where HostTCB mirrors it. */
-           if (ElectedAgain && !(active->TaskState & 0x01) &&
+           if ((ElectedAgain || EndedAgain) && !(active->TaskState & 0x01) &&
                (POWER_MANAGEMENT == DM_SLACK || !(active->TaskState & TASKTYPE_BLOCKING)) &&
                active->RemainingWork != active->WCET)
               ElectedCharged += 1;
+        #endif
+        #ifdef HOST_REMAINING_WORK
+           {
+              int i = (int)(task - Timed);
+              if (Preempted[i] && EnteredOver[i] && (active->TaskState & 0x01) &&
+                  active->NextArrivalTimeLow == PreemptedArrival[i]) {
+                 ResumedChecked += 1;
+                 if (active->RemainingWork != PreemptedWork[i])
+                    ResumedCharged += 1;
+              }
+              Preempted[i] = EnteredOver[i] = FALSE;
+           }
         #endif
         Dispatch(active);
         if (task->PeriodLowOnly && !task->Started) {
@@ -2188,6 +2256,7 @@ static void RunTimedUntil(INT32 duration, HostTCB *interrupted)
            HostAwaitHook = await;
            HostCompilerBarrierHook = NULL;
            HostTimeReadHook = NULL;
+           EnterAgainIfEnded();
            _OSNoSaveContext = FALSE;   /* the context switch that follows clears it */
            if (TimedNow() != now + step)
               continue;                /* the clock moved inside: its event is served */
@@ -2208,6 +2277,8 @@ static void RunTimedUntil(INT32 duration, HostTCB *interrupted)
         if (TraceOut != NULL)
            fprintf(TraceOut, "I %d\n", TimedNow());
         TimerHandler();
+        if (!ended)
+           NotePreempted(active);
         /* Not after an end: the host clears _OSNoSaveContext before this pass, where the
         ** target enters with it set (#107) or with the next task switched to. */
         if (!ended)
@@ -3019,8 +3090,10 @@ static void TestTrace(INT32 duration, INT32 phase)
 /* TestEventAgain: The mode eventagain, busyagain for an event-driven task: a task of WCET
 ** 30 every 100 runs, and an event-driven task of WCET 10 and deadline 20, signalled at 5,
 ** 105 and 205, preempts it. The handler is entered 3 ticks after the pass that elects it,
-** before the context switch. DM_SLACK took those ticks from its work too (#121). */
-static void TestEventAgain(void)
+** before the context switch. DM_SLACK took those ticks from its work too (#121). The
+** mode suspendedagain enters it instead 3 ticks after the event-driven task suspends:
+** the periodic task resumes, with the work it had when it was preempted (#124). */
+static void TestEventAgain(BOOL suspended)
 {
   TimedTask *timed;
   char label[80];
@@ -3045,19 +3118,35 @@ static void TestEventAgain(void)
      SignalAt[NbSignals] = at;
      SignalTo[NbSignals++] = timed->Event;
   }
-  ElectedAgain = TRUE;
+  if (suspended)
+     EndedAgain = TRUE;
+  else
+     ElectedAgain = TRUE;
   StartKernel(NULL, NULL);
   RunTimed(300);
-  printf("\nAn event-driven task elected, the handler entered again before the switch\n\n");
+  printf(suspended ? "\nAn event-driven task suspended, the handler entered again before the switch\n\n"
+                   : "\nAn event-driven task elected, the handler entered again before the switch\n\n");
   snprintf(label, sizeof label, "  the event-driven task ran each time: %u of 3", timed->Ends);
   Check(label, timed->Ends == 3);
-  snprintf(label, sizeof label, "  the handler entered again after its election: %u of 3",
-           ElectedEventEntries);
-  Check(label, ElectedEventEntries == 3);
+  if (suspended) {
+     snprintf(label, sizeof label, "  the handler entered again after an end: %u times",
+              EndedEntries);
+     Check(label, EndedEntries > 0);
+  }
+  else {
+     snprintf(label, sizeof label, "  the handler entered again after its election: %u of 3",
+              ElectedEventEntries);
+     Check(label, ElectedEventEntries == 3);
+  }
   #ifdef HOST_REMAINING_WORK
      snprintf(label, sizeof label, "  each instance started with its whole work: %u not",
               ElectedCharged);
      Check(label, ElectedCharged == 0);
+     if (suspended) {
+        snprintf(label, sizeof label, "  the periodic task resumed with its work: %u not of %u",
+                 ResumedCharged, ResumedChecked);
+        Check(label, ResumedChecked == 3 && ResumedCharged == 0);
+     }
   #endif
 }
 
@@ -4976,8 +5065,26 @@ int main(int argc, char *argv[])
         Check(label, ElectedCharged == 0);
      #endif
   }
+  else if (argc > 1 && strcmp(argv[1], "endagain") == 0) {
+     char label[80];
+     EndedAgain = TRUE;
+     TestTimed(TIMED_BUSY);
+     snprintf(label, sizeof label, "  the handler entered again after an end: %u times",
+              EndedEntries);
+     Check(label, EndedEntries >= 400);
+     #ifdef HOST_REMAINING_WORK
+        snprintf(label, sizeof label, "  each instance started with its whole work: %u not",
+                 ElectedCharged);
+        Check(label, ElectedCharged == 0);
+        snprintf(label, sizeof label, "  each task resumed with its work: %u not of %u",
+                 ResumedCharged, ResumedChecked);
+        Check(label, ResumedChecked >= 100 && ResumedCharged == 0);
+     #endif
+  }
   else if (argc > 1 && strcmp(argv[1], "eventagain") == 0)
-     TestEventAgain();
+     TestEventAgain(FALSE);
+  else if (argc > 1 && strcmp(argv[1], "suspendedagain") == 0)
+     TestEventAgain(TRUE);
   else if (argc > 1 && strcmp(argv[1], "early") == 0)
      TestTimed(TIMED_EARLY);
   else if (argc > 1 && strcmp(argv[1], "slack") == 0)
