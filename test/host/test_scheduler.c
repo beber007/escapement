@@ -133,7 +133,7 @@ static void ChildExit(int status)
    } HostTCB;
 #elif defined(ESCAPEMENT_VERSION_HARD_PA) && SCHEDULER_REAL_TIME_MODE == DEADLINE_MONOTONIC_SCHEDULING
    /* The power-aware kernel keeps its deadline fields under deadline-monotonic scheduling,
-   ** and under OTE adds the execution time before the cycle counts. */
+   ** and under OTE adds the execution time before the cycle counts, the work left after. */
    typedef struct HostTCB {
      struct HostTCB *Next[2];
      UINT8 TaskState;
@@ -144,13 +144,19 @@ static void ChildExit(int status)
      INT32 PeriodLow;
      INT32 NextDeadline;
      INT32 Deadline;
-     INT32 WCET;
+     #if POWER_MANAGEMENT == OTE
+        INT32 WCET;
+     #endif
      UINT16 PeriodHigh;
      UINT16 NextArrivalTimeHigh;
+     #if POWER_MANAGEMENT == OTE
+        INT32 RemainingWork;
+     #endif
    } HostTCB;
 #elif defined(ESCAPEMENT_VERSION_HARD_PA) && SCHEDULER_REAL_TIME_MODE == EARLIEST_DEADLINE_FIRST_STAR
    /* EDF*, which DRA and DR_OTE impose, keeps the arrival that breaks ties between equal
-   ** deadlines, and those two the link and times of their simulation queue. */
+   ** deadlines, and those two the link and times of their simulation queue. OTE keeps
+   ** the execution time after the deadlines; the work left is at the end. */
    typedef struct HostTCB {
      struct HostTCB *Next[2];
      UINT8 TaskState;
@@ -166,6 +172,30 @@ static void ChildExit(int status)
      INT32 PeriodLow;
      INT32 NextDeadline;
      INT32 Deadline;
+     #if POWER_MANAGEMENT == OTE
+        INT32 WCET;
+     #endif
+     UINT16 PeriodHigh;
+     UINT16 NextArrivalTimeHigh;
+     #if POWER_MANAGEMENT != NONE
+        INT32 RemainingWork;
+     #endif
+   } HostTCB;
+#elif defined(ESCAPEMENT_VERSION_HARD_PA) && POWER_MANAGEMENT == OTE
+   /* OTE under EDF: the execution time after the deadlines, the work left at the end. */
+   typedef struct HostTCB {
+     struct HostTCB *Next[2];
+     UINT8 TaskState;
+     INT32 NextArrivalTimeLow;
+     void (*TaskCodePtr)(void *);
+     void *Argument;
+     INT32 PeriodLow;
+     INT32 NextDeadline;
+     INT32 Deadline;
+     INT32 WCET;
+     UINT16 PeriodHigh;
+     UINT16 NextArrivalTimeHigh;
+     INT32 RemainingWork;
    } HostTCB;
 #elif defined(ESCAPEMENT_VERSION_SOFT) && SCHEDULER_REAL_TIME_MODE == DEADLINE_MONOTONIC_SCHEDULING
    typedef struct HostTCB {
@@ -194,6 +224,11 @@ static void ChildExit(int status)
      INT32 NextDeadline;
      INT32 Deadline;
    } HostTCB;
+#endif
+/* The mirrors hold the work left of a periodic task under every power-aware policy, and
+** of an event-driven task under DM_SLACK only, which keeps it before the period. */
+#if defined(ESCAPEMENT_VERSION_HARD_PA) && POWER_MANAGEMENT != NONE
+   #define HOST_REMAINING_WORK 1
 #endif
 
 /* The two kernels take different parameters to create a task. Under the soft kernel every
@@ -459,7 +494,7 @@ static void Dispatch(HostTCB *task)
 /* BeforeSwitchHook: Called where a task has ended or been suspended, its context not to
 ** be saved, before the context switch that follows (suspendagain, #107). */
 static void (*BeforeSwitchHook)(void) = NULL;
-#if defined(ESCAPEMENT_VERSION_HARD_PA) && POWER_MANAGEMENT == DM_SLACK
+#ifdef HOST_REMAINING_WORK
    static unsigned StartedCharged = 0;
 #endif
 
@@ -474,11 +509,11 @@ static void RunElected(HostTCB *interrupted)
      if (task == NULL || task == IdleTCB || task == interrupted)
         break;
      ElectedNoZombie(task, FALSE);
-     #if defined(ESCAPEMENT_VERSION_HARD_PA) && POWER_MANAGEMENT == DM_SLACK
+     #ifdef HOST_REMAINING_WORK
         /* An instance that starts has its whole work left, nothing having run it (#107).
-        ** A task that resumes is not checked: its work left is known only to the kernel.
-        ** Under the other policies the work lies past the fields HostTCB mirrors. */
+        ** A task that resumes is not checked: its work left is known only to the kernel. */
         if (BeforeSwitchHook != NULL && !(task->TaskState & 0x01) &&
+            (POWER_MANAGEMENT == DM_SLACK || !(task->TaskState & TASKTYPE_BLOCKING)) &&
             task->RemainingWork != task->WCET)
            StartedCharged += 1;
      #endif
@@ -1464,7 +1499,7 @@ static void CheckEnteredAgain(void)
   snprintf(label, sizeof label, "  the handler entered again before the switch: %u times",
            EnteredAgain);
   Check(label, EnteredAgain > 0);
-  #if defined(ESCAPEMENT_VERSION_HARD_PA) && POWER_MANAGEMENT == DM_SLACK
+  #ifdef HOST_REMAINING_WORK
      snprintf(label, sizeof label, "  each instance started with its whole work: %u not",
               StartedCharged);
      Check(label, StartedCharged == 0);
@@ -2038,6 +2073,34 @@ static void CheckQueues(void)
      }
 }
 
+/* The mode busyagain: an interrupt raises the soft timer interrupt 3 ticks after a pass
+** of the handler that elects an instance not yet started over the task it interrupted,
+** before the context switch: the handler is entered with that instance at the head of
+** the ready queue, the context of the interrupted task to be saved. The policies took
+** those 3 ticks from the work of the instance, which had not run (#121). Not when a
+** signal or a timer event falls within those ticks, which the loop would miss. */
+static BOOL ElectedAgain = FALSE;
+static unsigned ElectedEntries = 0, ElectedEventEntries = 0;
+#ifdef HOST_REMAINING_WORK
+   static unsigned ElectedCharged = 0;
+#endif
+static void EnterAgainIfElected(HostTCB *before)
+{
+  if (!ElectedAgain || _OSNoSaveContext || _OSActiveTask == before ||
+      _OSActiveTask == IdleTCB || (_OSActiveTask->TaskState & 0x01) ||   /* STATE_RUNNING */
+      HostTicksToNextEvent() <= 3 ||
+      (NextSignal < NbSignals && SignalAt[NextSignal] - TimedNow() <= 3))
+     return;
+  ElectedEntries += 1;
+  if (_OSActiveTask->TaskState & TASKTYPE_BLOCKING)
+     ElectedEventEntries += 1;
+  HostAdvanceBy(3);
+  HostSoftTimerRequests += 1;
+  SoftTimerServed += 1;
+  Finalize();
+  TimerHandler();
+}
+
 /* RunTimedUntil: The loop of RunTimed, which an interrupt inside the kernel enters again
 ** to run the tasks it elected, until the one it interrupted is elected again. */
 static void RunTimedUntil(INT32 duration, HostTCB *interrupted)
@@ -2045,16 +2108,22 @@ static void RunTimedUntil(INT32 duration, HostTCB *interrupted)
   while (TimedNow() < duration) {
      INT32 now, toEvent, step;
      HostTCB *active;
+     BOOL ended = FALSE;
      ServeSoftTimer();
      CheckQueues();
      if (interrupted != NULL && _OSActiveTask == interrupted)
         return;
      now = TimedNow();
      if (NextSignal < NbSignals && SignalAt[NextSignal] == now) {
+        HostTCB *before = _OSActiveTask;
         NextSignal += 1;
         OSScheduleSuspendedTask(SignalTo[NextSignal - 1] != NULL ? SignalTo[NextSignal - 1]
                                                                  : SignalEvent);
-        continue;                      /* the soft timer interrupt it raises is served */
+        if (ElectedAgain) {
+           ServeSoftTimer();           /* the soft timer interrupt it raises */
+           EnterAgainIfElected(before);
+        }
+        continue;                      /* else the soft timer interrupt it raises is served */
      }
      toEvent = HostTicksToNextEvent();
      step = toEvent < duration - now ? toEvent : duration - now;
@@ -2064,6 +2133,14 @@ static void RunTimedUntil(INT32 duration, HostTCB *interrupted)
      if (active != IdleTCB) {
         TimedTask *task = (TimedTask *)active->Argument;
         ElectedNoZombie(active, _OSNoSaveContext);
+        #ifdef HOST_REMAINING_WORK
+           /* An instance that starts has its whole work left, nothing having run it. Only
+           ** DM_SLACK keeps the work of an event-driven task where HostTCB mirrors it. */
+           if (ElectedAgain && !(active->TaskState & 0x01) &&
+               (POWER_MANAGEMENT == DM_SLACK || !(active->TaskState & TASKTYPE_BLOCKING)) &&
+               active->RemainingWork != active->WCET)
+              ElectedCharged += 1;
+        #endif
         Dispatch(active);
         if (task->PeriodLowOnly && !task->Started) {
            /* First elected: its arrival is a period before the next the kernel set, the
@@ -2098,6 +2175,7 @@ static void RunTimedUntil(INT32 duration, HostTCB *interrupted)
         HostAdvanceBy(step);
         if (task->Work <= 0) {
            void (*await)(void) = HostAwaitHook;
+           ended = TRUE;
            HostAwaitHook = AwaitTimed;
            if (setjmp(TimedFrame) == 0) {
               unsigned asked = HostContextSwitchesRequested;
@@ -2130,6 +2208,10 @@ static void RunTimedUntil(INT32 duration, HostTCB *interrupted)
         if (TraceOut != NULL)
            fprintf(TraceOut, "I %d\n", TimedNow());
         TimerHandler();
+        /* Not after an end: the host clears _OSNoSaveContext before this pass, where the
+        ** target enters with it set (#107) or with the next task switched to. */
+        if (!ended)
+           EnterAgainIfElected(active);
         CheckSimQueue();
         #if defined(ESCAPEMENT_VERSION_SOFT)
            if (TimedRun == TIMED_FIRMWAIT && !WholeReadyQueue())
@@ -2932,6 +3014,51 @@ static void TestTrace(INT32 duration, INT32 phase)
   TimedPhase = phase;
   RunTimed(duration);
   printf("T %d\n", duration);
+}
+
+/* TestEventAgain: The mode eventagain, busyagain for an event-driven task: a task of WCET
+** 30 every 100 runs, and an event-driven task of WCET 10 and deadline 20, signalled at 5,
+** 105 and 205, preempts it. The handler is entered 3 ticks after the pass that elects it,
+** before the context switch. DM_SLACK took those ticks from its work too (#121). */
+static void TestEventAgain(void)
+{
+  TimedTask *timed;
+  char label[80];
+  INT32 at;
+  TimedRun = TIMED_BUSY;
+  CreateTimedTask(30, 100, 100, 30, -1);
+  timed = &Timed[NbTimed++];
+  timed->WCET = 10;
+  timed->Takes = 0;
+  timed->Only = -1;
+  timed->Work = timed->WCET * 256;
+  timed->Event = OSCreateEventDescriptor();
+  #if defined(ESCAPEMENT_VERSION_SOFT)
+     OSCreateSynchronousTask(TimedTaskCode, 10, 20, 0, timed->Event, timed);
+  #elif defined(ESCAPEMENT_VERSION_HARD_PA)
+     OSCreateSynchronousTask(TimedTaskCode, 10, 20, (UINT8)((10 * 256 + 20 - 1) / 20),
+                             timed->Event, timed);
+  #else
+     OSCreateSynchronousTask(TimedTaskCode, 20, timed->Event, timed);
+  #endif
+  for (at = 5; at < 300; at += 100) {
+     SignalAt[NbSignals] = at;
+     SignalTo[NbSignals++] = timed->Event;
+  }
+  ElectedAgain = TRUE;
+  StartKernel(NULL, NULL);
+  RunTimed(300);
+  printf("\nAn event-driven task elected, the handler entered again before the switch\n\n");
+  snprintf(label, sizeof label, "  the event-driven task ran each time: %u of 3", timed->Ends);
+  Check(label, timed->Ends == 3);
+  snprintf(label, sizeof label, "  the handler entered again after its election: %u of 3",
+           ElectedEventEntries);
+  Check(label, ElectedEventEntries == 3);
+  #ifdef HOST_REMAINING_WORK
+     snprintf(label, sizeof label, "  each instance started with its whole work: %u not",
+              ElectedCharged);
+     Check(label, ElectedCharged == 0);
+  #endif
 }
 
 #if defined(ESCAPEMENT_VERSION_HARD_PA) && (POWER_MANAGEMENT == DRA || POWER_MANAGEMENT == DR_OTE)
@@ -4836,6 +4963,21 @@ int main(int argc, char *argv[])
      TestLull();
   else if (argc > 1 && strcmp(argv[1], "busy") == 0)
      TestTimed(TIMED_BUSY);
+  else if (argc > 1 && strcmp(argv[1], "busyagain") == 0) {
+     char label[80];
+     ElectedAgain = TRUE;
+     TestTimed(TIMED_BUSY);
+     snprintf(label, sizeof label, "  the handler entered again before the switch: %u times",
+              ElectedEntries);
+     Check(label, ElectedEntries >= 300);
+     #ifdef HOST_REMAINING_WORK
+        snprintf(label, sizeof label, "  each instance started with its whole work: %u not",
+                 ElectedCharged);
+        Check(label, ElectedCharged == 0);
+     #endif
+  }
+  else if (argc > 1 && strcmp(argv[1], "eventagain") == 0)
+     TestEventAgain();
   else if (argc > 1 && strcmp(argv[1], "early") == 0)
      TestTimed(TIMED_EARLY);
   else if (argc > 1 && strcmp(argv[1], "slack") == 0)

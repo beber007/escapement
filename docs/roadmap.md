@@ -500,6 +500,35 @@ and, from "Not in 0.1", #18, #19 and #20. The items done are kept below, under D
 
 ### Issues closed
 
+- **The power-aware kernel charges no work to a task not yet switched to (#121),
+  2026-11-29.** A pass of the timer's handler can elect an instance just released over
+  the running task, then an interrupt enter the handler again before the context switch.
+  `_OSNoSaveContext` is then clear, and every policy, DM_SLACK when no slack was
+  pending, took the time since that pass from the work of the instance, which had not
+  run. The handler now updates the work only of a task in `STATE_RUNNING`, which only
+  the context switch sets. A task preempted before comes back to the head only through
+  an end or a suspension, which set `_OSNoSaveContext`, the case of #107: the issue
+  thought `STATE_RUNNING` would not be enough, and with the test of `_OSNoSaveContext`
+  that #107 added it is. The tests had let it pass: no test entered the handler between
+  a pass and the switch that follows. `busyagain` takes that interrupt 3 ticks after
+  each such pass (300 to 320 times). Under the five power-aware builds it failed on
+  `main`, 299 to 319 instances started short of their work, and passes on the fix; the
+  other kernels pass both. `eventagain` does the same for an event-driven task that
+  preempts a periodic one: on `main`, 5 instances started short under DM_SLACK, the
+  event-driven task's 3 among them, and 2 under the four other builds. The host now
+  mirrors the work left under OTE, DRA and DR_OTE too, and `suspendagain` checks it
+  under the five builds. The 9 mutants of the lines changed, and of the calls they
+  guard, are killed. `differential.py` gave the same traces on `main` and on the fix
+  under the five builds, for 1,000 sets and 300 that overrun (2026-11-29): its runs
+  never take an interrupt there. The images under NONE are the same as `main`'s, byte
+  for byte (Pico and NUCLEO-U385, 24 images). A window is left, inside the context
+  switch: it clears `_OSNoSaveContext` or sets `STATE_RUNNING` a few instructions before
+  the task runs. An interrupt above the switch that enters the handler there takes the
+  time since the last update from the work of that task, however long the switch was
+  delayed. The host does not model it. Nor does it check a task that resumes after an
+  end or a suspension: taking out the test of `_OSNoSaveContext` would fail no test. How
+  often either window is met on a board, and the cost of the test added, were not
+  measured.
 - **DM_SLACK charges no work to a task that has not run (#107), 2026-11-29.** Under
   DM_SLACK, the timer's handler took the time since the last update from the work of
   `_OSActiveTask` whenever no slack was pending. The other policies skip that update

@@ -104,7 +104,8 @@ run: $(BUILDS:%=$(BUILD)/test_scheduler_%) $(IPC:%=$(BUILD)/test_ipc_%)
 	   ./$(BUILD)/test_scheduler_$$b suspendturn && ./$(BUILD)/test_scheduler_$$b suspendaloneturn && \
 	   ./$(BUILD)/test_scheduler_$$b suspendagain && ./$(BUILD)/test_scheduler_$$b suspendaloneagain && \
 	   ./$(BUILD)/test_scheduler_$$b signalinside && \
-	   ./$(BUILD)/test_scheduler_$$b busy && \
+	   ./$(BUILD)/test_scheduler_$$b busy && ./$(BUILD)/test_scheduler_$$b busyagain && \
+	   ./$(BUILD)/test_scheduler_$$b eventagain && \
 	   ./$(BUILD)/test_scheduler_$$b early && ./$(BUILD)/test_scheduler_$$b slack && \
 	   ./$(BUILD)/test_scheduler_$$b expiry && ./$(BUILD)/test_scheduler_$$b reclaim && \
 	   ./$(BUILD)/test_scheduler_$$b reuse && ./$(BUILD)/test_scheduler_$$b overrun && \
