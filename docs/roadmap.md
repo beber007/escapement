@@ -500,6 +500,32 @@ and, from "Not in 0.1", #18, #19 and #20. The items done are kept below, under D
 
 ### Issues closed
 
+- **DRA's simulation brought up to date before each insertion (#108), 2026-11-29.**
+  Under DRA and DR_OTE, the timer's handler brought the simulation up to date before an
+  insertion only if the head of the ready queue changed, and once a pass at most. A task
+  past its WCET runs on, and the time since the last update belonged to a zombie behind
+  it. The new instance sorted ahead of the zombie and was charged that time: 20 of its
+  60 ticks were left (`simorder`, `simorderevent`). A second turn of the handler's loop
+  chose the speed on a simulation behind by that turn (`suspendturn`,
+  `suspendaloneturn`). The handler now brings the simulation up to date before each
+  insertion and at the end of each pass, and `tools/speed_reference.py` does the same.
+  The three mutants declared equivalent on 2026-10-10 went with the flag. The four
+  mutants of the lines changed are killed. The speeds changed in 2 of the 300 sets that
+  overrun under DRA, drawn as `differential.py` draws them: after an instance that took
+  195 and 528 ticks for a WCET of 26 and 54, a later task ran 16 ticks at the middle
+  speed, where `main` ran it at the fastest. `differential.py` checks neither the
+  deadlines nor the speeds of a set that overruns, which an overload breaks. The 1,000
+  other sets under DRA and DR_OTE, and the 300 that overrun under DR_OTE, gave the same
+  traces on `main` and on the fix (2026-11-29). In `simorder` the new task needs the
+  fastest speed either way. The tests had let both faults pass. No test ran a task
+  past its WCET with a release behind it. `suspendturn` checked that the instance was in
+  the simulation, and the update skipped kept it there. Its task's WCET is 1 tick: the 3
+  ticks of the turn use it up, and it now leaves the simulation. `simbehind` takes the
+  path that removes a previous instance still in the simulation. After the fix, only a
+  set whose WCETs overload the processor reaches it. The images under OTE and DM_SLACK
+  are the same, byte for byte. The handler now makes one update per release and one at
+  the end of each pass, where it made one per pass at most. Its cost under DRA and
+  DR_OTE in `docs/rp2040.md`, measured on 2026-09-24, was not measured again.
 - **An event-driven task suspended without masking interrupts (#102), 2026-11-22.** The
   task only asks, and the timer's handler suspends it, as it releases a task
   `OSCreateTaskLive` asks for. The interrupts masked since 2026-09-25 are gone from the

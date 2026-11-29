@@ -361,12 +361,7 @@ void _OSTimerInterruptHandler(void);
 static void EnqueueRescheduleQueueBeforeBoot(ETCB *etcb);
 static void EnqueueRescheduleQueueAfterBoot(ETCB *etcb);
 static void (*EnqueueRescheduleQueue)(ETCB *etcb) = EnqueueRescheduleQueueBeforeBoot;
-#if POWER_MANAGEMENT == DRA || POWER_MANAGEMENT == DR_OTE
-  static BOOL EmptyRescheduleSynchronousTaskList(INT32 currentTime,
-                                                 BOOL doSimUpdateElapseTime);
-#else
-  static void EmptyRescheduleSynchronousTaskList(INT32 currentTime);
-#endif
+static void EmptyRescheduleSynchronousTaskList(INT32 currentTime);
 #if SCHEDULER_REAL_TIME_MODE != DEADLINE_MONOTONIC_SCHEDULING
   static INT32 GetSuspendedSchedulingDeadline(ETCB *, INT32 currentTime);
 #endif
@@ -693,9 +688,6 @@ void _OSTimerInterruptHandler(void)
   TCB *arrival;
   extern volatile BOOL _OSOverflowInterruptFlag;
   extern volatile BOOL _OSComparatorInterruptFlag;
-  #if POWER_MANAGEMENT == DRA || POWER_MANAGEMENT == DR_OTE
-     BOOL doSimUpdateElapseTime = TRUE;
-  #endif
   #if POWER_MANAGEMENT != NONE
      if (!ResetProcessorSpeed) { // Keep the first processor speed if not already saved
         SavedCurrentSpeed = OSGetProcessorSpeed(); // Save the current speed before modifying it
@@ -839,13 +831,12 @@ void _OSTimerInterruptHandler(void)
                  arrival->NextArrivalTimeLow += ((ETCB *)arrival)->PeriodLow;
            #endif
            #if POWER_MANAGEMENT == DRA || POWER_MANAGEMENT == DR_OTE
-              /* Before modifying the simulation queue, we need to update it when its head can
-              ** change, otherwise the elapse time will be decremented for the wrong simulated
-              ** task. */
-              if (doSimUpdateElapseTime && _OSQueueHead->Next[READYQ] != _OSActiveTask) {
-                 DRASimUpdateElapseTime(currentTime);
-                 doSimUpdateElapseTime = FALSE;
-              }
+              /* The time since the last update belongs to the instances in the simulation
+              ** queue before this one enters it. The handler brought the simulation up to
+              ** date after the insertion when the head of the ready queue did not change,
+              ** and it charged that time to the new instance wherever it sorted ahead
+              ** (#108). A call at the same instant changes nothing the simulation holds. */
+              DRASimUpdateElapseTime(currentTime);
               arrival->CompletionTime = arrival->WCET;
               if (arrival->TaskState == STATE_INIT)  // For periodic tasks only
                  arrival->RemainingWork = arrival->WCET;
@@ -885,12 +876,7 @@ void _OSTimerInterruptHandler(void)
               UpdateRemainingWork(_OSActiveTask,SavedCurrentSpeed,currentTime);
         #endif
         /* Process pending event-driven tasks found in the RescheduleSynchronousTaskList. */
-        #if POWER_MANAGEMENT == DRA || POWER_MANAGEMENT == DR_OTE
-           doSimUpdateElapseTime = EmptyRescheduleSynchronousTaskList(currentTime,
-                                                                     doSimUpdateElapseTime);
-        #else
-           EmptyRescheduleSynchronousTaskList(currentTime);
-        #endif
+        EmptyRescheduleSynchronousTaskList(currentTime);
         /* Set arrival timer to the next arrival time. */
         arrival = _OSQueueHead->Next[ARRIVALQ];
         if (arrival != OSQueueTail &&
@@ -907,29 +893,31 @@ void _OSTimerInterruptHandler(void)
   #if POWER_MANAGEMENT != NONE
      /* Return to the task with highest priority or start a new instance. */
      _OSActiveTask = _OSQueueHead->Next[READYQ];
+     #if POWER_MANAGEMENT == DRA || POWER_MANAGEMENT == DR_OTE
+        /* The simulation brought to the time of the last turn of the loop, which the
+        ** releases of an earlier turn left behind (#108): the speed is chosen on it.
+        ** Idle too, its time and its zombies, shifted at every wrap and refreshed only
+        ** while a task ran, overflowed after two wraps with nothing to run (a review,
+        ** 2026-10-11; TestLongIdle). The simulated instances are drained interval by
+        ** interval, so an update more often leaves their work the same. The server's
+        ** excess is rounded down at each update: an update at the end of a later turn
+        ** splits its interval, and can give it less, which leaves less time to reclaim,
+        ** never more. */
+        DRASimUpdateElapseTime(currentTime);
+     #endif
      if (_OSActiveTask != OSQueueTail) {
         /* The speed is chosen again at every timer interrupt, as the ZottaOS manual has it
         ** (figures 5.10 and 6.7), and not only when the task to run changes, as ZottaOS
         ** did: a release that does not preempt the running task kept its speed, and
         ** reclaimed nothing (tools/speed_reference.py, 2026-10-05). */
-        #if POWER_MANAGEMENT == DRA || POWER_MANAGEMENT == DR_OTE
-           if (doSimUpdateElapseTime)
-              DRASimUpdateElapseTime(currentTime);
-        #endif
         LastRemainingWorkUpdate = currentTime;
         SavedCurrentSpeed = GetProcessorSpeed(currentTime);
         OSSetProcessorSpeed(SavedCurrentSpeed);
      }
      else {
-        /* Idle, the times a task brings forward are brought to now as well: shifted at
-        ** every wrap and refreshed only while a task ran, LastRemainingWorkUpdate, and
-        ** under DRA and DR_OTE the simulation's time and its zombies, overflowed after two
-        ** wraps with nothing to run (a review, 2026-10-11; TestLongIdle). The simulation
-        ** consumes its work interval by interval, so advancing it more often changes
-        ** nothing it computes. */
-        #if POWER_MANAGEMENT == DRA || POWER_MANAGEMENT == DR_OTE
-           DRASimUpdateElapseTime(currentTime);   // a second call at the same time is none
-        #endif
+        /* Idle, LastRemainingWorkUpdate is brought to now as well: shifted at every wrap
+        ** and refreshed only while a task ran, it overflowed after two wraps with nothing
+        ** to run (a review, 2026-10-11; TestLongIdle). */
         LastRemainingWorkUpdate = currentTime;
      }
      ResetProcessorSpeed = FALSE;
@@ -1202,8 +1190,9 @@ void OSSuspendSynchronousTask(void)
 ** Left on the task, it made the handler find the head unchanged when a pending signal
 ** released the task again in this pass. Under DRA and DR_OTE the instance ended was
 ** then removed from the simulation before its time was charged, and that time went to
-** the new instance; under DM_SLACK a second turn of the loop took the handler's time
-** from the new instance's work (#102). */
+** the new instance, until the handler brought the simulation up to date before each
+** insertion whatever the head (#108); under DM_SLACK a second turn of the loop took the
+** handler's time from the new instance's work (#102). */
 void ServeSuspendRequest(void)
 {
   ETCB *task = SuspendRequest;
@@ -1266,11 +1255,7 @@ void EnqueueRescheduleQueueAfterBoot(ETCB *etcb)
 /* EmptyRescheduleSynchronousTaskList: This function schedules all aperiodic tasks that
 ** are in a temporary LIFO list by placing them either in the ready queue or in the arri-
 ** val queue if the task hasn't finished its previous load imposed on the processor. */
-#if POWER_MANAGEMENT == DRA || POWER_MANAGEMENT == DR_OTE
-BOOL EmptyRescheduleSynchronousTaskList(INT32 currentTime, BOOL doSimUpdateElapseTime)
-#else
 void EmptyRescheduleSynchronousTaskList(INT32 currentTime)
-#endif
 {
   BOOL wait;
   ETCB *etcb;
@@ -1312,13 +1297,10 @@ void EmptyRescheduleSynchronousTaskList(INT32 currentTime)
               #endif
               ReadyQueueInsert((TCB *)etcb);
               #if POWER_MANAGEMENT == DRA || POWER_MANAGEMENT == DR_OTE
-                 /* Before modifying the simulation queue, we need to update it when the head
-                 ** of the queue can change, otherwise the elapse time will be decremented for
-                 ** the wrong task. */
-                 if (doSimUpdateElapseTime && _OSQueueHead->Next[READYQ] != _OSActiveTask) {
-                    DRASimUpdateElapseTime(currentTime);
-                    doSimUpdateElapseTime = FALSE;
-                 }
+                 /* Brought up to date before the insertion, as for an arrival (#108). The
+                 ** server's deadline is already set: the excess since the last update is
+                 ** lost, as tools/speed_reference.py has it. */
+                 DRASimUpdateElapseTime(currentTime);
                  etcb->CompletionTime = etcb->WCET;
                  DRASimQueueInsert((TCB *)etcb);
               #elif POWER_MANAGEMENT == DM_SLACK
@@ -1330,9 +1312,6 @@ void EmptyRescheduleSynchronousTaskList(INT32 currentTime)
   /* The list was seen empty: the SC confirms that no task was pushed since that LL, else
   ** the loop runs again. */
   } while (!OSUINTPTR_SC((UINTPTR *)&RescheduleSynchronousTaskList,NULL));
-  #if POWER_MANAGEMENT == DRA || POWER_MANAGEMENT == DR_OTE
-     return doSimUpdateElapseTime;
-  #endif
 } /* end of EmptyRescheduleSynchronousTaskList */
 
 

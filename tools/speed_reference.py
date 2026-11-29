@@ -58,10 +58,10 @@ the server has nothing pending, past its last deadline, is excess: its share of 
 processor of that time, taken first at each update of the simulation as time that drains
 no instance (DRASimUpdateElapseTime). It is counted afresh at each update and rounded
 down there, so that the instants of the updates matter: at each end, and in the timer's
-handler at the first release that changes the head of the ready queue, or else once all
-are made. A release the handler serves at its signal sets the server's deadline before
-the update, and the excess counted since the last one is lost. The share is the one of
-the event-driven task created last, as OSCreateSynchronousTask keeps it. Under DR_OTE,
+handler before each release enters the simulation and at the end of its pass (#108). A
+release the handler serves at its signal sets the server's deadline before the update,
+and the excess counted since the last one is lost. The share is the one of the
+event-driven task created last, as OSCreateSynchronousTask keeps it. Under DR_OTE,
 an event-driven task that may be released at once leaves OTE no time and DRA decides
 alone, where the kernel returned the fastest speed, DRA left out: the kernel's to
 correct, and it was the same day.
@@ -168,12 +168,6 @@ def check_speeds(build, tasks, trace, releases, wrap=None):
             if sim[0][3] == 0:
                 sim.pop(0)
 
-    def head():
-        """The instance at the head of the ready queue under EDF*: at equal deadlines the
-        instance released last first, then the larger TCB address, the task created last
-        with the host's calloc."""
-        return min(ready, key=lambda j: (ready[j][1], -ready[j][0], -j), default=None)
-
     def release_until(t):
         while todo and todo[0][1] <= t:
             r = todo[0][1]
@@ -208,15 +202,13 @@ def check_speeds(build, tasks, trace, releases, wrap=None):
         """The releases at r as the timer's handler makes them under DRA: those of the
         arrival queue first, periodic instances and event-driven ones that waited for
         their previous deadline, then those it serves at their signal. The simulation is
-        brought up to date at the first release that changes the head of the ready
-        queue, before that instance enters it, or else once all are made, if a task is
-        ready. A release served at its signal sets the server's deadline before: the
-        excess counted since the last update is then lost."""
+        brought up to date before each instance enters it (#108). The kernel's update
+        at the end of the pass then changes nothing, its loop taking one turn here. A
+        release served at its signal sets the server's deadline before: the excess
+        counted since the last update is then lost."""
         nonlocal server
-        active = head()
         signalled = [x for x in batch if tasks[x[0]]["kind"] == "E" and
                      signal_of[(x[0], x[1])] == r]
-        pending = True
         for i, r, d, _, _ in [x for x in batch if x not in signalled] + signalled:
             if tasks[i]["kind"] == "E":
                 server = d
@@ -225,14 +217,10 @@ def check_speeds(build, tasks, trace, releases, wrap=None):
             else:
                 ready[i] = [r, d, Fraction(tasks[i]["wcet"])]
                 released[i] = r
-            if pending and head() != active:
-                update(r)
-                pending = False
+            update(r)
             sim.append([d, r, i, Fraction(tasks[i]["takes" if tasks[i]["kind"] == "E"
                                                      else "wcet"])])
             sim.sort(key=lambda x: (x[0], -x[1], -x[2]))
-        if pending and ready:
-            update(r)
 
     def ote(t, i):
         """The slowdown OTE gives instance i, or None: not alone, or its work does not
