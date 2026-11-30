@@ -502,24 +502,30 @@ and, from "Not in 0.1", #18, #19 and #20. The items done are kept below, under D
 
 - **Tests keep the work of a task that resumes after an end or a suspension (#124),
   2026-11-29.** Since #121, the handler updates the work only of a task in
-  `STATE_RUNNING`, which covers a new instance. Its test of `_OSNoSaveContext` (#107)
+  `STATE_RUNNING`, which protects a new instance. Its test of `_OSNoSaveContext` (#107)
   then guards only a task preempted before, which resumes after the end or the
   suspension of the one above it. No test checked the work of that task: `suspendagain`
   runs no task preempted by another. Taken out of the branch of OTE, DRA and DR_OTE, the
   test of `_OSNoSaveContext` still failed `endinside`, and `endinsidebusy` under every
   build but DRA: their trace changed. Taken out of the DM_SLACK branch, it failed no
   test; the issue said both. `endagain` runs `busy` and enters the handler 3 ticks after
-  each end that no timer event or signal follows within those ticks, before the context
-  switch, `_OSNoSaveContext` still set as on the target (500 times under each build it
-  runs on). Each task preempted must resume with the work it had then: 140 resumes under
-  each of the five power-aware builds, each after such an entry. `suspendedagain` does
-  the same after a suspension, in the run of `eventagain`: the periodic task resumes 3
-  times after the event-driven task that preempted it suspends. With the test taken out
-  of either branch, the 140 and the 3 resume short under the builds of that branch;
-  under DM_SLACK these two are the only tests that fail. Neither runs under the builds
-  that measure times: the 3 ticks count in the time of the instance ended until the
-  switch, as on the target. The kernel is not changed. `tools/mutants.py` has no
-  operator that drops one term of a condition, so its score did not show the gap.
+  each end that no timer event, signal or end of the run follows within those ticks,
+  before the context switch, `_OSNoSaveContext` still set as on the target (500 times
+  under each build it runs on). Each task preempted must resume with the work it had
+  then: 140 resumes under each of the five power-aware builds, each after such an entry.
+  `suspendedagain` does the same after a suspension, in the run of `eventagain`: the
+  periodic task resumes 3 times after the event-driven task that preempted it suspends.
+  It checks under every build it runs on that the handler is entered after each of the 3
+  suspensions. `busyagain` and `eventagain` (#121) ran 3 ticks past the end of their
+  run: their entry before the switch now stops short of it, as the entry after an end in
+  `endagain` and `suspendedagain` does, and the four modes check that the run stops at
+  its end. `busyagain` now enters the handler 319 times under each build, 320 before.
+  With the test taken out of either branch, the 140 and the 3 resume short under the
+  builds of that branch; under DM_SLACK these two are the only tests that fail. Neither
+  runs under the builds that measure times: the 3 ticks count in the time of the
+  instance ended until the switch, as on the target. The kernel is not changed.
+  `tools/mutants.py` has no operator that drops one term of a condition, so its score
+  did not show the gap.
 - **The power-aware kernel charges no work to a task not yet switched to (#121),
   2026-11-29.** A pass of the timer's handler can elect an instance just released over
   the running task, then an interrupt enter the handler again before the context switch.

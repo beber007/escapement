@@ -91,9 +91,9 @@ KERNEL_pa_dmslack = $(PA)
 $(shell mkdir -p $(BUILD))
 
 # endagain and suspendedagain are left out of the builds that measure times (_wcet),
-# in the case of run below: the 3 ticks they add after an end count in the time of the
-# instance ended until the switch, as on the target, and the check of the times read
-# would see them.
+# in run below, where the case of *_wcet runs wcet instead: the 3 ticks they add after
+# an end count in the time of the instance ended until the switch, as on the target,
+# and the check of the times read would see them.
 run: $(BUILDS:%=$(BUILD)/test_scheduler_%) $(IPC:%=$(BUILD)/test_ipc_%)
 	@for b in $(BUILDS); do \
 	   echo; echo "=== $$b"; \
