@@ -1907,9 +1907,12 @@ static unsigned BarrierInterrupts, BarrierPreemptions, BarrierZombies;
 static jmp_buf TimedFrame;
 static void RunTimedUntil(INT32 duration, HostTCB *interrupted);
 
+static INT32 TimedDuration, TimedEnd;   /* the last RunTimed: asked, and where it stopped */
+
 /* RunTimed: Gives the processor to the elected task from one timer event to the next. */
 static void RunTimed(INT32 duration)
 {
+  TimedDuration = duration;
   if (TimedPhase != 0) {             /* the arrivals moved from time zero to the phase */
      HostTCB *task;
      for (task = _OSQueueHead->Next[1]; task != IdleTCB; task = task->Next[1])
@@ -1920,6 +1923,7 @@ static void RunTimed(INT32 duration)
   TimedStartWraps = HostClockWraps;
   TimerHandler();        /* the first arrivals */
   RunTimedUntil(duration, NULL);
+  TimedEnd = TimedNow();
 }
 
 static void SetKernelHooks(void);
@@ -2079,18 +2083,20 @@ static void CheckQueues(void)
 ** before the context switch: the handler is entered with that instance at the head of
 ** the ready queue, the context of the interrupted task to be saved. The policies took
 ** those 3 ticks from the work of the instance, which had not run (#121). Not when a
-** signal or a timer event falls within those ticks, which the loop would miss. */
+** signal, a timer event or the end of the run falls within those ticks, which the loop
+** would miss. */
 static BOOL ElectedAgain = FALSE;
 static unsigned ElectedEntries = 0, ElectedEventEntries = 0;
 #ifdef HOST_REMAINING_WORK
    static unsigned ElectedCharged = 0;
 #endif
-static void EnterAgainIfElected(HostTCB *before)
+static void EnterAgainIfElected(HostTCB *before, INT32 duration)
 {
   if (!ElectedAgain || _OSNoSaveContext || _OSActiveTask == before ||
       _OSActiveTask == IdleTCB || (_OSActiveTask->TaskState & 0x01) ||   /* STATE_RUNNING */
       HostTicksToNextEvent() <= 3 ||
-      (NextSignal < NbSignals && SignalAt[NextSignal] - TimedNow() <= 3))
+      (NextSignal < NbSignals && SignalAt[NextSignal] - TimedNow() <= 3) ||
+      duration - TimedNow() <= 3)
      return;
   ElectedEntries += 1;
   if (_OSActiveTask->TaskState & TASKTYPE_BLOCKING)
@@ -2107,21 +2113,25 @@ static void EnterAgainIfElected(HostTCB *before)
 ** at the head of the ready queue has not run since: an instance not yet started, or a
 ** task preempted before, which resumes. Each must keep the work it had, the one that
 ** resumes the work it had when it was preempted. The test of _OSNoSaveContext in the
-** handler is all that keeps the second (#107, #124). Not when a signal or a timer event
-** falls within those ticks. */
+** handler is all that keeps the second (#107, #124). Not when a signal, a timer event or
+** the end of the run falls within those ticks. That last test never acted alone in
+** endagain and suspendedagain, under any build: it keeps the rule of busyagain. */
 static BOOL EndedAgain = FALSE;
-static unsigned EndedEntries = 0;
+static unsigned EndedEntries = 0, SuspendedEntries = 0;
 #ifdef HOST_REMAINING_WORK
    static BOOL Preempted[TIMED_TASKS], EnteredOver[TIMED_TASKS];
    static INT32 PreemptedWork[TIMED_TASKS], PreemptedArrival[TIMED_TASKS];
    static unsigned ResumedChecked = 0, ResumedCharged = 0;
 #endif
-static void EnterAgainIfEnded(void)
+static void EnterAgainIfEnded(HostTCB *ended, INT32 duration)
 {
   if (!EndedAgain || !_OSNoSaveContext || HostTicksToNextEvent() <= 3 ||
-      (NextSignal < NbSignals && SignalAt[NextSignal] - TimedNow() <= 3))
+      (NextSignal < NbSignals && SignalAt[NextSignal] - TimedNow() <= 3) ||
+      duration - TimedNow() <= 3)
      return;
   EndedEntries += 1;
+  if (((TimedTask *)ended->Argument)->Event != NULL)
+     SuspendedEntries += 1;
   HostAdvanceBy(3);
   HostSoftTimerRequests += 1;
   SoftTimerServed += 1;
@@ -2177,7 +2187,7 @@ static void RunTimedUntil(INT32 duration, HostTCB *interrupted)
         if (ElectedAgain || EndedAgain) {
            ServeSoftTimer();           /* the soft timer interrupt it raises */
            NotePreempted(before);
-           EnterAgainIfElected(before);
+           EnterAgainIfElected(before, duration);
         }
         continue;                      /* else the soft timer interrupt it raises is served */
      }
@@ -2256,7 +2266,7 @@ static void RunTimedUntil(INT32 duration, HostTCB *interrupted)
            HostAwaitHook = await;
            HostCompilerBarrierHook = NULL;
            HostTimeReadHook = NULL;
-           EnterAgainIfEnded();
+           EnterAgainIfEnded(active, duration);
            _OSNoSaveContext = FALSE;   /* the context switch that follows clears it */
            if (TimedNow() != now + step)
               continue;                /* the clock moved inside: its event is served */
@@ -2282,7 +2292,7 @@ static void RunTimedUntil(INT32 duration, HostTCB *interrupted)
         /* Not after an end: the host clears _OSNoSaveContext before this pass, where the
         ** target enters with it set (#107) or with the next task switched to. */
         if (!ended)
-           EnterAgainIfElected(active);
+           EnterAgainIfElected(active, duration);
         CheckSimQueue();
         #if defined(ESCAPEMENT_VERSION_SOFT)
            if (TimedRun == TIMED_FIRMWAIT && !WholeReadyQueue())
@@ -3091,8 +3101,9 @@ static void TestTrace(INT32 duration, INT32 phase)
 ** 30 every 100 runs, and an event-driven task of WCET 10 and deadline 20, signalled at 5,
 ** 105 and 205, preempts it. The handler is entered 3 ticks after the pass that elects it,
 ** before the context switch. DM_SLACK took those ticks from its work too (#121). The
-** mode suspendedagain enters it instead 3 ticks after the event-driven task suspends:
-** the periodic task resumes, with the work it had when it was preempted (#124). */
+** mode suspendedagain enters it instead 3 ticks after the event-driven task suspends,
+** and after the ends of the periodic task as endagain does: the periodic task resumes,
+** with the work it had when it was preempted (#124). */
 static void TestEventAgain(BOOL suspended)
 {
   TimedTask *timed;
@@ -3129,15 +3140,17 @@ static void TestEventAgain(BOOL suspended)
   snprintf(label, sizeof label, "  the event-driven task ran each time: %u of 3", timed->Ends);
   Check(label, timed->Ends == 3);
   if (suspended) {
-     snprintf(label, sizeof label, "  the handler entered again after an end: %u times",
-              EndedEntries);
-     Check(label, EndedEntries > 0);
+     snprintf(label, sizeof label, "  the handler entered again after a suspension: %u of 3",
+              SuspendedEntries);
+     Check(label, SuspendedEntries == 3);
   }
   else {
      snprintf(label, sizeof label, "  the handler entered again after its election: %u of 3",
               ElectedEventEntries);
      Check(label, ElectedEventEntries == 3);
   }
+  snprintf(label, sizeof label, "  the run stopped at its end: %d of 300", (int)TimedEnd);
+  Check(label, TimedEnd == 300);
   #ifdef HOST_REMAINING_WORK
      snprintf(label, sizeof label, "  each instance started with its whole work: %u not",
               ElectedCharged);
@@ -5059,6 +5072,9 @@ int main(int argc, char *argv[])
      snprintf(label, sizeof label, "  the handler entered again before the switch: %u times",
               ElectedEntries);
      Check(label, ElectedEntries >= 300);
+     snprintf(label, sizeof label, "  the run stopped at its end: %d of %d", (int)TimedEnd,
+              (int)TimedDuration);
+     Check(label, TimedEnd == TimedDuration);
      #ifdef HOST_REMAINING_WORK
         snprintf(label, sizeof label, "  each instance started with its whole work: %u not",
                  ElectedCharged);
@@ -5072,6 +5088,9 @@ int main(int argc, char *argv[])
      snprintf(label, sizeof label, "  the handler entered again after an end: %u times",
               EndedEntries);
      Check(label, EndedEntries >= 400);
+     snprintf(label, sizeof label, "  the run stopped at its end: %d of %d", (int)TimedEnd,
+              (int)TimedDuration);
+     Check(label, TimedEnd == TimedDuration);
      #ifdef HOST_REMAINING_WORK
         snprintf(label, sizeof label, "  each instance started with its whole work: %u not",
                  ElectedCharged);
