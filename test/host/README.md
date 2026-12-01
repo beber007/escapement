@@ -10,8 +10,9 @@ make -C test/host refused
 ```
 
 `refused` compiles each kernel with a scheduler or a power policy it does not name, and
-expects its `#error` (#92). The CI runs it as a step of its own, apart from `run`, which
-`tools/mutants.py` runs on each mutant.
+expects its `#error` (#92). It also compiles the host tests with the power-aware kernel
+and no policy, under each scheduler, and expects their own `#error` (#126). The CI runs
+it as a step of its own, apart from `run`, which `tools/mutants.py` runs on each mutant.
 
 The kernels are compiled as they ship. Only the target layer is simulated
 (`host_port.c`), and time is a variable. That gives what no board gives:

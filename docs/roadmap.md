@@ -500,6 +500,14 @@ and, from "Not in 0.1", #18, #19 and #20. The items done are kept below, under D
 
 ### Issues closed
 
+- **The host tests refuse the power-aware kernel without a policy (#126),
+  2026-12-01.** The host's mirror of the power-aware TCB under deadline-monotonic
+  scheduling kept the deadline fields without a policy, where the kernel drops them.
+  That build of the host tests did not compile either: they call
+  `OSSetMinimalProcessorSpeed`, which the kernel does not declare without a policy
+  (measured on `main` under EDF, DM and EDF*, 2026-12-01). They now refuse it with an
+  `#error` of their own, and `make -C test/host refused` checks it under the three. The
+  conditions left in the mirrors that a policy now always meets are gone.
 - **Tests keep the work of a task that resumes after an end or a suspension (#124),
   2026-11-29.** Since #121, the handler updates the work only of a task in
   `STATE_RUNNING`, which protects a new instance. Its test of `_OSNoSaveContext` (#107)

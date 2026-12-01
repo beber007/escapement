@@ -96,12 +96,20 @@ static void ChildExit(int status)
   _exit(status);
 }
 
+/* The tests of the power-aware kernel need a policy: their mirrors below assume one
+** (#126). */
+#if defined(ESCAPEMENT_VERSION_HARD_PA) && POWER_MANAGEMENT == NONE
+   #error "NONE is not a policy of the host tests: the power-aware kernel needs one"
+#endif
+
 /* Mirror of the head of the task control block, as far as the test reads it. Declared
 ** here rather than shared because the kernels keep it private; the compiler lays it out
 ** the same way from the same declaration. The layout is not the same in every build:
 ** under deadline-monotonic scheduling EscapementHard.c inserts a priority byte after the
 ** state and drops the two deadline fields, which moves everything after them — reading a
-** deadline through the wrong mirror returns a neighbouring pointer. */
+** deadline through the wrong mirror returns a neighbouring pointer. The power-aware
+** mirrors hold the work left of a periodic task under every policy, and of an
+** event-driven task under DM_SLACK only, which keeps it before the period. */
 #if defined(ESCAPEMENT_VERSION_HARD) && SCHEDULER_REAL_TIME_MODE == DEADLINE_MONOTONIC_SCHEDULING
    typedef struct HostTCB {
      struct HostTCB *Next[2];
@@ -132,8 +140,9 @@ static void ChildExit(int status)
      UINT16 NextArrivalTimeHigh;
    } HostTCB;
 #elif defined(ESCAPEMENT_VERSION_HARD_PA) && SCHEDULER_REAL_TIME_MODE == DEADLINE_MONOTONIC_SCHEDULING
-   /* The power-aware kernel keeps its deadline fields under deadline-monotonic scheduling,
-   ** and under OTE adds the execution time before the cycle counts, the work left after. */
+   /* OTE under deadline-monotonic scheduling, the one policy that reaches this mirror:
+   ** DM_SLACK has its own, and DRA and DR_OTE impose EDF*. The kernel keeps the deadline
+   ** fields, the execution time before the cycle counts, the work left after. */
    typedef struct HostTCB {
      struct HostTCB *Next[2];
      UINT8 TaskState;
@@ -144,14 +153,10 @@ static void ChildExit(int status)
      INT32 PeriodLow;
      INT32 NextDeadline;
      INT32 Deadline;
-     #if POWER_MANAGEMENT == OTE
-        INT32 WCET;
-     #endif
+     INT32 WCET;
      UINT16 PeriodHigh;
      UINT16 NextArrivalTimeHigh;
-     #if POWER_MANAGEMENT == OTE
-        INT32 RemainingWork;
-     #endif
+     INT32 RemainingWork;
    } HostTCB;
 #elif defined(ESCAPEMENT_VERSION_HARD_PA) && SCHEDULER_REAL_TIME_MODE == EARLIEST_DEADLINE_FIRST_STAR
    /* EDF*, which DRA and DR_OTE impose, keeps the arrival that breaks ties between equal
@@ -177,9 +182,7 @@ static void ChildExit(int status)
      #endif
      UINT16 PeriodHigh;
      UINT16 NextArrivalTimeHigh;
-     #if POWER_MANAGEMENT != NONE
-        INT32 RemainingWork;
-     #endif
+     INT32 RemainingWork;
    } HostTCB;
 #elif defined(ESCAPEMENT_VERSION_HARD_PA) && POWER_MANAGEMENT == OTE
    /* OTE under EDF: the execution time after the deadlines, the work left at the end. */
@@ -224,11 +227,6 @@ static void ChildExit(int status)
      INT32 NextDeadline;
      INT32 Deadline;
    } HostTCB;
-#endif
-/* The mirrors hold the work left of a periodic task under every power-aware policy, and
-** of an event-driven task under DM_SLACK only, which keeps it before the period. */
-#if defined(ESCAPEMENT_VERSION_HARD_PA) && POWER_MANAGEMENT != NONE
-   #define HOST_REMAINING_WORK 1
 #endif
 
 /* The two kernels take different parameters to create a task. Under the soft kernel every
@@ -419,8 +417,9 @@ static BOOL IsOutOfReach(const HostTCB *task, INT32 now)
   #if BY_DEADLINE
      return task->NextDeadline - now > task->Deadline;
   #elif defined(ESCAPEMENT_VERSION_HARD_PA)
-     /* The power-aware kernel keeps the absolute deadline under deadline-monotonic
-     ** scheduling too, to bound how far it slows a task down. */
+     /* With a policy, which the host tests require, the power-aware kernel keeps the
+     ** absolute deadline under deadline-monotonic scheduling too, to bound how far it
+     ** slows a task down. */
      return task->NextDeadline - now > task->Deadline ||
             (task->NextArrivalTimeHigh == 0 && task->NextArrivalTimeLow - now > task->PeriodLow);
   #else
@@ -494,7 +493,7 @@ static void Dispatch(HostTCB *task)
 /* BeforeSwitchHook: Called where a task has ended or been suspended, its context not to
 ** be saved, before the context switch that follows (suspendagain, #107). */
 static void (*BeforeSwitchHook)(void) = NULL;
-#ifdef HOST_REMAINING_WORK
+#ifdef ESCAPEMENT_VERSION_HARD_PA
    static unsigned StartedCharged = 0;
 #endif
 
@@ -509,7 +508,7 @@ static void RunElected(HostTCB *interrupted)
      if (task == NULL || task == IdleTCB || task == interrupted)
         break;
      ElectedNoZombie(task, FALSE);
-     #ifdef HOST_REMAINING_WORK
+     #ifdef ESCAPEMENT_VERSION_HARD_PA
         /* An instance that starts has its whole work left, nothing having run it (#107).
         ** A task that resumes is not checked here: endagain and suspendedagain check it in
         ** RunTimedUntil, where tasks preempt one another (#124). */
@@ -1500,7 +1499,7 @@ static void CheckEnteredAgain(void)
   snprintf(label, sizeof label, "  the handler entered again before the switch: %u times",
            EnteredAgain);
   Check(label, EnteredAgain > 0);
-  #ifdef HOST_REMAINING_WORK
+  #ifdef ESCAPEMENT_VERSION_HARD_PA
      snprintf(label, sizeof label, "  each instance started with its whole work: %u not",
               StartedCharged);
      Check(label, StartedCharged == 0);
@@ -2087,7 +2086,7 @@ static void CheckQueues(void)
 ** would miss. */
 static BOOL ElectedAgain = FALSE;
 static unsigned ElectedEntries = 0, ElectedEventEntries = 0;
-#ifdef HOST_REMAINING_WORK
+#ifdef ESCAPEMENT_VERSION_HARD_PA
    static unsigned ElectedCharged = 0;
 #endif
 static void EnterAgainIfElected(HostTCB *before, INT32 duration)
@@ -2118,7 +2117,7 @@ static void EnterAgainIfElected(HostTCB *before, INT32 duration)
 ** endagain and suspendedagain, under any build: it keeps the rule of busyagain. */
 static BOOL EndedAgain = FALSE;
 static unsigned EndedEntries = 0, SuspendedEntries = 0;
-#ifdef HOST_REMAINING_WORK
+#ifdef ESCAPEMENT_VERSION_HARD_PA
    static BOOL Preempted[TIMED_TASKS], EnteredOver[TIMED_TASKS];
    static INT32 PreemptedWork[TIMED_TASKS], PreemptedArrival[TIMED_TASKS];
    static unsigned ResumedChecked = 0, ResumedCharged = 0;
@@ -2136,7 +2135,7 @@ static void EnterAgainIfEnded(HostTCB *ended, INT32 duration)
   HostSoftTimerRequests += 1;
   SoftTimerServed += 1;
   Finalize();
-  #ifdef HOST_REMAINING_WORK
+  #ifdef ESCAPEMENT_VERSION_HARD_PA
      /* The task at the head once the one ended is gone is the one the entry could charge:
      ** its resume is checked only then. */
      if (_OSActiveTask != IdleTCB) {
@@ -2151,7 +2150,7 @@ static void EnterAgainIfEnded(HostTCB *ended, INT32 duration)
 /* NotePreempted: After a pass, the work left of the task it preempted, still running. */
 static void NotePreempted(HostTCB *before)
 {
-  #ifdef HOST_REMAINING_WORK
+  #ifdef ESCAPEMENT_VERSION_HARD_PA
      if (EndedAgain && before != IdleTCB && _OSActiveTask != before &&
          (before->TaskState & 0x01) &&                               /* STATE_RUNNING */
          (POWER_MANAGEMENT == DM_SLACK || !(before->TaskState & TASKTYPE_BLOCKING))) {
@@ -2199,7 +2198,7 @@ static void RunTimedUntil(INT32 duration, HostTCB *interrupted)
      if (active != IdleTCB) {
         TimedTask *task = (TimedTask *)active->Argument;
         ElectedNoZombie(active, _OSNoSaveContext);
-        #ifdef HOST_REMAINING_WORK
+        #ifdef ESCAPEMENT_VERSION_HARD_PA
            /* An instance that starts has its whole work left, nothing having run it. Only
            ** DM_SLACK keeps the work of an event-driven task where HostTCB mirrors it. */
            if ((ElectedAgain || EndedAgain) && !(active->TaskState & 0x01) &&
@@ -2207,7 +2206,7 @@ static void RunTimedUntil(INT32 duration, HostTCB *interrupted)
                active->RemainingWork != active->WCET)
               ElectedCharged += 1;
         #endif
-        #ifdef HOST_REMAINING_WORK
+        #ifdef ESCAPEMENT_VERSION_HARD_PA
            {
               int i = (int)(task - Timed);
               if (Preempted[i] && EnteredOver[i] && (active->TaskState & 0x01) &&
@@ -3151,7 +3150,7 @@ static void TestEventAgain(BOOL suspended)
   }
   snprintf(label, sizeof label, "  the run stopped at its end: %d of 300", (int)TimedEnd);
   Check(label, TimedEnd == 300);
-  #ifdef HOST_REMAINING_WORK
+  #ifdef ESCAPEMENT_VERSION_HARD_PA
      snprintf(label, sizeof label, "  each instance started with its whole work: %u not",
               ElectedCharged);
      Check(label, ElectedCharged == 0);
@@ -5075,7 +5074,7 @@ int main(int argc, char *argv[])
      snprintf(label, sizeof label, "  the run stopped at its end: %d of %d", (int)TimedEnd,
               (int)TimedDuration);
      Check(label, TimedEnd == TimedDuration);
-     #ifdef HOST_REMAINING_WORK
+     #ifdef ESCAPEMENT_VERSION_HARD_PA
         snprintf(label, sizeof label, "  each instance started with its whole work: %u not",
                  ElectedCharged);
         Check(label, ElectedCharged == 0);
@@ -5091,7 +5090,7 @@ int main(int argc, char *argv[])
      snprintf(label, sizeof label, "  the run stopped at its end: %d of %d", (int)TimedEnd,
               (int)TimedDuration);
      Check(label, TimedEnd == TimedDuration);
-     #ifdef HOST_REMAINING_WORK
+     #ifdef ESCAPEMENT_VERSION_HARD_PA
         snprintf(label, sizeof label, "  each instance started with its whole work: %u not",
                  ElectedCharged);
         Check(label, ElectedCharged == 0);

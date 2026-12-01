@@ -16,7 +16,8 @@
 # per kernel.
 #
 #   make -C test/host run
-#   make -C test/host refused     a scheduler or a policy the kernels do not name
+#   make -C test/host refused     a scheduler or a policy the kernels do not name, and
+#                                 the power-aware kernel without a policy
 
 CC ?= cc
 # An integer division by zero traps on x86 but yields 0 on arm64, so a test could pass on
@@ -186,12 +187,13 @@ run: $(BUILDS:%=$(BUILD)/test_scheduler_%) $(IPC:%=$(BUILD)/test_ipc_%)
 # is compiled (#92). The preprocessor reads an unknown name as 0 in each #if:
 # SCHEDULER=DM built parts of EDF and parts of DM, POWER=DRAA no power management,
 # without a word. Each refused case must stop on the #error it names; EDF* (3) and NONE
-# under the power-aware kernel must compile. The CI runs this target as a step of its
-# own: run, which tools/mutants.py runs on each mutant, does not include it.
+# under the power-aware kernel must compile. The host tests refuse NONE themselves: they
+# need a policy under the power-aware kernel (#126). The CI runs this target as a step
+# of its own: run, which tools/mutants.py runs on each mutant, does not include it.
 refused:
-	@check() { want=$$1 what=$$2 k=$$3; shift 3; \
+	@of= && check() { want=$$1 what=$$2 k=$$3; shift 3; \
 	   if $(CC) $(CFLAGS) -fsyntax-only "$$@" $$k 2>$(BUILD)/refused.txt; then got=taken; \
-	   elif grep -q "is not a $$what of" $(BUILD)/refused.txt; then got=refused; \
+	   elif grep -q "is not a $$what of$${of:+ $$of}" $(BUILD)/refused.txt; then got=refused; \
 	   else got="failed ($$(grep -m1 error $(BUILD)/refused.txt))"; fi; \
 	   [ "$$got" = "$$want" ] || { echo "$$k $$*: $$got, should be $$want"; exit 1; }; }; \
 	check refused scheduler $(HARD) -DHOST_SCHEDULER=DM && \
@@ -206,7 +208,17 @@ refused:
 	check refused policy $(PA) -DHOST_KERNEL_PA -DPOWER_MANAGEMENT=0 && \
 	check taken - $(PA) -DHOST_KERNEL_PA -DHOST_SCHEDULER=3 && \
 	check taken - $(PA) -DHOST_KERNEL_PA -DPOWER_MANAGEMENT=NONE && \
-	echo "every kernel refuses a scheduler or a policy it does not name"
+	check taken - $(PA) -DHOST_KERNEL_PA -DHOST_SCHEDULER=2 -DPOWER_MANAGEMENT=NONE && \
+	check taken - $(PA) -DHOST_KERNEL_PA -DHOST_SCHEDULER=3 -DPOWER_MANAGEMENT=NONE && \
+	of="the host tests" && \
+	check refused policy test_scheduler.c -DHOST_KERNEL_PA -DHOST_SCHEDULER=1 \
+	      -DPOWER_MANAGEMENT=NONE && \
+	check refused policy test_scheduler.c -DHOST_KERNEL_PA -DHOST_SCHEDULER=2 \
+	      -DPOWER_MANAGEMENT=NONE && \
+	check refused policy test_scheduler.c -DHOST_KERNEL_PA -DHOST_SCHEDULER=3 \
+	      -DPOWER_MANAGEMENT=NONE && \
+	echo "every kernel refuses a scheduler or a policy it does not name," \
+	     "and the host tests refuse the power-aware kernel without a policy"
 
 .SECONDEXPANSION:
 $(BUILD)/test_scheduler_%: test_scheduler.c host_port.c $$(KERNEL_$$*) $(HEADERS)
