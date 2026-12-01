@@ -500,6 +500,16 @@ and, from "Not in 0.1", #18, #19 and #20. The items done are kept below, under D
 
 ### Issues closed
 
+- **The header of `UpdateRemainingWork` points to its calls (#125), 2026-12-01.** The
+  header said to call `UpdateRemainingWork` when the timer's handler dispatches another
+  task. Only the handler calls it, once under DM_SLACK and once under the other
+  policies. The comments at these calls say for which tasks, and when a task may not
+  have run: the context switch leaves a window where it takes work from a task not yet
+  run (#107, #121, #123). The header now points to them rather than repeating them, and
+  states the scaling by `currentSpeed` and the move of `LastRemainingWorkUpdate`. The
+  comment under DM_SLACK adds the window of #123, and that event-driven tasks have work
+  to update there too. Only comments change in the kernel: its images are the same as
+  `main`'s, byte for byte, under the five policies (Pico and NUCLEO-U385, 120 images).
 - **The host tests refuse the power-aware kernel without a policy (#126),
   2026-12-01.** The host's mirror of the power-aware TCB under deadline-monotonic
   scheduling kept the deadline fields without a policy, where the kernel drops them.

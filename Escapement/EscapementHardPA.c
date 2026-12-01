@@ -859,7 +859,11 @@ void _OSTimerInterruptHandler(void)
               if ((DMSlackAmount -= currentTime - LastRemainingWorkUpdate) < 0)
                  DMSlackAmount = 0;
               /* As under the other policies, only for a task that ran since the last
-              ** update of the work (#107, #121). */
+              ** update of the work (#107, #121). The context switch leaves the same
+              ** window: it clears _OSNoSaveContext or sets STATE_RUNNING a few
+              ** instructions before the task runs (#123). Here an event-driven task has
+              ** work to update too: of the kinds of task, only the idle task is left
+              ** out. */
               if (!_OSNoSaveContext && (_OSActiveTask->TaskState & STATE_RUNNING) &&
                   _OSActiveTask != OSQueueTail)
                  UpdateRemainingWork(_OSActiveTask,SavedCurrentSpeed,currentTime);
@@ -887,7 +891,7 @@ void _OSTimerInterruptHandler(void)
            ** clears _OSNoSaveContext or sets STATE_RUNNING a few instructions before the
            ** task runs. An interrupt above the switch that enters the handler there takes
            ** the time since the last update from that task, however long the switch was
-           ** delayed. */
+           ** delayed (#123). */
            if (!_OSNoSaveContext && (_OSActiveTask->TaskState & STATE_RUNNING) &&
                (_OSActiveTask->TaskState & TASKTYPE_BLOCKING) == 0)
               UpdateRemainingWork(_OSActiveTask,SavedCurrentSpeed,currentTime);
@@ -1333,10 +1337,11 @@ void EmptyRescheduleSynchronousTaskList(INT32 currentTime)
 
 
 #if POWER_MANAGEMENT != NONE
-/* UpdateRemainingWork: Updates the work that is still to be done by a task when it is
-** preempted by another task. This function should be called only when the currently ac-
-** tive periodic task may resume its execution, i.e., when the timer function dispatches
-** another task. Note that this function is not concurrent. */
+/* UpdateRemainingWork: Takes from the work left of a task the time since the last
+** update, LastRemainingWorkUpdate, scaled by currentSpeed, and moves
+** LastRemainingWorkUpdate to newTime. Only the timer's handler calls it, once under
+** DM_SLACK and once under the other policies: the comments at these calls say for which
+** tasks (#107, #121, #123). Not concurrent. */
 void UpdateRemainingWork(TCB *task, UINT8 currentSpeed, INT32 newTime)
 {
   INT32 completed = newTime - LastRemainingWorkUpdate;
