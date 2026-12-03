@@ -135,5 +135,6 @@ in Python. Neither needs the ARM toolchain:
 make -C test/host run                # every kernel and algorithm, see test/host/README.md
 python3 tools/coverage.py            # the lines and branches it runs (clang)
 python3 tools/differential.py        # random task sets, each trace checked
-python3 test/model/fourslot.py       # and threeslot.py, fifo.py, fifo_mp.py, suspend.py
+python3 test/model/fourslot.py       # and threeslot.py, fifo.py, fifo_mp.py, suspend.py,
+                                     # dmslack.py
 ```

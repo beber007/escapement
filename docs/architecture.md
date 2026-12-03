@@ -113,6 +113,9 @@ Each mechanism has an exhaustive model in `test/model`, run by the CI:
   signal the event, each preempting the one below at every access (#102). It checks that
   the task is never inserted twice in the ready queue, that no context is wiped twice,
   and that no signal is lost.
+- The model of a task's end under DM_SLACK runs it with a task that preempts it and the
+  timer's handler, at every access (#136). It checks that the slack of each task is
+  installed once, and never while the task is still ready.
 
 The models found six defects, now fixed (`method.md`).
 

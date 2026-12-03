@@ -501,6 +501,46 @@ and, from "Not in 0.1", #18, #19 and #20. The items done are kept below, under D
 
 ### Issues closed
 
+- **DM_SLACK ends a task in one step for the timer's handler (#136), 2026-12-03.**
+  `OSEndTask` computed the slack the task leaves, through the barrier of its LL/SC loop,
+  before it marked the task a zombie. A timer interrupt taken there found the task still
+  ready. OTE then saw two tasks where one was left and took the fastest speed, and a
+  release of the same task at that instant was skipped as an overrun. The task is now a
+  zombie first, and its context not to be saved, then it computes the slack. A task
+  interrupted after that never runs again: unless its loop had handed the slack over,
+  the handler computes it in its place, at the speed the task ran at and from the time
+  of its entry. To find the task, the handler reads `DMSlackEndings`: the task puts an
+  entry there on its own stack before it becomes a zombie, and takes it off once its
+  slack is handed over, before it installs it. Each entry points to the one before: a
+  task preempted between its entry and its zombie finds its own again when the end of
+  the task above it takes that task's off. A first version kept one name, which that end
+  cleared: the reviews found that the slack of the task below was then lost.
+  `test/model/dmslack.py` checks the end over every interleaving with a task that
+  preempts it and three interrupts: each slack installed once, and never while its task
+  is still ready. It catches the single name, the code before #136, and four other
+  faulty orders. The host never takes an interrupt between a task's entry and its
+  zombie, so only the model covers a task preempted there. Every access to the entry is
+  volatile, so that the compiler keeps the order without a barrier, where the host would
+  take an interrupt. Two barriers keep the entry's removal between the call that hands
+  the slack over and the task's own installation: GCC put it after the ready queue's
+  removal for the NUCLEO-U385, still in time. `tools/check_order.py` checks that order
+  in the compiled code, and five mutants that break it are caught. The mutants of the
+  lines changed are killed, or declared equivalent: the two barriers, and those of
+  `main` that moved. One more survives the 100 sets of `tools/mutants.py`, on `main` as
+  here: the scaling of the time run left out of the slack. The 300 sets of a run of
+  `differential.py` kill it (set 258). The tests had let it pass: only the sets that
+  overrun take the interrupt at the barriers, and their speeds were not checked until
+  #119, which then left DM_SLACK's out there. `differential.py` checks them again. Of
+  1,000 sets that overrun, 116 gave the fastest speed and 4 broke the order on `main`;
+  none on the fix (2026-12-03). The 4, beyond the 100 of a run, are kept: 747, 814, 906
+  and 963 of `pa_dmslack`. Each fails on the kernel of `main`. `TestTimeWrap` took the
+  wrap at the first 4 points of an end, and the computation of the slack moved past
+  them: it now takes 7, every point of an end under DM_SLACK, and the coverage is whole
+  again. The images under NONE, OTE, DRA and DR_OTE are the same as `main`'s, byte for
+  byte (Pico and NUCLEO-U385, 96 images). `OSSuspendSynchronousTask` computes the slack
+  before its request, the task still ready, as `OSEndTask` did. No set of
+  `differential.py` has an event-driven task at the barriers, so whether it shows the
+  same effect was not measured.
 - **The window of the context switch is no fault of its own (#123), 2026-12-03.** The
   context switch clears `_OSNoSaveContext`, or sets `STATE_RUNNING`, a few instructions
   before the task runs. An interrupt above the switch that enters the timer's handler
@@ -532,7 +572,7 @@ and, from "Not in 0.1", #18, #19 and #20. The items done are kept below, under D
   A release taken there finds the task still running, and OTE sees two tasks ready
   where the trace has one. That gives the fastest speed: 116 of 1,000 sets that overrun
   failed so, all at the barriers. The other five builds passed those 1,000 sets, the
-  barriers included.
+  barriers included. #136 corrected it the same day, and the check was put back (above).
   The reference also takes the previous instance of a task out of DRA's simulation, as
   `DRASimQueueInsert` does. No set of `differential.py` reaches it. A self-test does:
   a trace of the kernel with WCETs that overload the processor, which the reference

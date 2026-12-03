@@ -2916,9 +2916,14 @@ static void TestSpuriousTurn(void)
 ** child process, the kernel keeping its state in its own variables.
 ** Then each end at the very tick of the wrap, before the timer's handler has shifted the
 ** kernel's times: the task reads a time already wrapped, which the power-aware kernel
-** once took 2^30 short (tools/differential.py across the wraparound, 2026-10-06). */
+** once took 2^30 short (tools/differential.py across the wraparound, 2026-10-06).
+** Seven points take every one of an end under DM_SLACK: #136 made it compute the slack
+** once the task is a zombie, after the two barriers of OSEndTask, and four left the
+** points of that computation out, where the line that runs out a slack installed by the
+** handler was taken. The ends under DRA and DR_OTE hold more, in their simulation's
+** loops (2026-12-03). */
 #define WRAP_ENDS   16
-#define WRAP_POINTS 4
+#define WRAP_POINTS 7
 static void TestTimeWrap(TimedMode mode)
 {
   INT32 ends[WRAP_ENDS];
