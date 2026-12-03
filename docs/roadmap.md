@@ -501,6 +501,21 @@ and, from "Not in 0.1", #18, #19 and #20. The items done are kept below, under D
 
 ### Issues closed
 
+- **`LitmusPico2`'s rounds placed on the Cortex-M33 too (#113), 2026-12-03.** On the
+  Pico 2's Cortex-M33 cores, the loop of core 0 sat where the linker put it, after the
+  kernel. A change of the kernel's size could still stop a test from overlapping, as
+  #102 did on the Hazard3. `Rounds` and `Core1` are now aligned on 64 bytes there too,
+  and a row of `nop` before the loop of core 0 sets its place. Built by Homebrew's GCC
+  16.2, rows of 0 to 31 each ran one boot on 2026-12-03. The result repeats every 8
+  `nop`, 16 bytes, as on the Hazard3. With 0, 2 and 7, LB never overlapped, with 5 and 6
+  it did in 2,000 and 4,400 rounds of 2.2 million. The test that overlapped the least
+  did so in 23,197 rounds with 1, 22,598 with 3, and 40,091 with 4, LB. The CI's GCC
+  14.2 compiles `Rounds` and `Core1` to the same code. The row has 4, as on the Hazard3.
+  With it, every test overlapped in 4 boots, and in 2 more with 0x340 bytes of code
+  added before the rounds, the counts the same to a few rounds. Why the place counts is
+  still a guess: the two cores may meet on the same bank of SRAM at each round. The
+  Hazard3's image is the same, byte for byte, and among the Pico 2's Arm images only
+  `LitmusPico2` changes.
 - **No check of a suspension by the wrong task (#109), 2026-12-03.** Closed without a
   change, by the user's decision. `ServeSuspendRequest` assumes the task that asked is
   the head of the ready queue. A check under `DEBUG_MODE` would catch a periodic task
