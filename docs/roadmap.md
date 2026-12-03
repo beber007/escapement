@@ -501,6 +501,25 @@ and, from "Not in 0.1", #18, #19 and #20. The items done are kept below, under D
 
 ### Issues closed
 
+- **`differential.py` checks the speeds of the sets that overrun (#119), 2026-12-03.**
+  The fault of #108 lay on a path that only a task past its WCET reaches, and
+  `differential.py` checked the speeds only in sets where none was. It now checks them
+  in the sets that overrun too. `tools/speed_reference.py` is told the releases skipped:
+  the kernel only moves such a task's next release on, and adds no work and no
+  simulated instance. The 100 sets that overrun of a run did not catch #108's fault
+  undone. Three sets that do are now checked by every run, as `KEPT` keeps sets for
+  the others: 206 and 283 of `pa_dra`, and 612 of `pa_drote`, at the barriers. With
+  #108 undone in the current kernel, each of them fails, where the `differential.py`
+  of `main` passes. Under DM_SLACK the speeds are not checked at the barriers:
+  `OSEndTask` computes the slack before it marks the task a zombie, through a barrier.
+  A release taken there finds the task still running, and OTE sees two tasks ready
+  where the trace has one. That gives the fastest speed: 116 of 1,000 sets that overrun
+  failed so, all at the barriers. The other five builds passed those 1,000 sets, the
+  barriers included.
+  The reference also takes the previous instance of a task out of DRA's simulation, as
+  `DRASimQueueInsert` does. No set of `differential.py` reaches it. A self-test does:
+  a trace of the kernel with WCETs that overload the processor, which the reference
+  failed without it.
 - **EDF*'s ties shift with the clock for event-driven tasks too (#118), 2026-12-03.**
   EDF* breaks a tie between equal deadlines on the release time: the instance released
   last goes first. At the wraparound of the counter, the timer's handler shifted the

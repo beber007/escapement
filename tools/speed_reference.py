@@ -89,11 +89,15 @@ def level_for(slowdown):
     return FASTEST
 
 
-def check_speeds(build, tasks, trace, releases, wrap=None):
+def check_speeds(build, tasks, trace, releases, wrap=None, skipped=frozenset()):
     """Replays a trace of build and raises Failure at the first dispatch whose speed is
     not the reference's. releases: the instances of tasks, (task, release, deadline, key,
     optional), as tools/differential.py derives them from the algorithms. wrap: the instant
-    of the run at which the counter passes 2^30, if it does."""
+    of the run at which the counter passes 2^30, if it does. skipped: the releases, as
+    (release, task), that found an instance of their task unfinished in a set that
+    overruns (EscapementHard.h, "OVERRUNS"). The kernel only moves such a task's next
+    release on: the instance under way keeps its deadline and the work it has left, and
+    the release adds no work and no simulated instance (#119)."""
     policy = POLICIES[build]
     dm = build in ("pa_dm", "pa_dmslack")
     todo = sorted(releases, key=lambda x: (x[1], x[0]))
@@ -193,6 +197,9 @@ def check_speeds(build, tasks, trace, releases, wrap=None):
                     handler(r, [x])
                 continue
             for i, r, d, _, _ in batch:
+                if (r, i) in skipped:
+                    released[i] = r
+                    continue
                 ready[i] = [r, d, Fraction(tasks[i]["takes" if tasks[i]["kind"] == "E"
                                                   else "wcet"])]
                 if tasks[i]["kind"] == "E":
@@ -212,6 +219,9 @@ def check_speeds(build, tasks, trace, releases, wrap=None):
         signalled = [x for x in batch if tasks[x[0]]["kind"] == "E" and
                      signal_of[(x[0], x[1])] == r]
         for i, r, d, _, _ in [x for x in batch if x not in signalled] + signalled:
+            if (r, i) in skipped:
+                released[i] = r
+                continue
             update(r)
             if tasks[i]["kind"] == "E":
                 server = d
@@ -220,6 +230,10 @@ def check_speeds(build, tasks, trace, releases, wrap=None):
             else:
                 ready[i] = [r, d, Fraction(tasks[i]["wcet"])]
                 released[i] = r
+            # DRASimQueueInsert takes the task's previous instance out of the simulation
+            # if it is still there: the queue links the TCBs, one place a task. Only a set
+            # whose WCETs overload the processor leaves it there (test/host simbehind).
+            sim[:] = [x for x in sim if x[2] != i]
             sim.append([d, r, i, Fraction(tasks[i]["takes" if tasks[i]["kind"] == "E"
                                                      else "wcet"])])
             sim.sort(key=lambda x: (x[0], -x[1], -x[2]))
