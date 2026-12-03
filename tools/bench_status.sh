@@ -8,13 +8,13 @@
 #
 #   tools/bench_status.sh             on the bench's machine
 #   tools/bench_status.sh HOST        from another, over SSH: HOST is $BENCH_HOST if set,
-#                                     else arduino@192.168.1.220, the UNO Q
+#                                     else arduino@192.168.20.220, the UNO Q
 #
 # It reads, and changes nothing: no probe is driven, no lock taken.
 set -u
 
 if [ ! -d "${BOARD_CI_WORK:-$HOME/escapement-rp2040}/board-ci" ]; then
-    exec ssh "${1:-${BENCH_HOST:-arduino@192.168.1.220}}" sh -s <"$0"
+    exec ssh "${1:-${BENCH_HOST:-arduino@192.168.20.220}}" sh -s <"$0"
 fi
 
 WORK=${BOARD_CI_WORK:-$HOME/escapement-rp2040}/board-ci

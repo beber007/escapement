@@ -126,7 +126,7 @@ set:
 ## The bench
 
 Since 2026-09-28, everything hangs on the Arduino UNO Q, through its powered hub. The
-UNO Q is reached by `ssh arduino@192.168.1.220` (`unoq.local` does not resolve from the
+UNO Q is reached by `ssh arduino@192.168.20.220` (`unoq.local` does not resolve from the
 Mac). This table is the reference. `~/.config/escapement-probes` and the units under
 `~/.config/systemd/user` must agree with it.
 
