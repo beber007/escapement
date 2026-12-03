@@ -816,7 +816,16 @@ void _OSTimerInterruptHandler(void)
               ** and it charged that time to the new instance wherever it sorted ahead
               ** (#108). It counts the server's excess up to the deadline it had: an
               ** event-driven task's new one, set first, lost it (#116). A call at the same
-              ** instant changes nothing the simulation holds. */
+              ** instant changes nothing the simulation holds.
+              ** An instance served late, or in a second turn of the loop, enters at
+              ** currentTime, whole: the time since its release drains the instances then
+              ** at the head of the simulation, even those due after it. That is when the
+              ** task is really released, and DRA's simulated schedule must release each
+              ** instance when the kernel does: no instance then ends after its simulated
+              ** end. Released earlier in the simulation, the instance would count as run
+              ** before it was released, and the instances due after it would be allotted
+              ** time that it then takes from them. This is reasoned; test/host simlate
+              ** checks one case (#117). */
               DRASimUpdateElapseTime(currentTime);
            #endif
            #if SCHEDULER_REAL_TIME_MODE != DEADLINE_MONOTONIC_SCHEDULING

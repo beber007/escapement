@@ -173,7 +173,8 @@ run: $(BUILDS:%=$(BUILD)/test_scheduler_%) $(IPC:%=$(BUILD)/test_ipc_%)
 	                              ./$(BUILD)/test_scheduler_$$b simorder && \
 	                              ./$(BUILD)/test_scheduler_$$b simorderevent && \
 	                              ./$(BUILD)/test_scheduler_$$b simbehind && \
-	                              ./$(BUILD)/test_scheduler_$$b excessrelease || exit 1;; esac; \
+	                              ./$(BUILD)/test_scheduler_$$b excessrelease && \
+	                              ./$(BUILD)/test_scheduler_$$b simlate || exit 1;; esac; \
 	   case $$b in soft_edf|soft_edf_wcet) ./$(BUILD)/test_scheduler_$$b firmoverloadshare && \
 	                         ./$(BUILD)/test_scheduler_$$b firmwrapend && \
 	                         ./$(BUILD)/test_scheduler_$$b firmoverloadsum && \

@@ -501,6 +501,21 @@ and, from "Not in 0.1", #18, #19 and #20. The items done are kept below, under D
 
 ### Issues closed
 
+- **A release served late enters DRA's simulation at that instant (#117), 2026-12-03.**
+  Under DRA and DR_OTE, an instance the timer's handler serves late, or in a second turn
+  of its loop, enters the simulation whole at `currentTime`. The time since its release
+  drains the instances then at the head of the simulation, even those due after it.
+  Released at its own time in the simulation, it would have run first there. It is
+  allotted up to that gap more. The instances due after it end at the same time in the
+  simulation either way. That is right: the task is really released when the handler
+  serves it. DRA's guarantee, no instance ending after its simulated end, needs the
+  simulation to release each instance when the kernel does. The issue's idea, to
+  simulate the release at its own time, would count the instance as run before the
+  handler released it. The instances due after it would then be allotted time that it
+  takes from them. This is reasoned, not measured. `simlate` serves a release 30 ticks
+  late: the new instance enters with its 20, the other task's instance is left 290,
+  where a release at 300 in the simulation leaves it 310, and under DRA the new one ends
+  at 350, as at the fastest speed. Only a comment changes in the kernel.
 - **DRA's excess counted before the server's deadline moves (#116), 2026-12-03.** Under
   DRA and DR_OTE, the server's excess is the time it reserves past its last deadline,
   with nothing pending. That time drains no instance of the simulation. When the timer's
