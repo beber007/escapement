@@ -3252,6 +3252,79 @@ static void TestSimOrder(BOOL event)
   }
 }
 
+/* SimTaskOf: The instance of a timed task in DRA's simulation queue, NULL if none; a
+** queue that does not end is counted in QueueBreaks. */
+static HostTCB *SimTaskOf(TimedTask *timed)
+{
+  HostTCB *task = _OSQueueHead;
+  unsigned steps;
+  for (steps = 0; steps <= MAX_TASKS + 1 && (task = task->NextSim) != IdleTCB; steps += 1)
+     if (task->Argument == timed)
+        return task;
+  if (steps > MAX_TASKS + 1)
+     QueueBreaks += 1;
+  return NULL;
+}
+
+/* TestExcessRelease: DRA's excess at the release of an event-driven task (#116). A task
+** of WCET 800 every 1000 ends at once and stays in the simulation, and an event-driven
+** task of WCET 10 and workload 100 has a share of 26/256. At 300 a signal releases it:
+** the server had nothing pending since 0, past its deadline of 0, an excess of 30 ticks
+** that drains no instance. The handler set the server's deadline to 400 before the
+** update, which then found none, and drained the 300 ticks from the first task: 500 left
+** of its 800, not 530. At 360 a signal comes before the deadline of 400: the task waits
+** in the arrival queue. The handler serves it late, at 650, the simulation last updated
+** at 360: of those 290 ticks, the excess from 400 to 650, 25, was lost the same way. */
+static void TestExcessRelease(void)
+{
+  TimedTask *timed;
+  HostTCB *first, *waiting, *released;
+  INT32 before, after;
+  char label[96];
+  TimedRun = TIMED_BUSY;
+  CreateTimedTask(800, 1000, 1000, 0, -1);
+  timed = &Timed[NbTimed++];
+  timed->WCET = 10;
+  timed->Only = -1;
+  timed->Work = timed->WCET * 256;
+  timed->Event = OSCreateEventDescriptor();
+  OSCreateSynchronousTask(TimedTaskCode, 10, 100, (UINT8)((10 * 256 + 100 - 1) / 100),
+                          timed->Event, timed);
+  SignalAt[NbSignals] = 300;
+  SignalTo[NbSignals++] = timed->Event;
+  SignalAt[NbSignals] = 360;
+  SignalTo[NbSignals++] = timed->Event;
+  StartKernel(NULL, NULL);
+  RunTimed(301);
+  first = SimTaskOf(&Timed[0]);
+  printf("\nDRA's excess at the release of an event-driven task\n\n");
+  snprintf(label, sizeof label, "  served at its signal: the first task keeps %d of 530",
+           first != NULL ? (int)first->CompletionTime : -1);
+  Check(label, first != NULL && first->CompletionTime == 530);
+  RunTimedUntil(390, NULL);
+  for (waiting = _OSQueueHead->Next[1]; waiting != IdleTCB && waiting != NULL;
+       waiting = waiting->Next[1])
+     if (waiting->Argument == timed)
+        break;
+  snprintf(label, sizeof label, "  signalled at 360, it waits to arrive at 400: %d",
+           waiting != IdleTCB && waiting != NULL ? (int)waiting->NextArrivalTimeLow : -1);
+  Check(label, waiting != IdleTCB && waiting != NULL && waiting->NextArrivalTimeLow == 400);
+  first = SimTaskOf(&Timed[0]);
+  before = first != NULL ? first->CompletionTime : -1;
+  HostAdvanceBy(650 - TimedNow());
+  TimerHandler();                     /* the arrival at 400, served late */
+  first = SimTaskOf(&Timed[0]);
+  after = first != NULL ? first->CompletionTime : -1;
+  released = SimTaskOf(timed);
+  snprintf(label, sizeof label, "  served at 650, due at 750 in the simulation: %d",
+           released != NULL ? (int)released->NextDeadline : -1);
+  Check(label, released != NULL && released->NextDeadline == 750);
+  snprintf(label, sizeof label, "  served late from the arrival queue: drained %d of 265",
+           before >= 0 && after >= 0 ? (int)(before - after) : -1);
+  Check(label, before >= 0 && after >= 0 && before - after == 265);
+  Check("  the simulation queue ends", QueueBreaks == 0);
+}
+
 /* TestSimBehind: The simulation keeps an instance past the release of the next one only
 ** when it misses that instance's deadline: the WCETs declared overload the processor,
 ** which the kernel does not refuse. A task of WCET 80, deadline 90 every 1000, and one
@@ -5047,6 +5120,8 @@ int main(int argc, char *argv[])
      TestSimOrder(TRUE);
   else if (argc > 1 && strcmp(argv[1], "simbehind") == 0)
      TestSimBehind();
+  else if (argc > 1 && strcmp(argv[1], "excessrelease") == 0)
+     TestExcessRelease();
 #endif
   else if (argc > 1 && strcmp(argv[1], "signalinside") == 0)
      TestSignalInside();

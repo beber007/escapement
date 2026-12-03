@@ -809,6 +809,16 @@ void _OSTimerInterruptHandler(void)
            }
            /* Set task to INIT while keeping flag TASKTYPE_BLOCKING */
            arrival->TaskState &= TASKTYPE_BLOCKING;
+           #if POWER_MANAGEMENT == DRA || POWER_MANAGEMENT == DR_OTE
+              /* The time since the last update belongs to the instances in the simulation
+              ** queue before this one enters it. The handler brought the simulation up to
+              ** date after the insertion when the head of the ready queue did not change,
+              ** and it charged that time to the new instance wherever it sorted ahead
+              ** (#108). It counts the server's excess up to the deadline it had: an
+              ** event-driven task's new one, set first, lost it (#116). A call at the same
+              ** instant changes nothing the simulation holds. */
+              DRASimUpdateElapseTime(currentTime);
+           #endif
            #if SCHEDULER_REAL_TIME_MODE != DEADLINE_MONOTONIC_SCHEDULING
               if ((arrival->TaskState & TASKTYPE_BLOCKING) == 0)
                  arrival->NextDeadline = arrival->NextArrivalTimeLow + arrival->Deadline;
@@ -831,12 +841,6 @@ void _OSTimerInterruptHandler(void)
                  arrival->NextArrivalTimeLow += ((ETCB *)arrival)->PeriodLow;
            #endif
            #if POWER_MANAGEMENT == DRA || POWER_MANAGEMENT == DR_OTE
-              /* The time since the last update belongs to the instances in the simulation
-              ** queue before this one enters it. The handler brought the simulation up to
-              ** date after the insertion when the head of the ready queue did not change,
-              ** and it charged that time to the new instance wherever it sorted ahead
-              ** (#108). A call at the same instant changes nothing the simulation holds. */
-              DRASimUpdateElapseTime(currentTime);
               arrival->CompletionTime = arrival->WCET;
               if (arrival->TaskState == STATE_INIT)  // For periodic tasks only
                  arrival->RemainingWork = arrival->WCET;
@@ -1306,6 +1310,12 @@ void EmptyRescheduleSynchronousTaskList(INT32 currentTime)
            }
            else {
               etcb->TaskState = TASKTYPE_BLOCKING;
+              #if POWER_MANAGEMENT == DRA || POWER_MANAGEMENT == DR_OTE
+                 /* Brought up to date before the insertion, as for an arrival (#108), and
+                 ** before the server's deadline moves: the excess since the last update is
+                 ** counted up to the deadline it had (#116). */
+                 DRASimUpdateElapseTime(currentTime);
+              #endif
               #if SCHEDULER_REAL_TIME_MODE != DEADLINE_MONOTONIC_SCHEDULING
                  etcb->NextDeadline = GetSuspendedSchedulingDeadline(etcb,currentTime);
               #else
@@ -1318,10 +1328,6 @@ void EmptyRescheduleSynchronousTaskList(INT32 currentTime)
               #endif
               ReadyQueueInsert((TCB *)etcb);
               #if POWER_MANAGEMENT == DRA || POWER_MANAGEMENT == DR_OTE
-                 /* Brought up to date before the insertion, as for an arrival (#108). The
-                 ** server's deadline is already set: the excess since the last update is
-                 ** lost, as tools/speed_reference.py has it. */
-                 DRASimUpdateElapseTime(currentTime);
                  etcb->CompletionTime = etcb->WCET;
                  DRASimQueueInsert((TCB *)etcb);
               #elif POWER_MANAGEMENT == DM_SLACK

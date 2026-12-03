@@ -58,9 +58,9 @@ the server has nothing pending, past its last deadline, is excess: its share of 
 processor of that time, taken first at each update of the simulation as time that drains
 no instance (DRASimUpdateElapseTime). It is counted afresh at each update and rounded
 down there, so that the instants of the updates matter: at each end, and in the timer's
-handler before each release enters the simulation and at the end of its pass (#108). A
-release the handler serves at its signal sets the server's deadline before the update,
-and the excess counted since the last one is lost. The share is the one of the
+handler before each release enters the simulation and at the end of its pass (#108). An
+event-driven release sets the server's deadline after that update, which counts the
+excess up to the deadline the server had (#116). The share is the one of the
 event-driven task created last, as OSCreateSynchronousTask keeps it. Under DR_OTE,
 an event-driven task that may be released at once leaves OTE no time and DRA decides
 alone, where the kernel returned the fastest speed, DRA left out: the kernel's to
@@ -177,11 +177,13 @@ def check_speeds(build, tasks, trace, releases, wrap=None):
             if policy in ("DRA", "DR_OTE"):
                 # The timer's handler serves the releases of its interrupt in one pass,
                 # then each signal of the same instant raises an interrupt of its own and
-                # a pass of its own, as on the host (test/host, RunTimedUntil): the first
-                # pass brings the simulation up to date, and counts the excess since the
-                # last update, before a signal sets the server's deadline. Served in one
-                # pass, that excess was lost, and the reference ran a task faster than
-                # the kernel (set 19989 of pa_dra, 2026-10-10).
+                # a pass of its own, as on the host (test/host, RunTimedUntil). Each
+                # release brings the simulation up to date before it sets the server's
+                # deadline (#116), so one pass would now give the same; the passes are
+                # kept as the host makes them, for the trace to follow. Before #116,
+                # a signal served in the timer's pass lost the excess since the last
+                # update, and the reference ran a task faster than the kernel (set
+                # 19989 of pa_dra, 2026-10-10).
                 signalled = sorted((x for x in batch if tasks[x[0]]["kind"] == "E" and
                                     signal_of[(x[0], x[1])] == r), key=lambda x: x[0])
                 timer = [x for x in batch if x not in signalled]
@@ -203,13 +205,14 @@ def check_speeds(build, tasks, trace, releases, wrap=None):
         arrival queue first, periodic instances and event-driven ones that waited for
         their previous deadline, then those it serves at their signal. The simulation is
         brought up to date before each instance enters it (#108). The kernel's update
-        at the end of the pass then changes nothing, its loop taking one turn here. A
-        release served at its signal sets the server's deadline before: the excess
-        counted since the last update is then lost."""
+        at the end of the pass then changes nothing, its loop taking one turn here. An
+        event-driven release sets the server's deadline after that update, which counts
+        the excess up to the deadline the server had (#116)."""
         nonlocal server
         signalled = [x for x in batch if tasks[x[0]]["kind"] == "E" and
                      signal_of[(x[0], x[1])] == r]
         for i, r, d, _, _ in [x for x in batch if x not in signalled] + signalled:
+            update(r)
             if tasks[i]["kind"] == "E":
                 server = d
                 ready[i] = [r, d, Fraction(tasks[i]["takes"])]
@@ -217,7 +220,6 @@ def check_speeds(build, tasks, trace, releases, wrap=None):
             else:
                 ready[i] = [r, d, Fraction(tasks[i]["wcet"])]
                 released[i] = r
-            update(r)
             sim.append([d, r, i, Fraction(tasks[i]["takes" if tasks[i]["kind"] == "E"
                                                      else "wcet"])])
             sim.sort(key=lambda x: (x[0], -x[1], -x[2]))
