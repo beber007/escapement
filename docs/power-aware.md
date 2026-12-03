@@ -68,6 +68,12 @@ speed can be lowered without a task missing its deadline (`EscapementHardPA.h`):
 - DM_SLACK, for deadline-monotonic scheduling, was designed for ZottaOS. The slack a
   task leaves goes to lower-priority tasks only. The scheme is close to Saewong and
   Rajkumar's, with fewer computations [3] (ZottaOS User Manual, May 2012, pp. 92-100).
+  A known limit: when a task ends and another follows, a short time is taken neither
+  from the slack nor from the next task's work. It runs from the slack's computation
+  to the time `OSEndTask` reads for the next task. The slack is too large by that time,
+  so the lower-priority tasks may run a little too slowly. Measured on the NUCLEO-U385
+  on 2026-12-03, from SRAM, no interrupt seen: 106 to 114 cycles, 1.1 to 2.4 µs if the
+  same count holds at 96 and 48 MHz (#106). Not measured on the RP2040.
 
 ZottaOS measured a gain. Its manual shows the energy saved by EDF with dynamic
 reclaiming and OTE, as a function of the load. The baseline is EDF that only sleeps

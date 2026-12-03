@@ -626,6 +626,16 @@ void OSEndTask(void)
            LastRemainingWorkUpdate = GetTaskTime();
            OSSetProcessorSpeed(GetProcessorSpeed(LastRemainingWorkUpdate));
         #else /* POWER_MANAGEMENT == DM_SLACK */
+           /* The slack is dated from its computation, the next task's work from here: the
+           ** time in between is taken from neither. The slack is thus too large by that
+           ** time, at each end a task follows: a known limit. Measured on the NUCLEO-U385
+           ** from SRAM, no interrupt seen, 106 to 114 cycles, 1.1 to 2.4 us if the same
+           ** count holds at 96 and 48 MHz (#106, tools/u3_cycles.tcl, 2026-12-03); not
+           ** measured on the RP2040. Keeping the slack's date here would take that time
+           ** from the slack, but count it as the next task's work too, as each pass of
+           ** the timer's handler does with its own time: neither side is safe. An
+           ** interrupt of the timer meanwhile never resumes the ending task:
+           ** _OSNoSaveContext is set. */
            LastRemainingWorkUpdate = GetTaskTime();
            OSSetProcessorSpeed(GetProcessorSpeed(LastRemainingWorkUpdate));
         #endif
