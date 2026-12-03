@@ -1458,9 +1458,12 @@ the kernel as well, with a speed below the reference's, and killed nothing. Read
   where the kernel, rightly, took the slack.
 
 Since then, the reference serves each signal in a pass of its own, and
-`tools/differential.py` keeps the set. Power-aware 129, 130 and 140 stay recorded. Soft
-199, 204 and 206 stay recorded too: a share computed short by less than a tick, or at
-1/256, which the reservation's own pessimism covers in the cases set up.
+`tools/differential.py` keeps the set. Since #116 (2026-12-03), each release brings the
+simulation up to date before it sets the server's deadline, in the kernel and in the
+reference: the order of the releases in a pass no longer loses that excess. Power-aware
+129, 130 and 140 stay recorded. Soft 199, 204 and 206 stay recorded too: a share
+computed short by less than a tick, or at 1/256, which the reservation's own pessimism
+covers in the cases set up.
 
 The scores then:
 

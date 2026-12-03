@@ -239,7 +239,8 @@ bench. Task 2 waited so, and task 3 does. Task 4 began the same day.
 
    The reference was wrong. It served a periodic release and a signal of one instant in
    one pass of the handler, where the host makes two. It lost the server's excess that
-   the first pass counts. It is corrected, and the set kept (`method.md`).
+   the first pass counts. It is corrected, and the set kept (`method.md`). Since #116
+   (2026-12-03), each release counts the excess before it sets the server's deadline.
 8. **The documentation against the code — done on 2026-10-10.** The task:
 
    - each claim of `README.md` checked again against what checks it (`method.md`, "What
@@ -500,6 +501,23 @@ and, from "Not in 0.1", #18, #19 and #20. The items done are kept below, under D
 
 ### Issues closed
 
+- **DRA's excess counted before the server's deadline moves (#116), 2026-12-03.** Under
+  DRA and DR_OTE, the server's excess is the time it reserves past its last deadline,
+  with nothing pending. That time drains no instance of the simulation. When the timer's
+  handler released an event-driven task, it set the server's new deadline first, then
+  brought the simulation up to date. The update found no excess, and the time since the
+  last update drained the instances instead: less slack, a higher speed. Both paths did
+  it: a task served at its signal, and one that waited in the arrival queue and was
+  served late. The handler now brings the simulation up to date first, and
+  `tools/speed_reference.py` does the same. `excessrelease` fails on `main` under DRA
+  and DR_OTE (500 left of 800 for 530, 290 drained for 265) and passes on the fix.
+  `differential.py` with the old reference fails on the fix, so its sets reach the path.
+  On its 300 sets (seed 1), the speeds change in 4 of the 216 sets with event-driven
+  tasks under DRA and in 6 of 208 under DR_OTE. The time at the fastest speed drops by
+  16 ticks of 255,658 under DRA and by 64 of 247,896 under DR_OTE. The time at the
+  slowest drops by 27 and 100. The middle speed takes both (2026-12-03). The images
+  under NONE, OTE and DM_SLACK are the same as `main`'s, byte for byte (Pico and
+  NUCLEO-U385, 18 images).
 - **The header of `UpdateRemainingWork` points to its calls (#125), 2026-12-01.** The
   header said to call `UpdateRemainingWork` when the timer's handler dispatches another
   task. Only the handler calls it, once under DM_SLACK and once under the other
