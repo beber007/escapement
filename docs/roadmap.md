@@ -501,6 +501,31 @@ and, from "Not in 0.1", #18, #19 and #20. The items done are kept below, under D
 
 ### Issues closed
 
+- **DM_SLACK's lost time at the end of a task, measured (#106), 2026-12-03.** Under
+  DM_SLACK, `OSEndTask` dates the slack it leaves from its computation. When another
+  task follows, `OSEndTask` then dates the next task's work from a later time, read
+  after the task leaves the ready queue. The time in between is taken neither from the
+  slack nor from that work: the slack is too large by that much, the unsafe side. On the
+  NUCLEO-U385, `SoakU3` built with `KERNEL=PA POWER=DM_SLACK` ran from SRAM, with two
+  hardware breakpoints at the two reads of the clock and the DWT's cycle counter
+  (`tools/u3_cycles.tcl`). The 13 ends measured gave 116 or 124 cycles. A breakpoint
+  costs some 10 cycles of its own: two instructions in a row, the first a 1-cycle
+  `movs`, gave 11 in 20 pairs of 24, and 887 in the other 4, an interrupt between them.
+  No such value came between A and B. That leaves 106 to 114 cycles: 1.1 to 2.4 µs if
+  the same count holds at 96 and 48 MHz, up to three ticks of the 1 µs timer. The speed
+  the cycles were counted at was not read. The shortest deadline of `SoakU3` is 1 ms.
+  Another interrupt in between lengthens the time by its own. The RP2040's kernel runs
+  the same code on a Cortex-M0+ at 12, 50 and 125 MHz, and was not measured: at 12 MHz
+  the time is the longest. Both runs stopped early, after 24 and 13 pairs, on an error
+  of the debug port, the cause not found; `SoakU3`'s watchdog, which the tool does not
+  freeze, is a suspect. The issue's second case, a timer interrupt in between, is gone
+  since #136. `_OSNoSaveContext` is set, so the handler never resumes the ending task.
+  It installs the slack, or computes it if the task had not handed it over yet, and
+  takes from it the time up to the one it reads in its loop. A fix would keep the
+  slack's date in `OSEndTask`, with no LL/SC pair. The time would then come off the
+  slack, but count as the next task's work too, as each pass of the handler does with
+  its own time: neither side is safe. The time is left as a known limit, written in the
+  kernel and in `power-aware.md`. Only a comment changes in the kernel.
 - **DM_SLACK ends a task in one step for the timer's handler (#136), 2026-12-03.**
   `OSEndTask` computed the slack the task leaves, through the barrier of its LL/SC loop,
   before it marked the task a zombie. A timer interrupt taken there found the task still
