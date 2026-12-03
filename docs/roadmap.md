@@ -501,6 +501,24 @@ and, from "Not in 0.1", #18, #19 and #20. The items done are kept below, under D
 
 ### Issues closed
 
+- **EDF*'s ties shift with the clock for event-driven tasks too (#118), 2026-12-03.**
+  EDF* breaks a tie between equal deadlines on the release time: the instance released
+  last goes first. At the wraparound of the counter, the timer's handler shifted the
+  release times of the periodic tasks back by 2^30, in the ready queue and in DRA's
+  simulation. It did not shift those of event-driven tasks there, only in the arrival
+  queue, bounded at 0. Such a task then read as released 2^30 ticks later. A periodic
+  instance released after the wraparound, due at the same time, went after it where EDF*
+  puts it first. Only ties were affected, under EDF* wherever it is built: with DRA and
+  DR_OTE, which impose it, and with NONE or OTE when `SCHEDULER` names it. The handler
+  now shifts every release in the ready queue, and that of every instance ended in the
+  simulation. It no longer shifts those of event-driven tasks in the arrival queue: the
+  release is set again when the task leaves it. A host build of EDF* with OTE,
+  `pa_edfstar`, now runs the modes of every build and `wraptie`, and `differential.py`
+  checks it. `wraptie` fails on `main` under DRA, DR_OTE and EDF* with OTE, and
+  `wraptiezombie`, an event-driven zombie in the simulation, under DRA and DR_OTE; both
+  pass on the fix. The images built under EDF or deadline-monotonic scheduling are the
+  same as `main`'s, byte for byte (NONE, OTE and DM_SLACK, Pico and NUCLEO-U385, 18
+  images).
 - **A release served late enters DRA's simulation at that instant (#117), 2026-12-03.**
   Under DRA and DR_OTE, an instance the timer's handler serves late, or in a second turn
   of its loop, enters the simulation whole at `currentTime`. The time since its release

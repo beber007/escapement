@@ -3162,6 +3162,90 @@ static void TestEventAgain(BOOL suspended)
   #endif
 }
 
+#if defined(ESCAPEMENT_VERSION_HARD_PA) && SCHEDULER_REAL_TIME_MODE == EARLIEST_DEADLINE_FIRST_STAR
+/* TestWrapTie: EDF*'s tie between equal deadlines across the wraparound (#118). From 100
+** ticks before it, a task of WCET 10, deadline 80, every 120, and one of WCET 150,
+** deadline 170, run first. An event-driven task of WCET 50 and workload 200, signalled at
+** the start, waits behind them, due at 200. At 120, past the wraparound, the first task's
+** second instance is released, due at 200 too: EDF* puts the instance released last
+** first, in the ready queue and, under DRA and DR_OTE, in the simulation. The handler
+** shifted the releases of the periodic tasks back by 2^30, and left the event-driven
+** task's: it read as released after the new instance, and stayed ahead of it.
+** The mode wraptiezombie, under DRA and DR_OTE: a task of WCET 10, deadline 100, every
+** 500, and an event-driven task of WCET 560 and workload 600, which takes 5 and ends at
+** 15. It stays a zombie in the simulation, due at 600, across the wraparound. At 500 the
+** periodic task's second instance is released, due at 600 too, and must go ahead of it
+** in the simulation. */
+static void TestWrapTie(BOOL zombie)
+{
+  TimedTask *timed;
+  HostTCB *task;
+  int place = 0, readyP = -1, readyE = -1;
+  #if POWER_MANAGEMENT == DRA || POWER_MANAGEMENT == DR_OTE
+     int simP = -1, simE = -1;
+  #endif
+  char label[96];
+  TimedRun = TIMED_BUSY;
+  if (zombie)
+     CreateTimedTask(10, 500, 100, 10, -1);
+  else {
+     CreateTimedTask(10, 120, 80, 10, -1);
+     CreateTimedTask(150, 1000, 170, 150, -1);
+  }
+  timed = &Timed[NbTimed++];
+  timed->WCET = zombie ? 560 : 50;
+  timed->Takes = zombie ? 5 : 50;
+  timed->Only = -1;
+  timed->Work = timed->Takes * 256;
+  timed->Event = OSCreateEventDescriptor();
+  if (zombie)
+     OSCreateSynchronousTask(TimedTaskCode, 560, 600, (UINT8)((560 * 256 + 600 - 1) / 600),
+                             timed->Event, timed);
+  else
+     OSCreateSynchronousTask(TimedTaskCode, 50, 200, (UINT8)((50 * 256 + 200 - 1) / 200),
+                             timed->Event, timed);
+  SignalAt[NbSignals] = 0;
+  SignalTo[NbSignals++] = timed->Event;
+  StartKernel(NULL, NULL);
+  TimedPhase = 0x40000000 - 100;
+  RunTimed(zombie ? 501 : 121);
+  for (task = _OSQueueHead; (task = task->Next[0]) != IdleTCB && place <= MAX_TASKS;
+       place += 1) {
+     if (task->Argument == &Timed[0])
+        readyP = place;
+     if (task->Argument == timed)
+        readyE = place;
+  }
+  #if POWER_MANAGEMENT == DRA || POWER_MANAGEMENT == DR_OTE
+     place = 0;
+     for (task = _OSQueueHead; (task = task->NextSim) != IdleTCB && place <= MAX_TASKS;
+          place += 1) {
+        if (task->Argument == &Timed[0])
+           simP = place;
+        if (task->Argument == timed)
+           simE = place;
+     }
+  #endif
+  printf("\nA tie between equal deadlines across the wraparound, under EDF*%s\n\n",
+         zombie ? ", the event-driven task a zombie in the simulation" : "");
+  Check("  the counter wrapped once", HostClockWraps == 1);
+  if (zombie) {
+     snprintf(label, sizeof label, "  it ended, and is in no queue: ready at %d", readyE);
+     Check(label, readyE == -1 && timed->Ends == 1);
+  }
+  else {
+     snprintf(label, sizeof label,
+              "  the instance released last goes first: ready %d before %d", readyP, readyE);
+     Check(label, readyP >= 0 && readyE >= 0 && readyP < readyE);
+  }
+  #if POWER_MANAGEMENT == DRA || POWER_MANAGEMENT == DR_OTE
+     snprintf(label, sizeof label, "  and in the simulation: %d before %d", simP, simE);
+     Check(label, simP >= 0 && simE >= 0 && simP < simE);
+  #endif
+}
+
+#endif
+
 #if defined(ESCAPEMENT_VERSION_HARD_PA) && (POWER_MANAGEMENT == DRA || POWER_MANAGEMENT == DR_OTE)
 /* TestSuspendSim: An event-driven task of WCET 10 and workload 20, signaled at 36 and
 ** 37, runs 4 ticks, is preempted at 40 by two periodic tasks of 6 and 4 that end at 46
@@ -5163,6 +5247,12 @@ int main(int argc, char *argv[])
      BeforeSwitchHook = SoftTimerAgain;
      TestSuspendAlone();
   }
+#if defined(ESCAPEMENT_VERSION_HARD_PA) && SCHEDULER_REAL_TIME_MODE == EARLIEST_DEADLINE_FIRST_STAR
+  else if (argc > 1 && strcmp(argv[1], "wraptie") == 0)
+     TestWrapTie(FALSE);
+  else if (argc > 1 && strcmp(argv[1], "wraptiezombie") == 0)
+     TestWrapTie(TRUE);
+#endif
 #if defined(ESCAPEMENT_VERSION_HARD_PA) && (POWER_MANAGEMENT == DRA || POWER_MANAGEMENT == DR_OTE)
   else if (argc > 1 && strcmp(argv[1], "suspendsim") == 0)
      TestSuspendSim();

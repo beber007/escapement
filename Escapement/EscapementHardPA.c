@@ -714,23 +714,30 @@ void _OSTimerInterruptHandler(void)
         ** variables. Because all these variables are signed, their relative values are pre-
         ** served. */
         #if SCHEDULER_REAL_TIME_MODE != DEADLINE_MONOTONIC_SCHEDULING || POWER_MANAGEMENT != NONE
-           /* Time shift periodic tasks in the ready queue. Under deadline-monotonic
-           ** scheduling too, the deadline bounding how far a task is slowed down. */
-           for (arrival = _OSQueueHead; (arrival = arrival->Next[READYQ]) != OSQueueTail; )
-              if ((arrival->TaskState & TASKTYPE_BLOCKING) == 0) {
+           /* Time shift the tasks in the ready queue: a periodic one's deadline, under
+           ** deadline-monotonic scheduling too, the deadline bounding how far a task is
+           ** slowed down. An event-driven task's deadline shifts below, with
+           ** SynchronousTaskList. Under EDF* every task's release shifts here, with the
+           ** others it is sorted against (#118). */
+           for (arrival = _OSQueueHead; (arrival = arrival->Next[READYQ]) != OSQueueTail; ) {
+              if ((arrival->TaskState & TASKTYPE_BLOCKING) == 0)
                  arrival->NextDeadline -= ShiftTimeLimit;
-                 #if SCHEDULER_REAL_TIME_MODE == EARLIEST_DEADLINE_FIRST_STAR
-                    arrival->CurrentArrivalTimeLow -= ShiftTimeLimit;
-                 #endif
-              }
+              #if SCHEDULER_REAL_TIME_MODE == EARLIEST_DEADLINE_FIRST_STAR
+                 arrival->CurrentArrivalTimeLow -= ShiftTimeLimit;
+              #endif
+           }
         #endif
         #if POWER_MANAGEMENT == DRA || POWER_MANAGEMENT == DR_OTE
-           /* The simulation queue also holds periodic instances that ended before their
-           ** WCET, zombies until their next arrival: sorted as the ready queue is, they
-           ** shift with it, or each new instance would be inserted before them. */
+           /* The simulation queue also holds instances that ended before their WCET,
+           ** zombies until their next arrival: sorted as the ready queue is, they shift
+           ** with it, or each new instance would be inserted before them. An event-driven
+           ** one's deadline shifts below; its release shifts here, and only here (#118).
+           ** An instance leaves the simulation by its deadline, less than 2^30 after its
+           ** release, when the task set is schedulable: one shift, which cannot overflow. */
            for (arrival = _OSQueueHead; (arrival = arrival->NextSim) != OSQueueTail; )
-              if ((arrival->TaskState & (TASKTYPE_BLOCKING | STATE_ZOMBIE)) == STATE_ZOMBIE) {
-                 arrival->NextDeadline -= ShiftTimeLimit;
+              if (arrival->TaskState & STATE_ZOMBIE) {
+                 if ((arrival->TaskState & TASKTYPE_BLOCKING) == 0)
+                    arrival->NextDeadline -= ShiftTimeLimit;
                  arrival->CurrentArrivalTimeLow -= ShiftTimeLimit;
               }
         #endif
@@ -742,13 +749,12 @@ void _OSTimerInterruptHandler(void)
               else
                  arrival->NextArrivalTimeLow -= ShiftTimeLimit;
            }
+           /* An event-driven task's CurrentArrivalTimeLow is not shifted here: it is set
+           ** again when the task leaves this queue, and until then it only sorts the
+           ** zombie the task may leave in DRA's simulation, shifted above (#118). */
            #if SCHEDULER_REAL_TIME_MODE != DEADLINE_MONOTONIC_SCHEDULING
-              else {
+              else
                  arrival->NextArrivalTimeLow -= ShiftTimeLimit;
-                 #if SCHEDULER_REAL_TIME_MODE == EARLIEST_DEADLINE_FIRST_STAR
-                    SubOrZeroIfNeg(arrival->CurrentArrivalTimeLow,ShiftTimeLimit);
-                 #endif
-              }
            #endif
         }
         #if POWER_MANAGEMENT != NONE

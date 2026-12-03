@@ -62,8 +62,8 @@ KERNELS = {
                                           "hard_edf_live_wcet"]),
     "soft": ("EscapementSoft.c", "SOFT", ["soft_edf", "soft_dm", "soft_edf_wcet",
                                           "soft_dm_wcet"]),
-    "pa": ("EscapementHardPA.c", "PA", ["pa_edf", "pa_dm", "pa_dra", "pa_drote",
-                                        "pa_dmslack"]),
+    "pa": ("EscapementHardPA.c", "PA", ["pa_edf", "pa_dm", "pa_edfstar", "pa_dra",
+                                        "pa_drote", "pa_dmslack"]),
 }
 LIMIT = 600            # seconds a mutant may take, its build included
 

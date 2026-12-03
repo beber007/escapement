@@ -8,12 +8,12 @@
 # from one event to the next: three wraparounds of the kernel clock, an hour of real time
 # on the board, take a fraction of a second.
 #
-# test_scheduler is built fifteen times: the hard, the soft and the power-aware kernel,
+# test_scheduler is built sixteen times: the hard, the soft and the power-aware kernel,
 # each under earliest deadline first (edf) and deadline-monotonic scheduling (dm), the
-# power-aware kernel with its three other power-management policies, the hard and soft
-# kernels again measuring execution times (*_wcet), and the hard kernel under EDF with a
-# pool of tasks created as it runs, measuring or not (*_live*); test_ipc three times, once
-# per kernel.
+# power-aware kernel under EDF* (edfstar) and with its three other power-management
+# policies, the hard and soft kernels again measuring execution times (*_wcet), and the
+# hard kernel under EDF with a pool of tasks created as it runs, measuring or not
+# (*_live*); test_ipc three times, once per kernel.
 #
 #   make -C test/host run
 #   make -C test/host refused     a scheduler or a policy the kernels do not name, and
@@ -45,7 +45,7 @@ COREQUEUE = ../../Escapement/CORTEX-Mx/RP2350/Escapement_CoreQueue.c
 HEADERS = Escapement.h Escapement_Config.h Escapement_Types.h Escapement_Processor.h \
           Escapement_Timer.h Escapement_Interrupts.h
 
-BUILDS = hard_edf hard_dm soft_edf soft_dm pa_edf pa_dm pa_dra pa_drote pa_dmslack \
+BUILDS = hard_edf hard_dm soft_edf soft_dm pa_edf pa_dm pa_edfstar pa_dra pa_drote pa_dmslack \
          hard_edf_wcet hard_dm_wcet soft_edf_wcet soft_dm_wcet hard_edf_live hard_edf_live_wcet
 # The kernels test_ipc runs on; BUILDS and IPC narrowed, a run covers one kernel, as
 # tools/mutants.py has it: make run BUILDS="hard_edf hard_dm" IPC=hard
@@ -56,6 +56,8 @@ FLAGS_soft_edf = -DHOST_SCHEDULER=1 -DHOST_KERNEL_SOFT
 FLAGS_soft_dm  = -DHOST_SCHEDULER=2 -DHOST_KERNEL_SOFT
 FLAGS_pa_edf   = -DHOST_SCHEDULER=1 -DHOST_KERNEL_PA
 FLAGS_pa_dm    = -DHOST_SCHEDULER=2 -DHOST_KERNEL_PA
+# EDF*, which DRA and DR_OTE impose, also builds with OTE (Options.mk): its ties (#118).
+FLAGS_pa_edfstar = -DHOST_SCHEDULER=3 -DHOST_KERNEL_PA
 # The other power-management policies each impose their algorithm: EDF* for DRA and
 # DR_OTE, deadline-monotonic scheduling for DM_SLACK.
 FLAGS_pa_dra     = -DHOST_KERNEL_PA -DPOWER_MANAGEMENT=DRA
@@ -85,6 +87,7 @@ KERNEL_soft_edf = $(SOFT)
 KERNEL_soft_dm  = $(SOFT)
 KERNEL_pa_edf   = $(PA)
 KERNEL_pa_dm    = $(PA)
+KERNEL_pa_edfstar = $(PA)
 KERNEL_pa_dra     = $(PA)
 KERNEL_pa_drote   = $(PA)
 KERNEL_pa_dmslack = $(PA)
@@ -174,7 +177,9 @@ run: $(BUILDS:%=$(BUILD)/test_scheduler_%) $(IPC:%=$(BUILD)/test_ipc_%)
 	                              ./$(BUILD)/test_scheduler_$$b simorderevent && \
 	                              ./$(BUILD)/test_scheduler_$$b simbehind && \
 	                              ./$(BUILD)/test_scheduler_$$b excessrelease && \
-	                              ./$(BUILD)/test_scheduler_$$b simlate || exit 1;; esac; \
+	                              ./$(BUILD)/test_scheduler_$$b simlate && \
+	                              ./$(BUILD)/test_scheduler_$$b wraptiezombie || exit 1;; esac; \
+	   case $$b in pa_edfstar|pa_dra|pa_drote) ./$(BUILD)/test_scheduler_$$b wraptie || exit 1;; esac; \
 	   case $$b in soft_edf|soft_edf_wcet) ./$(BUILD)/test_scheduler_$$b firmoverloadshare && \
 	                         ./$(BUILD)/test_scheduler_$$b firmwrapend && \
 	                         ./$(BUILD)/test_scheduler_$$b firmoverloadsum && \
