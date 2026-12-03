@@ -501,6 +501,12 @@ and, from "Not in 0.1", #18, #19 and #20. The items done are kept below, under D
 
 ### Issues closed
 
+- **No check of a suspension by the wrong task (#109), 2026-12-03.** Closed without a
+  change, by the user's decision. `ServeSuspendRequest` assumes the task that asked is
+  the head of the ready queue. A check under `DEBUG_MODE` would catch a periodic task
+  or the idle task calling `OSSuspendSynchronousTask`. No such misuse was ever seen:
+  `api.md` says the call comes last in an event-driven task. The kernel checks no other
+  misuse of its API, `OSEndTask` included.
 - **DM_SLACK's lost time at the end of a task, measured (#106), 2026-12-03.** Under
   DM_SLACK, `OSEndTask` dates the slack it leaves from its computation. When another
   task follows, `OSEndTask` then dates the next task's work from a later time, read
