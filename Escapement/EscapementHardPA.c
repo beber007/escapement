@@ -878,11 +878,11 @@ void _OSTimerInterruptHandler(void)
               if ((DMSlackAmount -= currentTime - LastRemainingWorkUpdate) < 0)
                  DMSlackAmount = 0;
               /* As under the other policies, only for a task that ran since the last
-              ** update of the work (#107, #121). The context switch leaves the same
-              ** window: it clears _OSNoSaveContext or sets STATE_RUNNING a few
-              ** instructions before the task runs (#123). Here an event-driven task has
-              ** work to update too: of the kinds of task, only the idle task is left
-              ** out. */
+              ** update of the work (#107, #121). An entry inside the context switch,
+              ** once the task is STATE_RUNNING and _OSNoSaveContext clear, takes from it
+              ** what an entry just after it starts would, as below (#123). Here an
+              ** event-driven task has work to update too: of the kinds of task, only the
+              ** idle task is left out. */
               if (!_OSNoSaveContext && (_OSActiveTask->TaskState & STATE_RUNNING) &&
                   _OSActiveTask != OSQueueTail)
                  UpdateRemainingWork(_OSActiveTask,SavedCurrentSpeed,currentTime);
@@ -906,11 +906,15 @@ void _OSTimerInterruptHandler(void)
            ** not yet STATE_RUNNING, which only the context switch sets: a task preempted
            ** before comes back to the head only through an end or a suspension, which set
            ** _OSNoSaveContext. The update took the time since that pass from the work of
-           ** that instance, which had not run (#121). A window is left: the context switch
-           ** clears _OSNoSaveContext or sets STATE_RUNNING a few instructions before the
-           ** task runs. An interrupt above the switch that enters the handler there takes
-           ** the time since the last update from that task, however long the switch was
-           ** delayed (#123). */
+           ** that instance, which had not run (#121). The context switch clears
+           ** _OSNoSaveContext or sets STATE_RUNNING a few instructions before the task
+           ** runs. An interrupt above the switch that enters the handler after the last
+           ** of these stores takes from that task the time since the last update. An
+           ** entry just after the task starts takes the same time, and the few
+           ** instructions it ran. The switch, and any interrupt that delays it, count in
+           ** the work of the task it hands the processor to whenever the handler updates
+           ** that work after the switch, and in no task's work when it enters before
+           ** (#121). Only a time read by the switch itself would leave them out (#123). */
            if (!_OSNoSaveContext && (_OSActiveTask->TaskState & STATE_RUNNING) &&
                (_OSActiveTask->TaskState & TASKTYPE_BLOCKING) == 0)
               UpdateRemainingWork(_OSActiveTask,SavedCurrentSpeed,currentTime);

@@ -501,6 +501,23 @@ and, from "Not in 0.1", #18, #19 and #20. The items done are kept below, under D
 
 ### Issues closed
 
+- **The window of the context switch is no fault of its own (#123), 2026-12-03.** The
+  context switch clears `_OSNoSaveContext`, or sets `STATE_RUNNING`, a few instructions
+  before the task runs. An interrupt above the switch that enters the timer's handler
+  after the last of these stores takes from that task the time since the last update.
+  The issue saw in it a fault like #107 and #121, in a narrower window. It is not one.
+  An entry just after the task starts takes the same time, and the few instructions the
+  task ran: the last update was made at the end of the pass, or of the task, before the
+  switch. So the switch, and any interrupt that delays it, an application's included,
+  count in the work of the task it hands the processor to, whenever the handler updates
+  that work after the switch. Closing the window, for example with the interrupts
+  masked from the stores to the exception's return, would only move that time to the
+  next entry. An entry before the switch takes it from no task's work, since #121. The
+  two differ, and neither is exact: only a time read by the switch itself would leave
+  that time out of the task's work, and no port reads one. Only comments change in the
+  kernel: its images are the same as `main`'s, byte for byte, under the five policies
+  (Pico and NUCLEO-U385, 120 images, 2026-12-03). No test is added: on the host, an
+  entry in the window and one just after the task starts are the same entry.
 - **`differential.py` checks the speeds of the sets that overrun (#119), 2026-12-03.**
   The fault of #108 lay on a path that only a task past its WCET reaches, and
   `differential.py` checked the speeds only in sets where none was. It now checks them
@@ -575,11 +592,12 @@ and, from "Not in 0.1", #18, #19 and #20. The items done are kept below, under D
   task. Only the handler calls it, once under DM_SLACK and once under the other
   policies. The comments at these calls say for which tasks, and when a task may not
   have run: the context switch leaves a window where it takes work from a task not yet
-  run (#107, #121, #123). The header now points to them rather than repeating them, and
-  states the scaling by `currentSpeed` and the move of `LastRemainingWorkUpdate`. The
-  comment under DM_SLACK adds the window of #123, and that event-driven tasks have work
-  to update there too. Only comments change in the kernel: its images are the same as
-  `main`'s, byte for byte, under the five policies (Pico and NUCLEO-U385, 120 images).
+  run (#107, #121, #123). #123 later found that window no fault of its own (above). The
+  header now points to them rather than repeating them, and states the scaling by
+  `currentSpeed` and the move of `LastRemainingWorkUpdate`. The comment under DM_SLACK
+  adds the window of #123, and that event-driven tasks have work to update there too.
+  Only comments change in the kernel: its images are the same as `main`'s, byte for
+  byte, under the five policies (Pico and NUCLEO-U385, 120 images).
 - **The host tests refuse the power-aware kernel without a policy (#126),
   2026-12-01.** The host's mirror of the power-aware TCB under deadline-monotonic
   scheduling kept the deadline fields without a policy, where the kernel drops them.
@@ -639,10 +657,10 @@ and, from "Not in 0.1", #18, #19 and #20. The items done are kept below, under D
   switch: it clears `_OSNoSaveContext` or sets `STATE_RUNNING` a few instructions before
   the task runs. An interrupt above the switch that enters the handler there takes the
   time since the last update from the work of that task, however long the switch was
-  delayed. The host does not model it. Nor does it check a task that resumes after an
-  end or a suspension: taking out the test of `_OSNoSaveContext` would fail no test. How
-  often either window is met on a board, and the cost of the test added, were not
-  measured.
+  delayed. #123 later found it no fault of its own (above). The host does not model it.
+  Nor does it check a task that resumes after an end or a suspension: taking out the
+  test of `_OSNoSaveContext` would fail no test. How often either window is met on a
+  board, and the cost of the test added, were not measured.
 - **DM_SLACK charges no work to a task that has not run (#107), 2026-11-29.** Under
   DM_SLACK, the timer's handler took the time since the last update from the work of
   `_OSActiveTask` whenever no slack was pending. The other policies skip that update
