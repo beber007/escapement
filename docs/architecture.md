@@ -142,9 +142,9 @@ interrupt of core 1, where no kernel runs.
 between the two cores: store buffering, message passing and load buffering (Alglave,
 Maranget, Sarkar and Sewell, TACAS 2011). Each runs with and without a DMB between its
 two accesses. At each round, the two cores start at a pseudo-random offset from each
-other, to the cycle. On a Pico 2 on 2026-09-28, each of the six tests ran 69.4 million
-rounds in 10 minutes. None ended in its weak outcome. The two cores did meet within a
-cycle or two. Without a DMB:
+other, to the cycle. On a Pico 2 on 2026-09-28, before #113 placed the rounds, each of
+the six tests ran 69.4 million rounds in 10 minutes. None ended in its weak outcome. The
+two cores did meet within a cycle or two. Without a DMB:
 
 - both loads of store buffering saw the other core's store in 109,901 rounds;
 - the reader of message passing saw the data without the flag in 1.3 million;

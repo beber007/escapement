@@ -69,32 +69,32 @@ static volatile UINT32 Shared[2] __attribute__((aligned(32)));
 
 static UINT32 Core1Stack[256] __attribute__((aligned(8)));
 
-/* On the Hazard3 the code of the rounds sits at the same place modulo 64 bytes,
-** whatever the size of the kernel linked before it. The offsets the two cores meet at
-** depend on where that code sits. Before it was aligned, #102 moved it by 0x318 bytes.
-** On 2026-11-26, MP then never overlapped in 3.4 million rounds of each boot. SB had
-** done the same in #80. Rounds, Core1 and Cycles are aligned, and no call comes before
-** their loops: the linker could shorten one as the kernel shrinks. The halves, Wait,
-** Push and Pop are inlined into them. ROUNDS_PAD c.nop then move Rounds' loop. On
-** 2026-11-28, in one boot each, built by the CI's image (GCC 14.2.0), the result
-** repeated every 8 c.nop, the same without and with #102. With 1 to 5, every test
+/* The code of the rounds sits at the same place modulo 64 bytes, whatever the size of
+** the kernel linked before it. The offsets the two cores meet at depend on where that
+** code sits. Before it was aligned, #102 moved it by 0x318 bytes on the Hazard3. On
+** 2026-11-26, MP then never overlapped in 3.4 million rounds of each boot. SB had done
+** the same in #80. Rounds, Core1 and Cycles are aligned, and no call comes before their
+** loops: the linker could shorten one as the kernel shrinks. The halves, Wait, Push and
+** Pop are inlined into them. ROUNDS_PAD nops then move Rounds' loop, 4 on both
+** architectures. On each the result repeats every 8 of them, 16 bytes. Another compiler
+** may need another value. On the Hazard3, on 2026-11-28, in one boot each, built by the
+** CI's image (GCC 14.2.0), the same without and with #102: with 1 to 5 c.nop every test
 ** overlapped. With 0, SB and MP never did, with 6, MP, and with 7, SB. With 4, the test
-** that overlapped the least did so the most often. Another compiler may need another
-** value. The Cortex-M33 depends on its placement too: aligned the same way, LB never
-** overlapped there. There Rounds is inlined into main, and its loop keeps the code and
-** the place the linker gave it before. */
+** that overlapped the least did so the most often. On the Cortex-M33, on 2026-12-03, in
+** one boot each, built by Homebrew's GCC 16.2: with 0, 2 and 7 nops LB never
+** overlapped. The test that overlapped the least did so in 23,197 rounds of 2.2 million
+** with 1, 22,598 with 3, and 40,091 with 4, LB; with 5 and 6, LB did in 2,034 and 4,408
+** (#113). The CI's GCC 14.2 compiles Rounds and Core1 to the same code. */
+#define ROUNDS_PAD "4"
 #ifdef __riscv
-   #define ROUNDS_PAD "4"
-   #define PLACED  __attribute__((aligned(64), noinline))
-   #define INLINED inline __attribute__((always_inline))
-   #define IN_MAIN
+   #define PAD_NOP "c.nop"
 #else
-   #define PLACED
-   #define INLINED
-   #define IN_MAIN inline __attribute__((always_inline))
+   #define PAD_NOP "nop"
 #endif
+#define PLACED  __attribute__((aligned(64), noinline))
+#define INLINED inline __attribute__((always_inline))
 
-static IN_MAIN void Rounds(void) PLACED;
+static void Rounds(void) PLACED;
 static void Core1(void) PLACED;
 static INLINED UINT32 Core0Half(UINT32 test);
 static INLINED UINT32 Core1Half(UINT32 test);
@@ -151,12 +151,10 @@ int main(void)
 
 /* Rounds: Core 0. Each round: the variables cleared, the test and core 1's delay sent,
 ** its own delay, its half, and core 1's register back. */
-static IN_MAIN void Rounds(void)
+static void Rounds(void)
 {
   UINT32 seed = 1, round, test, r0, r1;
-  #ifdef __riscv
-     __asm volatile (".rept " ROUNDS_PAD "\n c.nop\n .endr");
-  #endif
+  __asm volatile (".rept " ROUNDS_PAD "\n " PAD_NOP "\n .endr");
   for (round = 0; ; round += 1) {
      test = round % TESTS;
      *X = *Y = 0;
