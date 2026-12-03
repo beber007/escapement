@@ -18,9 +18,9 @@ times; the trace counts time from the start. At every instant of a trace:
 
 - the task running has an instance released and not done, its oldest;
 - no instance waiting has a deadline strictly earlier (EDF, EDF* of the power-aware
-  kernel's DRA and DR_OTE), or a relative deadline strictly shorter (deadline-monotonic
-  scheduling, DM_SLACK): released during the run of another, such an instance preempts
-  it there;
+  kernel: pa_edfstar, DRA and DR_OTE), or a relative deadline strictly shorter
+  (deadline-monotonic scheduling, DM_SLACK): released during the run of another, such an
+  instance preempts it there;
 - the processor does not idle while an instance waits, nor through a release;
 - an instance ends when it has received its work, done at the rate of each speed, and
   then only;
@@ -80,9 +80,9 @@ HOST = os.path.join(ROOT, "test", "host")
 # which a task reads a largest time other than the test gave it. hard_edf_live has a pool
 # of tasks created as it runs (ESCAPEMENT_LIVE_TASKS), which must leave the others' schedule
 # as it was.
-BUILDS = ["hard_edf", "hard_dm", "soft_edf", "soft_dm", "pa_edf", "pa_dm", "pa_dra",
-          "pa_drote", "pa_dmslack", "hard_edf_wcet", "hard_dm_wcet", "soft_edf_wcet",
-          "soft_dm_wcet", "hard_edf_live"]
+BUILDS = ["hard_edf", "hard_dm", "soft_edf", "soft_dm", "pa_edf", "pa_dm", "pa_edfstar",
+          "pa_dra", "pa_drote", "pa_dmslack", "hard_edf_wcet", "hard_dm_wcet",
+          "soft_edf_wcet", "soft_dm_wcet", "hard_edf_live"]
 DEADLINE_MONOTONIC = {"hard_dm", "soft_dm", "pa_dm", "pa_dmslack", "hard_dm_wcet",
                       "soft_dm_wcet"}
 # Work done per tick at each operating point of the host's power-aware build, in 256ths,

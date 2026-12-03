@@ -28,10 +28,11 @@ on arm64. The CI runs the tests a second time at -O2, the level of the firmware,
 the whole of UndefinedBehaviorSanitizer, because the optimiser takes more from undefined
 behaviour at that level.
 
-There are fifteen builds:
+There are sixteen builds:
 
 - the hard and the soft kernel under EDF and DM;
-- the power-aware kernel under EDF and DM with OTE;
+- the power-aware kernel under EDF, DM and EDF* with OTE (`pa_edfstar`: EDF* also builds
+  without DRA, #118);
 - the power-aware kernel under DRA, DR_OTE and DM_SLACK;
 - the hard and soft kernels under EDF and DM again, measuring execution times (`*_wcet`,
   `ESCAPEMENT_MEASURE_WCET`);
@@ -67,6 +68,7 @@ ticks it gives each task.
 | `simorder`, `simorderevent` | under DRA and DR_OTE, a task past its WCET runs on while a task arrives behind it, or an event-driven one is signalled, a zombie behind both in the simulation: the time since the last update belongs to the instances ahead, and the new instance must enter the simulation whole (#108) |
 | `excessrelease` | under DRA and DR_OTE, an event-driven task released at its signal, then served late from the arrival queue, a periodic instance pending in the simulation: the server's excess since the last update, past its deadline, must drain none of that instance; the handler set the server's new deadline first and lost it (#116) |
 | `simlate` | under DRA and DR_OTE, a release the timer's handler serves 30 ticks late: the new instance enters the simulation whole at that instant, the time since the last update, the 30 ticks since its release among it, taken from the other task's instance, as the kernel really releases it; it ends at 350, as at the fastest speed (under DR_OTE, past 350 and by its deadline, OTE slowing it down further) (#117) |
+| `wraptie`, `wraptiezombie` | under EDF* (`pa_edfstar`, DRA and DR_OTE), an event-driven task released before the wraparound waits behind two periodic tasks; a periodic instance released after it, due at the same time, must go first in the ready queue, and under DRA and DR_OTE in the simulation, as EDF* puts the instance released last: the handler did not shift the event-driven task's release, which read 2^30 ticks later. The second, under DRA and DR_OTE: the event-driven task ended before its WCET and is a zombie in the simulation across the wraparound (#118) |
 | `suspendslack` | under DM_SLACK, an event-driven task leaves a slack, the handler taken 3 ticks after its end: those 3 ticks must run the slack out, which sets the speed of the task of lower priority it elects |
 | `suspendslack1`, `suspendslackturn` | the same, the handler taken 1 tick after the end: 5 ticks of slack are left, which slow the task elected to 50 MHz; the second also turns the handler's loop once more at the same instant, which must take nothing more from the slack |
 | `signalinside` | an interrupt at each of the LLs of the suspension in turn, made by the timer's handler since #102, signals the task suspending itself, or wakes a task of higher priority, which signals it once it runs |

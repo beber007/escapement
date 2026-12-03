@@ -72,8 +72,8 @@ from fractions import Fraction
 # Work done per tick at each operating point, in 256ths of the fastest (test/host).
 RATES = {0: 24, 1: 102, 2: 256}
 FASTEST = max(RATES)
-POLICIES = {"pa_edf": "OTE", "pa_dm": "OTE", "pa_dra": "DRA", "pa_drote": "DR_OTE",
-            "pa_dmslack": "DM_SLACK"}
+POLICIES = {"pa_edf": "OTE", "pa_dm": "OTE", "pa_edfstar": "OTE", "pa_dra": "DRA",
+            "pa_drote": "DR_OTE", "pa_dmslack": "DM_SLACK"}
 
 
 class Failure(Exception):
