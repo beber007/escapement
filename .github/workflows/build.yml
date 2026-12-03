@@ -353,7 +353,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        model: [fourslot, threeslot, fifo, fifo_mp, suspend]
+        model: [fourslot, threeslot, fifo, fifo_mp, suspend, dmslack]
     steps:
       - uses: actions/checkout@v7
       - name: Every interleaving

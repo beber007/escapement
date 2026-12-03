@@ -213,6 +213,7 @@ python3 test/model/threeslot.py      # ~1 min, up to 1.2 GB; --jobs N in paralle
 python3 test/model/fifo.py           # ~35 s
 python3 test/model/fifo_mp.py        # the queue between the cores, ~100 s, 2.3 GB
 python3 test/model/suspend.py        # the suspension of an event-driven task, < 1 s
+python3 test/model/dmslack.py        # the end of a task under DM_SLACK, < 1 s (#136)
 
 # The queue between the cores and the 3- and 4-slot buffers on a processor that reorders:
 # an Armv8-A host, the Mac (test/litmus, docs/method.md); each with its barriers, then
@@ -246,7 +247,7 @@ Emulation under Renode: `docs/emulation.md` and `emulation/renode/RP2040.md`. Th
 
 ## Before a commit
 
-- Host tests, `coverage.py`, `differential.py`, the five models, the encoding check, the
+- Host tests, `coverage.py`, `differential.py`, the six models, the encoding check, the
   static analysis (cppcheck, `-fanalyzer`, clang), and every Pico, Pico 2, STM32U5 and STM32U3
   variant still build.
 - A change meant to leave a build alone (comments, an option off by default) must leave

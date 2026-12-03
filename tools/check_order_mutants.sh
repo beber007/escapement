@@ -87,10 +87,11 @@ fi
 
 # The task-level stores (check_order.py): each mutant turns an order around, or takes a
 # store out, in the source, where the compiler cannot restore it; each must be caught.
-# KERNEL SCHEDULER NAME: the kernel, its scheduling (EDF or DM), then the mutation
-# applied by mutate() below.
+# KERNEL SCHEDULER NAME: the kernel, its scheduling (EDF or DM, or DM_SLACK, the policy
+# that brings DM), then the mutation applied by mutate() below.
 mutate() {   # mutate NAME SOURCE MUTANT
     python3 - "$@" <<'PY'
+import re
 import sys
 name, source, mutant = sys.argv[1:]
 text = open(source).read()
@@ -104,6 +105,18 @@ STEPS = ("                 _OSQueueTail->Next[READYQ] = _OSActiveTask->Next[READ
 DROP_EDF = ("           _OSQueueTail->Next[READYQ] = _OSActiveTask->Next[READYQ];\n"
             "           CompilerBarrier();\n"
             "           _OSActiveTask->TaskState |= STATE_ZOMBIE;\n")
+ENDING = ("     DMSlackEndings = &ending;\n"
+          "     ((volatile TCB *)_OSActiveTask)->TaskState |= STATE_ZOMBIE;\n")
+VZOMBIE = "     ((volatile TCB *)_OSActiveTask)->TaskState |= STATE_ZOMBIE;\n"
+SLACK = ("     DMSlackCalculateSlack(_OSActiveTask);\n"
+         "     CompilerBarrier();    // handed over before the handler is told it need not\n"
+         "     DMSlackEndings = ending.Previous;\n")
+INSTALL = "     DMSlackUpdateSlack();\n"
+SLACK_FIRST = (ENDING, "     DMSlackEndings = &ending;\n     DMSlackCalculateSlack(_OSActiveTask);\n"
+                       "     ((volatile TCB *)_OSActiveTask)->TaskState |= STATE_ZOMBIE;\n")
+SLACK_LATE = ("     DMSlackEndings = ending.Previous;\n"
+              "     CompilerBarrier();    // handed over before the handler is told it need not\n"
+              "     DMSlackCalculateSlack(_OSActiveTask);\n")
 REQUEST = ("  SuspendRequest = (ETCB *)_OSActiveTask;\n"
            "  _OSGenerateSoftTimerInterrupt();\n")
 mutations = {
@@ -114,18 +127,37 @@ mutations = {
     "promotion steps swapped": (STEPS, "\n".join(reversed(STEPS.rstrip("\n").split("\n"))) + "\n"),
     "unlink before zombie": (DROP_DM, "\n".join(reversed(DROP_DM.rstrip("\n").split("\n"))) + "\n"),
     "zombie before drop": (DROP_EDF, "\n".join(reversed(DROP_EDF.rstrip("\n").split("\n"))) + "\n"),
+    "zombie before its name": (ENDING, "\n".join(reversed(ENDING.rstrip("\n").split("\n"))) + "\n"),
+    "name off before the slack": (SLACK, SLACK_LATE),
+    "slack before the zombie": SLACK_FIRST,
+    "name off after the install": (INSTALL, INSTALL + "     DMSlackEndings = ending.Previous;\n"),
+    "zombie after the flag, DM_SLACK": (END, END + "  CompilerBarrier();\n" + VZOMBIE),
 }
 old, new = mutations[name]
 if old not in text:
     sys.exit(f"{name}: the code to mutate is not in {source}")
 if name == "zombie after the flag":      # the first zombie store is OSEndTask's
-    text = text.replace(ZOMBIE, "", 1)
+    # Indented deeper in the power-aware kernel, under its policies but DM_SLACK (#136).
+    first = re.search(r"^ +_OSActiveTask->TaskState \|= STATE_ZOMBIE;\n", text, re.M)
+    if first is None:
+        sys.exit(f"{name}: the zombie store of OSEndTask is not in {source}")
+    text = text[:first.start()] + text[first.end():]
+if name == "slack before the zombie":     # computed once, before the zombie
+    text = text.replace("     DMSlackCalculateSlack(_OSActiveTask);\n     CompilerBarrier();    //", "     CompilerBarrier();    //", 1)
+if name == "name off after the install":   # the one in OSEndTask, taken out first
+    text = text.replace("     DMSlackEndings = ending.Previous;\n", "", 1)
+if name == "zombie after the flag, DM_SLACK":
+    text = text.replace(VZOMBIE, "", 1)
 open(mutant, "w").write(text.replace(old, new, 1))
 PY
 }
 while IFS=: read -r kernel scheduler name; do
     case $kernel in Hard) flags="" ;; Soft) flags="KERNEL=SOFT" ;; HardPA) flags="KERNEL=PA" ;; esac
-    [ "$scheduler" = DM ] && flags="$flags SCHEDULER=DEADLINE_MONOTONIC_SCHEDULING"
+    # DM_SLACK, the one policy that names the ending task, brings its scheduling (#136).
+    case $scheduler in
+        DM) flags="$flags SCHEDULER=DEADLINE_MONOTONIC_SCHEDULING" ;;
+        DM_SLACK) flags="$flags POWER=DM_SLACK" ;;
+    esac
     # shellcheck disable=SC2086
     # Only the power-aware kernel may be missing, on the ports that have none yet; the
     # hard and the soft kernels skipped would have let a failing make pass for a catch.
@@ -137,8 +169,9 @@ while IFS=: read -r kernel scheduler name; do
     fi
     # A Makefile that drops SCHEDULER builds EDF, where a mutant of the DM code is never
     # compiled and passes for missed (#84).
-    case $scheduler:$COMMAND in DM:*DEADLINE_MONOTONIC_SCHEDULING*|EDF:*) ;; *)
-        echo "$kernel $scheduler, $name: NOT BUILT under DM"
+    case $scheduler:$COMMAND in
+        DM:*DEADLINE_MONOTONIC_SCHEDULING*|DM_SLACK:*POWER_MANAGEMENT=DM_SLACK*|EDF:*) ;; *)
+        echo "$kernel $scheduler, $name: NOT BUILT under $scheduler"
         missed=$((missed + 1)); continue
     esac
     mutant() {
@@ -161,6 +194,11 @@ Soft:EDF:promotion steps swapped
 Soft:DM:unlink before zombie
 Soft:EDF:zombie before drop
 HardPA:EDF:zombie after the flag
+HardPA:DM_SLACK:zombie before its name
+HardPA:DM_SLACK:name off before the slack
+HardPA:DM_SLACK:name off after the install
+HardPA:DM_SLACK:slack before the zombie
+HardPA:DM_SLACK:zombie after the flag, DM_SLACK
 Hard:EDF:raise before the request
 Soft:EDF:raise before the request
 HardPA:EDF:raise before the request

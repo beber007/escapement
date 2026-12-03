@@ -273,6 +273,17 @@ static void ServeSuspendRequest(void);
   static INT32 DMTmpRemaindingWork;          // New slack value
   static UINT8 DMTmpPriority;                // Priority of the task that left the slack
   static INT32 DMTmpLastRemainingWorkUpdate; // New starting interval for updates
+  /* The tasks in OSEndTask, each from just before it becomes a zombie until it has
+  ** handed its slack over, the last one first. Interrupted in between, a task never
+  ** runs again: the timer's handler then computes the slack in its place (#136). Each
+  ** entry lies on the stack of its task, which a task that preempts it leaves alone: a
+  ** task preempted once named, before it is a zombie, finds its entry again when the
+  ** end of the one above takes its own off. */
+  typedef struct DMSlackEnding {
+     TCB *Task;
+     volatile struct DMSlackEnding *Previous;
+  } DMSlackEnding;
+  static volatile DMSlackEnding *volatile DMSlackEndings = NULL;
 #endif
 /* Speeds are indices of the port's operating points, OS_xxMHZ_SPEED, slowest first (a
 ** frequency with its core voltage). The minimal one bounds the speeds GetProcessorSpeed
@@ -369,6 +380,7 @@ static void EmptyRescheduleSynchronousTaskList(INT32 currentTime);
   static void UpdateRemainingWork(TCB *task, UINT8 currentSpeed, INT32 newTime);
 #elif POWER_MANAGEMENT == DM_SLACK
   static void UpdateRemainingWork(TCB *task, UINT8 currentSpeed, INT32 newTime);
+  static void DMSlackTemporaries(TCB *task, UINT8 currentSpeed, INT32 newTime);
   static void DMSlackCalculateSlack(TCB *task);
   static BOOL DMSlackUpdateSlack(void);
 #elif POWER_MANAGEMENT == DRA || POWER_MANAGEMENT == DR_OTE
@@ -561,11 +573,23 @@ BOOL _OSCreateTask(void task(void *), INT32 wcet, UINT16 periodCycles, INT32 per
 void OSEndTask(void)
 {
   #if POWER_MANAGEMENT == DM_SLACK
-     DMSlackCalculateSlack(_OSActiveTask);
+     /* The slack is computed once the task is a zombie. Computed before, through the
+     ** barrier of its LL/SC loop, a timer interrupt taken there found the task still
+     ** ready: OTE saw two tasks where one was left and took the fastest speed, and a
+     ** release of the same task at that instant was skipped as an overrun (#136). Named
+     ** first, so that the handler finds it, the task is then marked a zombie. Every
+     ** access volatile, the compiler keeps their order without a barrier, where the
+     ** host takes an interrupt and finds the task still ready (test/model/dmslack.py). */
+     volatile DMSlackEnding ending;
+     ending.Task = _OSActiveTask;
+     ending.Previous = DMSlackEndings;
+     DMSlackEndings = &ending;
+     ((volatile TCB *)_OSActiveTask)->TaskState |= STATE_ZOMBIE;
+  #else
+     /* Set the task to zombie to indicate that it is about to remove itself from the
+     ** ready queue and that its context should not be saved. */
+     _OSActiveTask->TaskState |= STATE_ZOMBIE;
   #endif
-  /* Set the task to zombie to indicate that it is about to remove itself from the ready
-  ** queue and that its context should not be saved. */
-  _OSActiveTask->TaskState |= STATE_ZOMBIE;
   /* A zombie before its context is said not to be saved. GCC stored the flag first, and
   ** an interrupt in between found a task that was no zombie: it left the task in the
   ** ready queue, then wiped its stack in the task switch it made, and the task, still
@@ -574,6 +598,12 @@ void OSEndTask(void)
   CompilerBarrier();
   _OSNoSaveContext = TRUE; // Don't save the context of this task
   CompilerBarrier();       // a zombie before it leaves the ready queue
+  #if POWER_MANAGEMENT == DM_SLACK
+     DMSlackCalculateSlack(_OSActiveTask);
+     CompilerBarrier();    // handed over before the handler is told it need not
+     DMSlackEndings = ending.Previous;
+     CompilerBarrier();    // told before the task installs the slack, or computed twice
+  #endif
   #if POWER_MANAGEMENT == DRA || POWER_MANAGEMENT == DR_OTE
      /* Update the timing used up by this task in the simulation queue. */
      DRASimUpdateElapseTime(GetTaskTime());
@@ -703,6 +733,22 @@ void _OSTimerInterruptHandler(void)
      InterruptibleMixCAS2(NULL,0,0,NULL,NULL,NULL,TRUE);
      /* Do this also for probable pending DRASimTime */
      InterruptibleINT32CAS2(0,0,0,0,0L,0,TRUE);
+  #endif
+  #if POWER_MANAGEMENT == DM_SLACK
+     /* A task interrupted in OSEndTask once a zombie, which FinalizeContextSwitchPrepa-
+     ** ration has taken out of the ready queue, never runs again. Unless its LL/SC loop
+     ** had handed the slack over, the handler computes it, at the speed the task ran at
+     ** and from the time of this entry (#136): the handler's start counts as the task's
+     ** work, at that speed, which leaves a little less slack, never more. Only the last
+     ** task named can be one: those before it were preempted, still ready. Not yet a
+     ** zombie, the task goes on. */
+     if (DMSlackEndings != NULL && (DMSlackEndings->Task->TaskState & STATE_ZOMBIE)) {
+        if (!DMSlackInterrupt) {
+           DMSlackTemporaries(DMSlackEndings->Task,SavedCurrentSpeed,GetTaskTime());
+           DMSlackInterrupt = TRUE;
+        }
+        DMSlackEndings = DMSlackEndings->Previous;
+     }
   #endif
   /* A task that asked to be suspended raised this interrupt, or was interrupted by it
   ** after it asked; it cannot ask again before the handler returns. */
@@ -1215,8 +1261,9 @@ BOOL _OSCreateSynchronousTask(void task(void *), INT32 wcet, INT32 workLoad,
 void OSSuspendSynchronousTask(void)
 {
   #if POWER_MANAGEMENT == DM_SLACK
-     /* The slack this instance leaves, computed as OSEndTask does; the handler installs
-     ** it (DMSlackUpdateSlack). */
+     /* The slack this instance leaves, computed by the same loop as in OSEndTask, but
+     ** before the request, the task still ready; the handler installs it
+     ** (DMSlackUpdateSlack). */
      DMSlackCalculateSlack(_OSActiveTask);
   #endif
   SuspendRequest = (ETCB *)_OSActiveTask;
@@ -1381,31 +1428,38 @@ void UpdateRemainingWork(TCB *task, UINT8 currentSpeed, INT32 newTime)
 
 #if POWER_MANAGEMENT == DM_SLACK
 /* DMSlackCalculateSlack: Calculates the amount of slack that is left by a terminating
-** task. */
-void DMSlackCalculateSlack(TCB *task)
+** task. Not inlined: tools/check_order.py finds the hand-over in OSEndTask by its call
+** (#136). */
+__attribute__((noinline)) void DMSlackCalculateSlack(TCB *task)
 {
-  INT32 dmRemaindingWork, newTime;
-  UINT8 currentSpeed;
   /* The LL/SC pair on DMSlackInterrupt makes the three stores one unit with the flag: a
   ** timer interrupt in between, which may consume them, makes the SC fail and the values
-  ** are computed again. The time and the speed are read inside it for the same reason:
-  ** read before, by the caller, a time from before a wrap of the counter met the time
-  ** of the last update already shifted, and the slack was later credited with the 2^30
-  ** of the shift (test/host, timewrapidle, 2026-09-25). */
+  ** are computed again, by a task that suspends. One that ends is a zombie by then and
+  ** never runs again: the handler computes them in its place (#136). The time and the
+  ** speed are read inside it for the same reason as the stores: read before, by the
+  ** caller, a time from before a wrap of the counter met the time of the last update
+  ** already shifted, and the slack was later credited with the 2^30 of the shift
+  ** (test/host, timewrapidle, 2026-09-25). */
   do {
      OSUINT8_LL(&DMSlackInterrupt);
-     currentSpeed = OSGetProcessorSpeed();
-     newTime = GetTaskTime();
-     dmRemaindingWork = newTime - LastRemainingWorkUpdate;
-     if (currentSpeed != OS_MAX_SPEED)
-        dmRemaindingWork = Slowdown(dmRemaindingWork,currentSpeed);
-     if ((DMTmpRemaindingWork = task->RemainingWork - dmRemaindingWork) < 0)
-        DMTmpRemaindingWork = 0;
-     DMTmpLastRemainingWorkUpdate = newTime;
-     DMTmpPriority = task->Priority;
+     DMSlackTemporaries(task,OSGetProcessorSpeed(),GetTaskTime());
      CompilerBarrier();    // the three stored before the SC that hands them over
   } while (!OSUINT8_SC(&DMSlackInterrupt,TRUE));
 } /* end of DMSlackCalculateSlack */
+
+
+/* DMSlackTemporaries: The slack a task leaves at newTime, having run at currentSpeed since
+** the last update of its work, into the temporaries DMSlackUpdateSlack installs. */
+void DMSlackTemporaries(TCB *task, UINT8 currentSpeed, INT32 newTime)
+{
+  INT32 dmRemaindingWork = newTime - LastRemainingWorkUpdate;
+  if (currentSpeed != OS_MAX_SPEED)
+     dmRemaindingWork = Slowdown(dmRemaindingWork,currentSpeed);
+  if ((DMTmpRemaindingWork = task->RemainingWork - dmRemaindingWork) < 0)
+     DMTmpRemaindingWork = 0;
+  DMTmpLastRemainingWorkUpdate = newTime;
+  DMTmpPriority = task->Priority;
+} /* end of DMSlackTemporaries */
 #endif
 
 

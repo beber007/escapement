@@ -39,7 +39,10 @@ one core, but the compiler need not: GCC stored _OSNoSaveContext before a task's
 state, and dropped the mark of a promotion it saw overwritten (method.md). On every path,
 in compiled order, with no second occurrence of a later store before the one checked:
 
-    OSEndTask            TaskState |= ZOMBIE, _OSNoSaveContext = TRUE, head->Next
+    OSEndTask            TaskState |= ZOMBIE, _OSNoSaveContext = TRUE, head->Next;
+                         under DM_SLACK, DMSlackEndings = &ending, TaskState |= ZOMBIE,
+                         the call to DMSlackCalculateSlack, DMSlackEndings = previous,
+                         DMSlackInterrupt = FALSE (#136)
     ScheduleNextTask     soft kernel, deadline-monotonic: TaskState |= ZOMBIE, head->Next
                          soft kernel, EDF, a promotion: TaskState |= ACTIVATE, head->Next,
                          tail->Next, task->Next, TaskState = INIT; a drop: tail->Next,
@@ -104,6 +107,8 @@ ICSR, PENDSTSET = 0xE000ED04, 1 << 26   # the soft timer raised on the Cortex-M
 MEIFA, SOFT_TIMER_IRQ = "0xbe2", 46     # and on the Hazard3 (Xh3irq)
 SOFT_TIMER_MEIFA = SOFT_TIMER_IRQ // 16 | 1 << SOFT_TIMER_IRQ % 16 << 16
 RAISED = "soft timer raised"
+SLACK_CALL = "DMSlackCalculateSlack called"
+INSTALL_CALL = "DMSlackUpdateSlack called"
 
 
 def is_riscv(path):
@@ -408,12 +413,14 @@ HEAD_STORE = ("head->Next", store_to("*_OSQueueHead+0"))
 TAIL_STORE = ("tail->Next", store_to("*_OSQueueTail+0"))
 NEXT_STORE = ("task->Next", store_to("*_OSActiveTask+0"))
 REQUEST_STORE = ("SuspendRequest = task", store_to("SuspendRequest+0"))
+ENDING_STORE = ("DMSlackEndings = &ending", store_to("DMSlackEndings+0"))
 RAISE = ("the soft timer raised", lambda e: e == RAISED)
 
 # (functions, sequence, first only): on each path, each store of the last kind comes
 # after the others in their order, with no second store of a later kind in between.
 TASK_RULES = {
     "task end": (("OSEndTask",), (ZOMBIE_STORE, NOSAVE_STORE, HEAD_STORE), True),
+    "task end, DM_SLACK": (("OSEndTask",), None, True),
     "drop, deadline-monotonic": (("ScheduleNextTask",), (ZOMBIE_STORE, HEAD_STORE), False),
     "promotion": (("ScheduleNextTask",),
                   (ACTIVATE_STORE, HEAD_STORE, TAIL_STORE, NEXT_STORE, INIT_STORE), False),
@@ -443,11 +450,44 @@ def check_sequence(events, sequence, first_only):
     return None if found else "absent"
 
 
+def check_ending(events):
+    """Under DM_SLACK, OSEndTask names the task in DMSlackEndings before it marks it a
+    zombie, and takes the name off only once the call that hands its slack over has
+    returned, and before it installs the slack itself: found named and a zombie, with no
+    slack handed over, a task makes the handler compute it again (#136). The two stores
+    to DMSlackEndings are told apart by where they fall."""
+    zombie = next((i for i, e in enumerate(events) if ZOMBIE_STORE[1](e)), None)
+    if zombie is None:
+        return "absent"
+    named = [i for i, e in enumerate(events) if ENDING_STORE[1](e)]
+    if not any(i < zombie for i in named):
+        return f"{ZOMBIE_STORE[0]} with no {ENDING_STORE[0]} before it"
+    off = next((i for i in named if i > zombie), None)
+    call = next((i for i, e in enumerate(events) if e == SLACK_CALL), None)
+    if call is not None and call < zombie:
+        return f"{ZOMBIE_STORE[0]} with no {SLACK_CALL} after it, but before"
+    if off is None:
+        return "the name never taken off DMSlackEndings"
+    if call is None or call > off:
+        return f"DMSlackEndings = previous with no {SLACK_CALL} before it"
+    # The installation inlined, its store to the flag, or left a call.
+    installed = next((i for i, e in enumerate(events)
+                      if i > call and (store_to("DMSlackInterrupt+0")(e) or
+                                       e == INSTALL_CALL)), None)
+    if installed is not None and installed < off:
+        return "DMSlackInterrupt = FALSE with no DMSlackEndings = previous before it"
+    return None
+
+
 def task_rules(functions):
     """The rules that apply to this kernel, as the object shows it."""
     events = " ".join(" ".join(p) for name in TASK_FUNCTIONS if name in functions
                       for p in paths(functions[name], {}, 1))
     rules = ["task end", "suspension request"]
+    # DM_SLACK told by its slack, computed by a call and installed inlined or by one: not
+    # by the name alone, which a build that lost it would not show.
+    if any(e in events for e in ("DMSlackInterrupt+0", SLACK_CALL, INSTALL_CALL)):
+        rules.append("task end, DM_SLACK")
     if "ScheduleNextTask" in functions and "|%d" % ZOMBIE in events:
         rules += ["promotion", "drop, EDF"] if "*_OSQueueTail+0" in events else \
             ["drop, deadline-monotonic"]
@@ -466,7 +506,8 @@ def check_task_order(path, functions):
                 where, sequence, first_only = TASK_RULES[rule_name]
                 if name not in where:
                     continue
-                result = check_sequence(events, sequence, first_only)
+                result = check_ending(events) if sequence is None else \
+                    check_sequence(events, sequence, first_only)
                 if result == "absent":
                     continue
                 covered.add(rule_name)
@@ -489,6 +530,10 @@ def step(insn, regs, queue=False):
         return ["DMB"]
     if op in ("bl", "blx"):
         r0 = regs.get("r0")
+        if target == "DMSlackCalculateSlack":
+            events.append(SLACK_CALL)
+        elif target == "DMSlackUpdateSlack":
+            events.append(INSTALL_CALL)
         if target == "OSUINT8_LL" and r0 and r0.base == BUFFER and r0.off == READING3 \
                 and not r0.var:
             events.append("LL Reading3")

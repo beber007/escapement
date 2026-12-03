@@ -45,7 +45,7 @@ the same checks but for the deadlines, which an overload breaks, and each releas
 finds an instance of its task unfinished skipped, the very releases the kernel tells
 ("O"), computed here apart; under EDF the late instance keeps its deadline.
 The speeds the power-aware kernel picks are checked apart, on every task set of its six
-builds, those that overrun included (#119), but under DM_SLACK at the barriers:
+builds, those that overrun included (#119), at the barriers too since #136:
 tools/speed_reference.py computes the speed of each dispatch from the policy's
 specification, and a speed other than its own fails, a policy that runs faster than it
 needs among them, which keeps every deadline.
@@ -956,8 +956,12 @@ KEPT = [("pa_dra", 1, 1200), ("pa_dra", 1, 19989)]
 # The same for the sets that overrun. With #108's fix undone, each gave a task the
 # fastest speed where the reference gives the middle one: under DRA after an instance of
 # 195 ticks for a WCET of 26, and one of 528 for 54; under DR_OTE at the barriers. The
-# 100 a run draws missed it (#119, 2026-12-03).
-KEPT_OVERRUN = [("pa_dra", 1, 206), ("pa_dra", 1, 283), ("pa_drote", 1, 612)]
+# 100 a run draws missed it (#119, 2026-12-03). Under DM_SLACK at the barriers, a release
+# taken in OSEndTask found the ending task still ready and was skipped as an overrun; the
+# four sets are the only ones of 1,000 where the order showed it (#136, 2026-12-03).
+KEPT_OVERRUN = [("pa_dra", 1, 206), ("pa_dra", 1, 283), ("pa_drote", 1, 612),
+                ("pa_dmslack", 1, 747), ("pa_dmslack", 1, 814), ("pa_dmslack", 1, 906),
+                ("pa_dmslack", 1, 963)]
 
 
 def nth_set(build, seed, n, rng=None):
@@ -1047,13 +1051,7 @@ def main():
                 try:
                     trace = run(build, tasks, phase, overruns=True, barriers=barriers)
                     skips += sum(1 for line in trace.splitlines() if line.startswith("O "))
-                    # Under DM_SLACK the speeds only without the barriers: OSEndTask
-                    # computes the slack before it marks the task a zombie, through a
-                    # barrier. A release taken there finds the task still running, which
-                    # the trace has ended, and OTE, which stretches a task alone in the
-                    # ready queue, sees two and picks the fastest speed (#119).
-                    speeds = build.startswith("pa_") and \
-                        not (barriers and build == "pa_dmslack")
+                    speeds = build.startswith("pa_")
                     check(build, tasks, trace, speeds=speeds, phase=phase, overruns=True)
                     speeds_checked += speeds
                 except (Failure, subprocess.TimeoutExpired) as e:
