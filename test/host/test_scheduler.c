@@ -3266,6 +3266,58 @@ static HostTCB *SimTaskOf(TimedTask *timed)
   return NULL;
 }
 
+/* TestSimLate: DRA's simulation at a release the handler serves late (#117). A task of
+** WCET 20, deadline 100, every 300, and one of WCET 600 every 1000 that takes 50 run at
+** 0; the simulation holds 550 of the second at 299. The release at 300 is served at 330.
+** The simulation, last brought up to date at 70 when the second ended, is brought to
+** 330: that takes 260 ticks from the second, the 30 since the release among them, 290
+** left. The new instance enters whole, 20. Released at 300 in the simulation, it would
+** have run there first: 0 left, the second 310. The two hold 310 together either way,
+** and the second ends at 640 in the simulation either way. The new instance gets up to
+** the gap more, and needs it: it ends at 350, where it would at the fastest speed with
+** its WCET from 330. Under DR_OTE, alone until 600, OTE slows it down further: it ends
+** by its deadline, 400. */
+static void TestSimLate(void)
+{
+  HostTCB *late, *other;
+  char label[96];
+  TimedRun = TIMED_BUSY;
+  CreateTimedTask(20, 300, 100, 20, -1);
+  CreateTimedTask(600, 1000, 1000, 50, -1);
+  StartKernel(NULL, NULL);
+  RunTimed(299);
+  other = SimTaskOf(&Timed[1]);
+  printf("\nA release the timer's handler serves late, in DRA's simulation\n\n");
+  snprintf(label, sizeof label, "  at 299 the simulation holds %d of the second task's 600",
+           other != NULL ? (int)other->CompletionTime : -1);
+  Check(label, other != NULL && other->CompletionTime == 550);
+  HostAdvanceBy(330 - TimedNow());
+  TimerHandler();                     /* the release at 300, served late */
+  late = SimTaskOf(&Timed[0]);
+  other = SimTaskOf(&Timed[1]);
+  snprintf(label, sizeof label, "  served at 330: the new instance %d of 20, the second %d of 290",
+           late != NULL ? (int)late->CompletionTime : -1,
+           other != NULL ? (int)other->CompletionTime : -1);
+  Check(label, late != NULL && other != NULL && late->CompletionTime == 20 &&
+               other->CompletionTime == 290 && _OSActiveTask == late);
+  #if POWER_MANAGEMENT == DRA
+     RunTimedUntil(350, NULL);
+     snprintf(label, sizeof label, "  it ends by 350, at the fastest speed: %u ends, %d ticks",
+              Timed[0].Ends, (int)Timed[0].Got);
+     Check(label, Timed[0].Ends == 2 && Timed[0].Misses == 0 && Timed[0].Got == 40);
+  #else
+     RunTimedUntil(350, NULL);
+     snprintf(label, sizeof label, "  slowed down by OTE, it runs on past 350: %u ends",
+              Timed[0].Ends);
+     Check(label, Timed[0].Ends == 1);
+     RunTimedUntil(400, NULL);
+     snprintf(label, sizeof label, "  it ends by its deadline, 400: %u ends, %u missed",
+              Timed[0].Ends, Timed[0].Misses);
+     Check(label, Timed[0].Ends == 2 && Timed[0].Misses == 0);
+  #endif
+  Check("  the simulation queue ends", QueueBreaks == 0);
+}
+
 /* TestExcessRelease: DRA's excess at the release of an event-driven task (#116). A task
 ** of WCET 800 every 1000 ends at once and stays in the simulation, and an event-driven
 ** task of WCET 10 and workload 100 has a share of 26/256. At 300 a signal releases it:
@@ -5122,6 +5174,8 @@ int main(int argc, char *argv[])
      TestSimBehind();
   else if (argc > 1 && strcmp(argv[1], "excessrelease") == 0)
      TestExcessRelease();
+  else if (argc > 1 && strcmp(argv[1], "simlate") == 0)
+     TestSimLate();
 #endif
   else if (argc > 1 && strcmp(argv[1], "signalinside") == 0)
      TestSignalInside();
