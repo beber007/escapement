@@ -41,11 +41,12 @@ Then a third as many sets that overrun, periodic tasks or, for the soft kernel, 
 ones half the time, one instance of one task taking 1.2 to 3 times its period, the hook of
 the trace going on (EscapementHard.h, "OVERRUNS"), half of them with the timer interrupt
 taken at the kernel's barriers, test/host checking the ready queue whole meanwhile:
-the same checks but for the deadlines and the speeds, which an overload breaks, and each
-release that finds an instance of its task unfinished skipped, the very releases the
-kernel tells ("O"), computed here apart; under EDF the late instance keeps its deadline.
-The speeds the power-aware kernel picks are checked apart, on every task set of its five
-builds: tools/speed_reference.py computes the speed of each dispatch from the policy's
+the same checks but for the deadlines, which an overload breaks, and each release that
+finds an instance of its task unfinished skipped, the very releases the kernel tells
+("O"), computed here apart; under EDF the late instance keeps its deadline.
+The speeds the power-aware kernel picks are checked apart, on every task set of its six
+builds, those that overrun included (#119), but under DM_SLACK at the barriers:
+tools/speed_reference.py computes the speed of each dispatch from the policy's
 specification, and a speed other than its own fails, a policy that runs faster than it
 needs among them, which keeps every deadline.
 
@@ -487,8 +488,9 @@ def check(build, tasks, trace, speeds=True, phase=0, decisions=None, overruns=Fa
     too, the kernel shifting its times. With overruns, a set that overruns, its hook going
     on: a release of a periodic task that finds an instance of it unfinished is skipped,
     and must be the very one the trace tells ("O"); the late instance keeps its deadline,
-    and the rest holds but the deadlines and the speeds, which an overload breaks, and
-    what of the optional instances rests on the WCETs, which the late one has passed.
+    and the rest holds but the deadlines, which an overload breaks, the bounds of the
+    response times, and what of the optional instances rests on the WCETs, which the
+    late one has passed. The speeds hold, the reference told the releases skipped.
     duration is the run's, in ticks, as given to run()."""
     dm = build in DEADLINE_MONOTONIC
     power_aware = build.startswith("pa_")
@@ -753,16 +755,16 @@ def check(build, tasks, trace, speeds=True, phase=0, decisions=None, overruns=Fa
         if sorted(x for x in told if x[0] < now) != computed:
             raise Failure("the overruns told, %s, are not the releases that find an "
                           "instance unfinished, %s" % (told, computed))
-        return
     if speeds and power_aware and all(t["kind"] in "PE" for t in tasks):
         try:
             speed_reference.check_speeds(build, tasks, trace,
                                          instances(tasks, dm, duration),
-                                         0x40000000 - phase if phase else None)
+                                         0x40000000 - phase if phase else None,
+                                         set(skipped))
         except speed_reference.Failure as e:
             raise Failure(str(e))
     if build in ("hard_edf", "soft_edf", "hard_edf_wcet", "soft_edf_wcet", "hard_edf_live") and \
-            all(t["kind"] == "P" for t in tasks):
+            all(t["kind"] == "P" for t in tasks) and not overruns:
         analysed = [{"period": t["period"], "deadline": t["deadline"], "wcet": t["wcet"]}
                     for t in tasks]
         for i in range(len(tasks)):
@@ -868,6 +870,24 @@ def self_test():
         wrong_speeds["a preemption without its timer line"] = lost
     else:
         sys.exit("self-test: a trace with a preemption without its timer line passed")
+    # WCETs that overload the processor, as test/host simbehind has them: at 180 the
+    # simulation still holds task 0's instance of 120, 26 of its 42 left, due at 162. The
+    # kernel takes it out as the next one enters (DRASimQueueInsert), and runs that one
+    # at the fastest speed; left in, the reference counted its 26 as time ahead, and gave
+    # the middle speed (#119). The kernel's trace, which the reference must keep.
+    tasks = [periodic(42, 60, 42, 1), periodic(7, 50, 42, 2), periodic(59, 120, 63, 17)]
+    behind = "S 0 2 1 2\nE 2 1\nS 2 1 0 2\nE 3 0\nS 3 17 2 2\nE 20 2\nS 20 30 -1 0\n" \
+             "I 50\nS 50 6 1 1\nE 56 1\nS 56 4 -1 0\nI 60\nS 60 1 0 2\nE 61 0\n" \
+             "S 61 39 -1 0\nI 100\nS 100 6 1 1\nE 106 1\nS 106 14 -1 0\nI 120\n" \
+             "S 120 1 0 2\nE 121 0\nS 121 17 2 2\nE 138 2\nS 138 12 -1 0\nI 150\n" \
+             "S 150 22 1 0\nE 172 1\nS 172 8 -1 0\nI 180\nS 180 1 0 2\nE 181 0\n" \
+             "S 181 19 -1 0\nI 200\nT 200\n"
+    try:
+        speed_reference.check_speeds("pa_dra", tasks, behind,
+                                     instances(tasks, False, 200))
+    except speed_reference.Failure as e:
+        sys.exit("self-test: the kernel's trace of an instance left in the simulation "
+                 "failed: %s" % e)
     # The soft kernel's test of optional instances: an (m,k)-firm task's instance released
     # at 100, and a task of period 60 taking 1 tick of its WCET, 20 or 50. At 100 the
     # instance passes the test with the first (35 + 20 + 20 before 200), and fails it with
@@ -933,6 +953,11 @@ def self_test():
 # failed the kernel, and the fault was the reference's, which served a periodic release
 # and a signal of the same instant in one pass of the handler (at 20,000), 2026-10-10.
 KEPT = [("pa_dra", 1, 1200), ("pa_dra", 1, 19989)]
+# The same for the sets that overrun. With #108's fix undone, each gave a task the
+# fastest speed where the reference gives the middle one: under DRA after an instance of
+# 195 ticks for a WCET of 26, and one of 528 for 54; under DR_OTE at the barriers. The
+# 100 a run draws missed it (#119, 2026-12-03).
+KEPT_OVERRUN = [("pa_dra", 1, 206), ("pa_dra", 1, 283), ("pa_drote", 1, 612)]
 
 
 def nth_set(build, seed, n, rng=None):
@@ -953,6 +978,24 @@ def nth_set(build, seed, n, rng=None):
     if all(t["kind"] in "PE" for t in tasks) and wrap.random() < 0.5:
         tasks = edge_signals(wrap, tasks, phase, build in DEADLINE_MONOTONIC)
     return tasks, phase
+
+
+def nth_overrun(build, seed, n, rng=None):
+    """Overrunning set n of build and seed, the phase it starts at, and whether the timer
+    interrupt is taken at the kernel's barriers too: rng, drawn n sets on already, or
+    drawn on here."""
+    if rng is None:
+        rng = random.Random("%s-%d-overrun" % (build, seed))
+        for _ in range(n):
+            draw_overrun(rng, build in DEADLINE_MONOTONIC, firm_too=build.startswith("soft"))
+    tasks = draw_overrun(rng, build in DEADLINE_MONOTONIC, firm_too=build.startswith("soft"))
+    wrap = random.Random("%s-%d-%d-overrun-wrap" % (build, seed, n))
+    phase = 0x40000000 - wrap.randint(1, DURATION) if wrap.random() < 0.5 else 0
+    # Half of them with the timer interrupt taken at the kernel's barriers too, where
+    # test/host checks that the ready queue stays whole: a task lost from it looks, in an
+    # overload, like one whose releases are skipped.
+    barriers = wrap.random() < 0.5
+    return tasks, phase, barriers
 
 
 def main():
@@ -988,33 +1031,45 @@ def main():
                           decisions=decisions)
             except (Failure, subprocess.TimeoutExpired) as e:
                 failed += 1
-                print("%s, set %d %s, phase %d: %s" % (build, set_n, tasks, phase, e))
+                print("%s, set %d of seed %d %s, phase %d: %s" %
+                      (build, set_n, set_seed, tasks, phase, e))
                 break
         else:
-            overrunning, skips = count // 3, 0
+            overrunning, skips, speeds_checked = count // 3, 0, 0
             orng = random.Random("%s-%d-overrun" % (build, seed))
-            for n in range(overrunning):
-                tasks = draw_overrun(orng, build in DEADLINE_MONOTONIC,
-                                     firm_too=build.startswith("soft"))
-                wrap = random.Random("%s-%d-%d-overrun-wrap" % (build, seed, n))
-                phase = 0x40000000 - wrap.randint(1, DURATION) if wrap.random() < 0.5 else 0
-                # Half of them with the timer interrupt taken at the kernel's barriers too,
-                # where test/host checks that the ready queue stays whole: a task lost from
-                # it looks, in an overload, like one whose releases are skipped.
-                barriers = wrap.random() < 0.5
+            kept_overrun = [(k_seed, k_n) for k_build, k_seed, k_n in KEPT_OVERRUN
+                            if k_build == build and (k_seed != seed or k_n >= overrunning)]
+            for n in range(overrunning + len(kept_overrun)):
+                set_seed, set_n = (seed, n) if n < overrunning else \
+                    kept_overrun[n - overrunning]
+                tasks, phase, barriers = nth_overrun(build, set_seed, set_n,
+                                                     orng if n < overrunning else None)
                 try:
                     trace = run(build, tasks, phase, overruns=True, barriers=barriers)
                     skips += sum(1 for line in trace.splitlines() if line.startswith("O "))
-                    check(build, tasks, trace, phase=phase, overruns=True)
+                    # Under DM_SLACK the speeds only without the barriers: OSEndTask
+                    # computes the slack before it marks the task a zombie, through a
+                    # barrier. A release taken there finds the task still running, which
+                    # the trace has ended, and OTE, which stretches a task alone in the
+                    # ready queue, sees two and picks the fastest speed (#119).
+                    speeds = build.startswith("pa_") and \
+                        not (barriers and build == "pa_dmslack")
+                    check(build, tasks, trace, speeds=speeds, phase=phase, overruns=True)
+                    speeds_checked += speeds
                 except (Failure, subprocess.TimeoutExpired) as e:
                     failed += 1
-                    print("%s, overrunning set %d %s, phase %d%s: %s" %
-                          (build, n, tasks, phase, ", at the barriers" if barriers else "", e))
+                    print("%s, overrunning set %d of seed %d %s, phase %d%s: %s" %
+                          (build, set_n, set_seed, tasks, phase,
+                           ", at the barriers" if barriers else "", e))
                     break
             else:
                 print("%s: %d task sets, every trace holds" % (build, count) +
                       (", and %d kept" % len(kept) if kept else "") +
-                      "; %d sets that overrun, %d releases skipped" % (overrunning, skips))
+                      "; %d sets that overrun" % overrunning +
+                      (", and %d kept" % len(kept_overrun) if kept_overrun else "") +
+                      ", %d releases skipped" % skips +
+                      (", the speeds checked in %d" % speeds_checked
+                       if build.startswith("pa_") else ""))
             if not failed and decisions["admitted"] + decisions["dropped"]:
                 print("  optional instances: %(admitted)d admitted, %(dropped)d dropped (%(sure)d "
                       "checked), of which %(fits)d could have run, every instance taking its WCET "
