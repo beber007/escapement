@@ -3521,23 +3521,30 @@ static void TestSimBehind(void)
 ** slack's end (#142).
 ** The mode suspendslack1 takes the interrupt 1 tick after the end: 5 left, the
 ** periodic task runs at 50 MHz, where a slack taken whole, a sum of the two times in
-** place of their difference, gave the fastest. The mode suspendslackturn also turns the
-** handler's loop once more, at the same instant, which takes nothing more: the slack's
-** date, left in place of the handler's time, made that turn take the tick again, 4
-** left. The mode suspendslackgone takes the interrupt 7 ticks after the end, past the
-** slack, and gives the task of lower priority a WCET of 1: the slack is gone, the
-** fastest speed. At the STM32U3's operating points, a slack of 1 left there slowed that
-** task down to 48 MHz (#142). */
+** place of their difference, gave the fastest. The mode suspendslackturn also turns
+** the handler's loop once more, at the same instant, which takes nothing more: the
+** slack's date, left in place of the handler's time, made that turn take the tick
+** again, 4 left. The mode suspendslackturns takes the interrupt at the end, and the
+** turn that installs the slack is followed by two more, the time 1 tick on for both.
+** The first of these takes that tick, the second nothing: 5 left, 50 MHz. When the
+** task that ran ended or was suspended, the handler's time stored in each turn alone
+** dates the slack: without it, the second took the tick again, 4 left, the fastest
+** speed (a mutant marked as equivalent until 2026-12-04). At the STM32U3's operating
+** points, both give 48 MHz. The mode suspendslackgone takes the interrupt 7 ticks
+** after the end, past the slack, and gives the task of lower priority a WCET of 1:
+** the slack is gone, the fastest speed. At the STM32U3's operating points, a slack
+** of 1 left there slowed that task down to 48 MHz (#142). */
 extern UINT8 HostSpeed;
 extern const UINT8 _OSSlowdownRatios[];
 #define SLACK_EVENT_WCET 10
 #define SLACK_EVENT_TAKES 4
 static INT32 SlackLowWCET = 3;
 static INT32 SlackDelay = 3;
-static BOOL SlackTurn = FALSE;
+static int SlackTurn = 0;   /* extra turns of the handler, the clock 1 tick on with 2 */
 static Signaler ToSlack;
 static INT32 SlackEventEnd = -1;
 static int SlackSpeedSeen = -1, SlackSpeedExpected = -1;
+static BOOL SlackTurned = FALSE;   /* the extra turns done before the task below starts */
 static void SlackSignaler(void *argument)
 {
   Signaler *signaler = (Signaler *)argument;
@@ -3550,11 +3557,17 @@ static void SlackTurnOnce(void)
   HostTimeReadHook = NULL;
   _OSComparatorInterruptFlag = TRUE;   /* the handler turns its loop once more */
 }
+static void SlackTurnTwice(void)
+{
+  HostTimeReadHook = SlackTurnOnce;
+  _OSComparatorInterruptFlag = TRUE;
+  HostAdvanceBy(1);                    /* the second turn reads the time 1 tick later */
+}
 static void SlackDelayedSoftTimer(void)
 {
   HostAdvanceBy(SlackDelay);
   if (SlackTurn)
-     HostTimeReadHook = SlackTurnOnce;
+     HostTimeReadHook = SlackTurn == 2 ? SlackTurnTwice : SlackTurnOnce;
   SoftTimerNow();
 }
 static void SlackEventTask(void *argument)
@@ -3575,6 +3588,7 @@ static void SlackLowTask(void *argument)
      INT32 time = slack > 0 ? slack + SlackLowWCET : 0;
      int speed = OS_MAX_SPEED;
      SlackSpeedSeen = HostSpeed;
+     SlackTurned = HostTimeReadHook == NULL;
      if (time > SlackLowWCET)
         while (speed > 0 &&
                SlackLowWCET <= ((time * _OSSlowdownRatios[speed - 1]) >> 8))
@@ -3600,9 +3614,12 @@ static void TestSuspendSlack(void)
   StartKernel(NULL, NULL);
   RunFor(100);
   printf("\nAn event-driven task leaves a slack, the handler %d ticks after its end%s"
-         "\n\n", (int)SlackDelay, SlackTurn ? ", turning twice" : "");
+         "\n\n", (int)SlackDelay,
+         SlackTurn == 2 ? ", turning thrice" : SlackTurn ? ", turning twice" : "");
   Check("  the event-driven task, then the one of lower priority",
         SlackEventEnd >= 0 && SlackSpeedSeen >= 0);
+  if (SlackTurn)
+     Check("  the handler's loop turned again", SlackTurned);
   snprintf(label, sizeof label, "  the slack runs out from its task's end: speed %d for %d",
            SlackSpeedSeen, SlackSpeedExpected);
   Check(label, SlackSpeedSeen == SlackSpeedExpected);
@@ -5497,7 +5514,12 @@ int main(int argc, char *argv[])
      }
      else if (argc > 1 && strcmp(argv[1], "suspendslackturn") == 0) {
         SlackDelay = 1;
-        SlackTurn = TRUE;
+        SlackTurn = 1;
+        TestSuspendSlack();
+     }
+     else if (argc > 1 && strcmp(argv[1], "suspendslackturns") == 0) {
+        SlackDelay = 0;
+        SlackTurn = 2;
         TestSuspendSlack();
      }
      else if (argc > 1 && strcmp(argv[1], "suspendslackgone") == 0) {

@@ -188,6 +188,7 @@ run: $(BUILDS:%=$(BUILD)/test_scheduler_%) $(IPC:%=$(BUILD)/test_ipc_%)
 	                         ./$(BUILD)/test_scheduler_$$b suspendslack && \
 	                         ./$(BUILD)/test_scheduler_$$b suspendslack1 && \
 	                         ./$(BUILD)/test_scheduler_$$b suspendslackturn && \
+	                         ./$(BUILD)/test_scheduler_$$b suspendslackturns && \
 	                         ./$(BUILD)/test_scheduler_$$b suspendslackgone && \
 	                         ./$(BUILD)/test_scheduler_$$b slacktickstart && \
 	                         ./$(BUILD)/test_scheduler_$$b slacktick1 && \
