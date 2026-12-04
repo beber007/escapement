@@ -1504,12 +1504,12 @@ none at the RP2040's: `slacktickstart`, `slacktickgone`, `suspendslackgone`,
 `slacktickover` and `slacktick1`. Their declarations were removed.
 
 The 33 mutants of the lines that choose the speed were run again with the six new
-builds, on the MacBook, home being out of reach: 14 killed, the five above and the 9 not
-marked as equivalent, and 19 survivors, all marked as equivalent. Fifteen of these were
-marked for the RP2040's operating points: the edges of a comparison, and a time of 1
-tick. They survived the host test and `tools/differential.py` at the STM32U3's
-operating points too. Their reasons say so; they were not read by hand for it. The
-scores at the top of this page were not run again whole.
+builds, on home: 14 killed, the five above and the 9 not marked as equivalent, and 19
+survivors, all marked as equivalent. Fifteen of these were marked for the RP2040's
+operating points: the edges of a comparison, and a time of 1 tick. They survived the
+host test and `tools/differential.py` at the STM32U3's operating points too. Their
+reasons say so; they were not read by hand for it. The scores at the top of this page
+were not run again whole.
 
 The barriers were compiled with the GCC 16.2 of a Mac, not the CI's 14.2: for the five
 builds of the power-aware kernel on the STM32U3, and for EDF and DM of the hard and the
@@ -1545,7 +1545,7 @@ the mutant leaves 4 ticks of slack instead of 5, and the fastest speed in place 
 MHz. At the STM32U3's, both give 48 MHz. The declaration was removed.
 
 The power-aware kernel's 102 other declarations were then run again on the six
-builds at the STM32U3's operating points and on `pa_dmslack`, on the MacBook. Four
+builds at the STM32U3's operating points and on `pa_dmslack`, on home. Four
 were killed, and their declarations removed. Each was then applied by hand, to see
 which builds kill it:
 
@@ -1558,7 +1558,7 @@ which builds kill it:
 - `<=` in place of `<` when a signalled task waits for its previous deadline (371):
   `TestSuspend` (2026-11-21) sees it under DRA and DR_OTE, at both operating points,
   of the twelve builds.
-  The twins of the hard and the soft kernel still survive on their EDF builds.
+  Its twins in the hard and the soft kernel still survive on their EDF builds.
 - `< 0` in place of `<= 0` for a task with no work left on record (544): a task past
   its WCET still runs, at the slowest speed in place of the fastest. The speeds of the
   sets that overrun, which `tools/differential.py` checks since 2026-12-03 (#119), show
@@ -1567,3 +1567,19 @@ which builds kill it:
 
 The last three were killed by tests written after they were read: a declaration is not
 read again when a test is added. The kernel is unchanged.
+
+### 2026-12-05: the hard and the soft kernel's equivalent mutants run again
+
+The declarations of the hard and the soft kernel were run again too, on home, each on
+every build of its kernel: 51 of the hard kernel, 94 of the soft one.
+
+Two were killed, the twins of 286 in the power-aware kernel: `<` in place of `<=` in
+EDF's order, where an arrival no longer preempts a task of the same deadline.
+Applied by hand, it fails `TestOverrunSkip` (2026-10-12) on every EDF build of both
+kernels, and no DM build. Both were read on 2026-10-06 and 10, before that test: as
+above, a declaration is not read again when a test is added. Their declarations were
+removed. The 143 others survived, those of other ties among them. The
+scores at the top of this page were not run again whole. The kernels are unchanged.
+
+The two sections above first said their runs were on the MacBook, home being out of
+reach: they were on home, as `CLAUDE.md` asks. Corrected 2026-12-05.
