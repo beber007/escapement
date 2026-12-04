@@ -1528,3 +1528,42 @@ accesses, the calls and the barriers were compared function by function:
 - The other barriers keep the order of their stores, calls and barriers. Only loads,
   their addressing, moves between registers or an inlining change. Their reasons now
   name the Cortex-M33 targets.
+
+### 2026-12-04: five mutants of the power-aware kernel marked as equivalent, killed
+
+The reason of one mutant marked as equivalent was a reading of the RP2040's code: GCC
+emitted no store for `LastRemainingWorkUpdate = currentTime;` in the DM_SLACK branch of
+the timer's handler where no slack is installed (read 2026-10-10). In the C, the next
+turn of the handler's loop reads it. `UpdateRemainingWork` is not called when the task
+that ran ended or was suspended, when the task elected has not started yet, or when the
+processor was idle: that store alone then dates the slack's last reduction. Without
+it, the next turn takes that time again.
+
+The mode `suspendslackturns` of the host test turns the loop twice more after the turn
+that installs the slack, the time 1 tick on for both. At the RP2040's operating points
+the mutant leaves 4 ticks of slack instead of 5, and the fastest speed in place of 50
+MHz. At the STM32U3's, both give 48 MHz. The declaration was removed.
+
+The power-aware kernel's 102 other declarations were then run again on the six
+builds at the STM32U3's operating points and on `pa_dmslack`, on the MacBook. Four
+were killed, and their declarations removed. Each was then applied by hand, to see
+which builds kill it:
+
+- `LastRemainingWorkUpdate` starting at 1 (power-aware 6): the handler's first pass,
+  at 0, takes 0 - 1 from no slack, which leaves a slack of 1. `slacktickstart` sees it
+  on `pa_dmslack_u3`, not on `pa_dmslack` (#142).
+- `<` in place of `<=` in EDF's order (286): an arrival no longer preempts a task of
+  the same deadline. `TestOverrunSkip` (2026-10-12) sees it on `pa_edf` and
+  `pa_edf_u3`, of the twelve builds.
+- `<=` in place of `<` when a signalled task waits for its previous deadline (371):
+  `TestSuspend` (2026-11-21) sees it under DRA and DR_OTE, at both operating points,
+  of the twelve builds.
+  The twins of the hard and the soft kernel still survive on their EDF builds.
+- `< 0` in place of `<= 0` for a task with no work left on record (544): a task past
+  its WCET still runs, at the slowest speed in place of the fastest. The speeds of the
+  sets that overrun, which `tools/differential.py` checks since 2026-12-03 (#119), show
+  it on `pa_edf` and on every build at the STM32U3's operating points but `pa_dm_u3`
+  and `pa_edfstar_u3`. Its line was not among those of the 33 mutants run again above.
+
+The last three were killed by tests written after they were read: a declaration is not
+read again when a test is added. The kernel is unchanged.
