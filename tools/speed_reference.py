@@ -69,24 +69,35 @@ correct, and it was the same day.
 
 from fractions import Fraction
 
-# Work done per tick at each operating point, in 256ths of the fastest (test/host).
+# Work done per tick at each operating point, in 256ths of the fastest (test/host): those
+# of the RP2040, and of the STM32U3 for the builds whose name ends in _u3 (#142).
 RATES = {0: 24, 1: 102, 2: 256}
-FASTEST = max(RATES)
+RATES_U3 = {0: 128, 1: 256}
 POLICIES = {"pa_edf": "OTE", "pa_dm": "OTE", "pa_edfstar": "OTE", "pa_dra": "DRA",
             "pa_drote": "DR_OTE", "pa_dmslack": "DM_SLACK"}
+
+
+def base_of(build):
+    """The build of the RP2040's operating points that a build of the STM32U3's mirrors."""
+    return build[:-3] if build.endswith("_u3") else build
+
+
+def rates_of(build):
+    """The operating points of a build, as test/host/host_port.c gives them."""
+    return RATES_U3 if build.endswith("_u3") else RATES
 
 
 class Failure(Exception):
     pass
 
 
-def level_for(slowdown):
+def level_for(slowdown, rates=RATES):
     """The slowest operating point whose rate is at least slowdown, a fraction of the
     fastest speed."""
-    for level in sorted(RATES):
-        if Fraction(RATES[level], 256) >= slowdown:
+    for level in sorted(rates):
+        if Fraction(rates[level], 256) >= slowdown:
             return level
-    return FASTEST
+    return max(rates)
 
 
 def check_speeds(build, tasks, trace, releases, wrap=None, skipped=frozenset()):
@@ -98,8 +109,10 @@ def check_speeds(build, tasks, trace, releases, wrap=None, skipped=frozenset()):
     overruns (EscapementHard.h, "OVERRUNS"). The kernel only moves such a task's next
     release on: the instance under way keeps its deadline and the work it has left, and
     the release adds no work and no simulated instance (#119)."""
-    policy = POLICIES[build]
-    dm = build in ("pa_dm", "pa_dmslack")
+    policy = POLICIES[base_of(build)]
+    dm = base_of(build) in ("pa_dm", "pa_dmslack")
+    rates = rates_of(build)
+    fastest = max(rates)
     todo = sorted(releases, key=lambda x: (x[1], x[0]))
     ready = {}                                 # task -> [release, deadline, remaining]
     released = [-x.get("period", 0) for x in tasks]   # each task's last release
@@ -135,7 +148,7 @@ def check_speeds(build, tasks, trace, releases, wrap=None, skipped=frozenset()):
             rank[i] += 1
     slack = [Fraction(0), None]                # DM_SLACK: the slack, the task that left it
     updated = 0                                # the time of the last update of the work
-    stretch = [-1, 0, FASTEST]                 # the task running since that update, the
+    stretch = [-1, 0, fastest]                 # the task running since that update, the
                                                # ticks it ran since, its speed
     running = -1                               # the task of the last segment
     decided = None                             # the speed of the last dispatch
@@ -256,12 +269,12 @@ def check_speeds(build, tasks, trace, releases, wrap=None, skipped=frozenset()):
 
     def reference(t, i):
         if tasks[i]["kind"] == "E":
-            return FASTEST
+            return fastest
         remaining = ready[i][2]
         if remaining <= 0:
             # Past its WCET, an instance has no work left on record: the kernel runs it at
             # the fastest speed, which ends it soonest.
-            return FASTEST
+            return fastest
         slowdowns = []
         if policy in ("OTE", "DR_OTE", "DM_SLACK"):
             s = ote(t, i)
@@ -285,13 +298,13 @@ def check_speeds(build, tasks, trace, releases, wrap=None, skipped=frozenset()):
         if policy == "DM_SLACK" and slack[1] is not None and \
                 slack[0] > 0 and priority(i) > priority(slack[1]):
             slowdowns.append(remaining / (slack[0] + remaining))
-        return level_for(min(slowdowns)) if slowdowns else FASTEST
+        return level_for(min(slowdowns), rates) if slowdowns else fastest
 
     def flush():
         """Brings the remaining work of the task that ran up to date."""
         i, ticks, speed = stretch
         if i in ready:
-            ready[i][2] -= ticks * RATES[speed] // 256
+            ready[i][2] -= ticks * rates[speed] // 256
         stretch[1] = 0
 
     def interrupt(t):
@@ -335,7 +348,7 @@ def check_speeds(build, tasks, trace, releases, wrap=None, skipped=frozenset()):
                 slack[:] = [max(Fraction(0), ready[i][2]), i]
             del ready[i]
             ended[i] += 1
-            stretch[:] = [-1, 0, FASTEST]
+            stretch[:] = [-1, 0, fastest]
             updated = t
             dispatch = True
             continue

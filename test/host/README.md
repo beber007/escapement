@@ -28,12 +28,15 @@ on arm64. The CI runs the tests a second time at -O2, the level of the firmware,
 the whole of UndefinedBehaviorSanitizer, because the optimiser takes more from undefined
 behaviour at that level.
 
-There are sixteen builds:
+There are twenty-two builds:
 
 - the hard and the soft kernel under EDF and DM;
 - the power-aware kernel under EDF, DM and EDF* with OTE (`pa_edfstar`: EDF* also builds
   without DRA, #118);
 - the power-aware kernel under DRA, DR_OTE and DM_SLACK;
+- the six builds of the power-aware kernel again, at the STM32U3's operating points
+  (`*_u3`, `HOST_U3_SPEEDS`): one slow point that does half the work of the fastest,
+  where the others have the RP2040's three (#142);
 - the hard and soft kernels under EDF and DM again, measuring execution times (`*_wcet`,
   `ESCAPEMENT_MEASURE_WCET`);
 - the hard kernel under EDF with a pool of four tasks created as it runs, measuring or
@@ -70,7 +73,9 @@ ticks it gives each task.
 | `simlate` | under DRA and DR_OTE, a release the timer's handler serves 30 ticks late: the new instance enters the simulation whole at that instant, the time since the last update, the 30 ticks since its release among it, taken from the other task's instance, as the kernel really releases it; it ends at 350, as at the fastest speed (under DR_OTE, past 350 and by its deadline, OTE slowing it down further) (#117) |
 | `wraptie`, `wraptiezombie` | under EDF* (`pa_edfstar`, DRA and DR_OTE), an event-driven task released before the wraparound waits behind two periodic tasks; a periodic instance released after it, due at the same time, must go first in the ready queue, and under DRA and DR_OTE in the simulation, as EDF* puts the instance released last: the handler did not shift the event-driven task's release, which read 2^30 ticks later. The second, under DRA and DR_OTE: the event-driven task ended before its WCET and is a zombie in the simulation across the wraparound (#118) |
 | `suspendslack` | under DM_SLACK, an event-driven task leaves a slack, the handler taken 3 ticks after its end: those 3 ticks must run the slack out, which sets the speed of the task of lower priority it elects |
-| `suspendslack1`, `suspendslackturn` | the same, the handler taken 1 tick after the end: 5 ticks of slack are left, which slow the task elected to 50 MHz; the second also turns the handler's loop once more at the same instant, which must take nothing more from the slack |
+| `suspendslack1`, `suspendslackturn` | the same, the handler taken 1 tick after the end: 5 ticks of slack are left, which slow the task elected to 50 MHz, 48 at the STM32U3's operating points, where the slack never reduced of #102 gave 48 too: there, these modes no longer tell that fault apart; the second also turns the handler's loop once more at the same instant, which must take nothing more from the slack |
+| `suspendslackgone` | the same, the handler taken 7 ticks after the end, past the slack of 6, the task of lower priority of WCET 1: the slack must be gone, the fastest speed. At the STM32U3's operating points, a slack of 1 left there slowed that task to 48 MHz (#142) |
+| `slacktickstart`, `slacktick1`, `slacktickover`, `slacktickgone` | under DM_SLACK, a periodic task of WCET 1 starts with another ready behind it, so that its speed comes from the slack alone, which a task of higher priority may leave: none at the start, the handler's first pass at time 0; 1 tick, that task of WCET 2 ending after 1; none, that task ending after 3, past its WCET; none, that task, event-driven, signalled at 5 and ending after 1, the slack of 2 run out by the handler's passes when the two start again at 20. At the RP2040's operating points a slack of 1 never slows the task down; at the STM32U3's, it slows it to 48 MHz, and each mode tells it from none (#142) |
 | `signalinside` | an interrupt at each of the LLs of the suspension in turn, made by the timer's handler since #102, signals the task suspending itself, or wakes a task of higher priority, which signals it once it runs |
 | `lull` | a task of 400 s wakes an event-driven task, with nothing in between: the reclaiming policies account for the aperiodic bandwidth over the whole interval at once, which overflowed 32 bits until 2026-09-25 |
 | `busy`, `early`, `slack` | tasks that take time, instances ending at or before their WCET or leaving time to others: the speed the power-aware kernel picks decides whether deadlines hold |
@@ -101,7 +106,7 @@ ticks it gives each task.
 | `longperiod` | a task of period 2^30 + 1000, which counts its turns apart, over three wraps: released four times, each on time |
 | `twosignals` | two events signalled at the same instant before the timer handler runs: both tasks run, once each |
 | `eventspacing` | an event-driven task of workload 300 signalled at 50, 150 and 400: released at once at its first signal, then from the arrival queue at 350 and 650, a workload after each release |
-| `minspeed` | a light load with `OSSetMinimalProcessorSpeed`: the power-aware kernel never goes below it, which four of its five builds would otherwise do; two tasks released together with equal deadlines, which EDF* breaks by arrival and address |
+| `minspeed` | a light load with `OSSetMinimalProcessorSpeed`: the power-aware kernel never goes below it, which five of its six builds at the RP2040's operating points would otherwise do, all but DRA (2026-12-04). At the STM32U3's, the minimal speed is the fastest, and all six would go below it; two tasks released together with equal deadlines, which EDF* breaks by arrival and address |
 | `endinside`, `endinsidebusy` | `early` and `busy` with the soft timer interrupt taken at one compiler barrier of the kernels in two, at random (`HostCompilerBarrierHook`), where a task ending leaves its stores in the order the handler relies on; the interrupt completes first, as on the target, what `FinalizeContextSwitchPreparation` completes. The time does not move there, so who ran when and how fast must be as in the run without those interrupts, which a child process makes first |
 | `timewrap`, `timewrapbusy`, `timewrapidle` | `early`, `busy`, and two tasks arriving together after an idle time, started at the phase of the counter where one of the first sixteen instances ends at the last tick before the wrap; the interrupt of the wrap is taken at each of the first four time reads and barriers of that end in turn (`HostTimeReadHook`, `HostCompilerBarrierHook`), where the kernel may hold a time from before the shift. Every check of the timed run must hold. Each run is a child process |
 | `wcet` | measuring builds only: a task of 100 every 500 preempting one every 1000 whose instances take 600 to 800, those of 800 ending at the instant their task is released again; each task's largest time and its instances ended as the test gave them, the preemptions not charged, and a task whose figures find no memory refused. The kernel that closed an instance only at the next context switch missed those ends, the task started again and found running, and merged two instances (firmwait, 2026-10-23) |
@@ -116,12 +121,12 @@ ticks it gives each task.
 | `test_ipc` | Each operation of the FIFO queue and of the queue between the cores, interrupted at each of its LLs by another, which must complete it or move Tail or Head on for it. Every creation of a queue or buffer refused, not crashing, when memory runs out at each of its allocations. The FIFO queue past the wrap of its indices, started below it; refusing a node when full; a dequeue preempted while the operations preempting it bring its index back to the value it read, as 16 bits did after 65,000 of them. Both slot buffers through their states, and a reader coming in the middle of a write, at the writer's first barrier or at its last with the slot before left unread, over blocks filled with 0xA5 as SRAM is rather than zeros. The queue between the cores of the RP2350 (`Escapement_CoreQueue.c`) in order, full, empty and round its array, its SCs, the one that advances Tail or Head among them, made to fail on purpose. |
 
 Under the power-aware kernel, every run also checks the speeds asked for. They must
-always be operating points of the RP2040. Where slowing down is possible, some speeds
-must be below the fastest and some at it. With event-driven tasks in the set, or under
-DRA when tasks take their WCET, only the fastest is allowed, since a waiting
-event-driven task can be woken at any time. When the power-aware kernel joined the test
-(2026-09-22), the speed changed over four thousand times on the task set and the wrap. A
-kernel that never slows down fails.
+always be operating points of the RP2040, or of the STM32U3 in the `*_u3` builds. Where
+slowing down is possible, some speeds must be below the fastest and some at it. With
+event-driven tasks in the set, or under DRA when tasks take their WCET, only the fastest
+is allowed, since a waiting event-driven task can be woken at any time. When the
+power-aware kernel joined the test (2026-09-22), the speed changed over four thousand
+times on the task set and the wrap. A kernel that never slows down fails.
 
 ## What it has caught
 

@@ -123,14 +123,24 @@ HOST_EXCLUSIVE(OSINT32, INT32, "w", "")
 HOST_EXCLUSIVE(OSUINTPTR, UINTPTR, "x", "")
 #endif
 
-/* Operating points of the power-aware kernel, those of the RP2040: the kernel picks one
-** from the work left and the time until the next arrival, and the host only records it,
-** tasks taking no time here whatever the speed. */
-#ifdef ESCAPEMENT_VERSION_HARD_PA
+/* Operating points of the power-aware kernel, those of the RP2040, or of the STM32U3
+** with HOST_U3_SPEEDS: the kernel picks one from the work left and the time until the
+** next arrival, and the host only records it, tasks taking no time here whatever the
+** speed. HOST_MIN_SPEED is the minimal speed the minspeed run sets, one point above the
+** slowest. */
+#if defined(ESCAPEMENT_VERSION_HARD_PA) && defined(HOST_U3_SPEEDS)
+   #define OS_48MHZ_SPEED  0
+   #define OS_96MHZ_SPEED  1
+   #define OS_MAX_SPEED    OS_96MHZ_SPEED
+   #define HOST_MIN_SPEED  OS_96MHZ_SPEED
+#elif defined(ESCAPEMENT_VERSION_HARD_PA)
    #define OS_12MHZ_SPEED  0
    #define OS_50MHZ_SPEED  1
    #define OS_125MHZ_SPEED 2
    #define OS_MAX_SPEED    OS_125MHZ_SPEED
+   #define HOST_MIN_SPEED  OS_50MHZ_SPEED
+#endif
+#ifdef ESCAPEMENT_VERSION_HARD_PA
    UINT8 OSGetProcessorSpeed(void);
    void OSSetProcessorSpeed(UINT8 speed);
 #endif

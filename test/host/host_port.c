@@ -288,8 +288,13 @@ BOOL   OSUINTPTR_SC(UINTPTR *a, UINTPTR v) { SC(a, v); }
 
 
 #ifdef ESCAPEMENT_VERSION_HARD_PA
-/* Work done at each operating point relative to the fastest, times 256, as on the RP2040. */
-const UINT8 _OSSlowdownRatios[] = {24, 102};
+/* Work done at each operating point relative to the fastest, times 256, as on the RP2040,
+** or as on the STM32U3: 48 MHz against 96. */
+#ifdef HOST_U3_SPEEDS
+   const UINT8 _OSSlowdownRatios[] = {128};
+#else
+   const UINT8 _OSSlowdownRatios[] = {24, 102};
+#endif
 
 UINT8 HostSpeed = OS_MAX_SPEED;
 unsigned HostSpeedChanges = 0;

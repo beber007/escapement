@@ -8,12 +8,13 @@
 # from one event to the next: three wraparounds of the kernel clock, an hour of real time
 # on the board, take a fraction of a second.
 #
-# test_scheduler is built sixteen times: the hard, the soft and the power-aware kernel,
-# each under earliest deadline first (edf) and deadline-monotonic scheduling (dm), the
-# power-aware kernel under EDF* (edfstar) and with its three other power-management
-# policies, the hard and soft kernels again measuring execution times (*_wcet), and the
-# hard kernel under EDF with a pool of tasks created as it runs, measuring or not
-# (*_live*); test_ipc three times, once per kernel.
+# test_scheduler is built twenty-two times: the hard, the soft and the power-aware
+# kernel, each under earliest deadline first (edf) and deadline-monotonic scheduling
+# (dm), the power-aware kernel under EDF* (edfstar) and with its three other
+# power-management policies, the six of the power-aware kernel again at the STM32U3's
+# operating points (*_u3, #142), the hard and soft kernels again measuring execution
+# times (*_wcet), and the hard kernel under EDF with a pool of tasks created as it runs,
+# measuring or not (*_live*); test_ipc three times, once per kernel.
 #
 #   make -C test/host run
 #   make -C test/host refused     a scheduler or a policy the kernels do not name, and
@@ -46,6 +47,7 @@ HEADERS = Escapement.h Escapement_Config.h Escapement_Types.h Escapement_Process
           Escapement_Timer.h Escapement_Interrupts.h
 
 BUILDS = hard_edf hard_dm soft_edf soft_dm pa_edf pa_dm pa_edfstar pa_dra pa_drote pa_dmslack \
+         pa_edf_u3 pa_dm_u3 pa_edfstar_u3 pa_dra_u3 pa_drote_u3 pa_dmslack_u3 \
          hard_edf_wcet hard_dm_wcet soft_edf_wcet soft_dm_wcet hard_edf_live hard_edf_live_wcet
 # The kernels test_ipc runs on; BUILDS and IPC narrowed, a run covers one kernel, as
 # tools/mutants.py has it: make run BUILDS="hard_edf hard_dm" IPC=hard
@@ -63,6 +65,14 @@ FLAGS_pa_edfstar = -DHOST_SCHEDULER=3 -DHOST_KERNEL_PA
 FLAGS_pa_dra     = -DHOST_KERNEL_PA -DPOWER_MANAGEMENT=DRA
 FLAGS_pa_drote   = -DHOST_KERNEL_PA -DPOWER_MANAGEMENT=DR_OTE
 FLAGS_pa_dmslack = -DHOST_KERNEL_PA -DPOWER_MANAGEMENT=DM_SLACK
+# Each policy at the STM32U3's operating points too: one slow point at half the fastest,
+# where a slack of one tick slows a task of one tick left down (#142).
+FLAGS_pa_edf_u3     = $(FLAGS_pa_edf) -DHOST_U3_SPEEDS
+FLAGS_pa_dm_u3      = $(FLAGS_pa_dm) -DHOST_U3_SPEEDS
+FLAGS_pa_edfstar_u3 = $(FLAGS_pa_edfstar) -DHOST_U3_SPEEDS
+FLAGS_pa_dra_u3     = $(FLAGS_pa_dra) -DHOST_U3_SPEEDS
+FLAGS_pa_drote_u3   = $(FLAGS_pa_drote) -DHOST_U3_SPEEDS
+FLAGS_pa_dmslack_u3 = $(FLAGS_pa_dmslack) -DHOST_U3_SPEEDS
 # The execution times (ESCAPEMENT_MEASURE_WCET) in builds of their own: the field they add
 # to an event-driven task's block would hide the reads past its end that AddressSanitizer
 # catches in the others (firmeventqueued).
@@ -91,6 +101,12 @@ KERNEL_pa_edfstar = $(PA)
 KERNEL_pa_dra     = $(PA)
 KERNEL_pa_drote   = $(PA)
 KERNEL_pa_dmslack = $(PA)
+KERNEL_pa_edf_u3     = $(PA)
+KERNEL_pa_dm_u3      = $(PA)
+KERNEL_pa_edfstar_u3 = $(PA)
+KERNEL_pa_dra_u3     = $(PA)
+KERNEL_pa_drote_u3   = $(PA)
+KERNEL_pa_dmslack_u3 = $(PA)
 
 $(shell mkdir -p $(BUILD))
 
@@ -168,18 +184,23 @@ run: $(BUILDS:%=$(BUILD)/test_scheduler_%) $(IPC:%=$(BUILD)/test_ipc_%)
 	                      ./$(BUILD)/test_scheduler_$$b livewraprace && \
 	                      ./$(BUILD)/test_scheduler_$$b livewraplate && \
 	                      ./$(BUILD)/test_scheduler_$$b livewrapfirst || exit 1;; esac; \
-	   case $$b in pa_dmslack) ./$(BUILD)/test_scheduler_$$b slackatwrap && \
+	   case $$b in pa_dmslack|pa_dmslack_u3) ./$(BUILD)/test_scheduler_$$b slackatwrap && \
 	                         ./$(BUILD)/test_scheduler_$$b suspendslack && \
 	                         ./$(BUILD)/test_scheduler_$$b suspendslack1 && \
-	                         ./$(BUILD)/test_scheduler_$$b suspendslackturn || exit 1;; esac; \
-	   case $$b in pa_dra|pa_drote) ./$(BUILD)/test_scheduler_$$b suspendsim && \
+	                         ./$(BUILD)/test_scheduler_$$b suspendslackturn && \
+	                         ./$(BUILD)/test_scheduler_$$b suspendslackgone && \
+	                         ./$(BUILD)/test_scheduler_$$b slacktickstart && \
+	                         ./$(BUILD)/test_scheduler_$$b slacktick1 && \
+	                         ./$(BUILD)/test_scheduler_$$b slacktickover && \
+	                         ./$(BUILD)/test_scheduler_$$b slacktickgone || exit 1;; esac; \
+	   case $$b in pa_dra|pa_drote|pa_dra_u3|pa_drote_u3) ./$(BUILD)/test_scheduler_$$b suspendsim && \
 	                              ./$(BUILD)/test_scheduler_$$b simorder && \
 	                              ./$(BUILD)/test_scheduler_$$b simorderevent && \
 	                              ./$(BUILD)/test_scheduler_$$b simbehind && \
 	                              ./$(BUILD)/test_scheduler_$$b excessrelease && \
 	                              ./$(BUILD)/test_scheduler_$$b simlate && \
 	                              ./$(BUILD)/test_scheduler_$$b wraptiezombie || exit 1;; esac; \
-	   case $$b in pa_edfstar|pa_dra|pa_drote) ./$(BUILD)/test_scheduler_$$b wraptie || exit 1;; esac; \
+	   case $$b in pa_edfstar|pa_dra|pa_drote|pa_edfstar_u3|pa_dra_u3|pa_drote_u3) ./$(BUILD)/test_scheduler_$$b wraptie || exit 1;; esac; \
 	   case $$b in soft_edf|soft_edf_wcet) ./$(BUILD)/test_scheduler_$$b firmoverloadshare && \
 	                         ./$(BUILD)/test_scheduler_$$b firmwrapend && \
 	                         ./$(BUILD)/test_scheduler_$$b firmoverloadsum && \

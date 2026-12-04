@@ -93,7 +93,7 @@ against what reads it: a test, a model, the board or an instrument.
 |---|---|---|
 | Scheduling by EDF or DM | the host test's view of the task control block; `tools/differential.py`, which checks each trace against the algorithm of its build | holds |
 | No periodic tick: the timer interrupts at a release only | nothing on the host. On the U5, in three hours, the idle task entered Stop 2 454,487 times; a tick would have cut those sleeps short | to add: the trace's timer interrupts set against the releases. Done on 2026-10-05: `tools/differential.py` reads every interrupt of the comparator. A host port made to interrupt every 500 ticks fails its first task set |
-| The power-aware kernel slows down only as far as every deadline holds | `tools/differential.py` under its six builds (`pa_edfstar` since #118), with kernels made to run too slow; the host test's speeds | holds |
+| The power-aware kernel slows down only as far as every deadline holds | `tools/differential.py` under its twelve builds (`pa_edfstar` since #118, six at the STM32U3's operating points since #142), with kernels made to run too slow; the host test's speeds | holds |
 | It slows down as far as DRA, OTE and DM_SLACK compute | nothing until 2026-10-05: a kernel faster than its policy still kept every deadline. Since then, `tools/speed_reference.py`, written from the ZottaOS manual, checks each speed in the traces of `tools/differential.py`. Since 2026-10-06 it also checks the speeds of DRA and DR_OTE with event-driven tasks, since #119 (2026-12-03) those of the sets that overrun, and since #136 (2026-12-03) those of DM_SLACK at the barriers of the host too | **not quite**: a release that did not preempt reclaimed nothing, and DM_SLACK left out its slack for a task alone. Both were corrected the same day (80cc6dc). DR_OTE left DRA out when an event-driven task could be released at once; corrected on 2026-10-06. Under DM_SLACK, a release taken inside `OSEndTask`, before the task is marked a zombie, found two tasks ready, and OTE gave the fastest speed: 116 of 1,000 sets that overrun, all at the barriers (2026-12-03). Corrected by #136 the same day: none of 1,000 since |
 | Overload drops chosen (m,k)-firm instances, not deadlines at random | the host test's `firm` runs, `firmoverload*` | holds |
 | The queues take no lock | `docs/architecture.md` | **false from 2026-09-25 until #102**: `OSSuspendSynchronousTask` masked interrupts around the enqueue of a task on its event. Since #102 the timer's handler suspends the task, unmasked |
@@ -1477,3 +1477,54 @@ The scores then:
 | Hard | 87.6 % | 97.0 % |
 | Soft | 84.1 % (609 of 724) | 96.7 % of 630 |
 | Power-aware | 83.0 % (663 of 799) | 96.4 % of 688 |
+
+### 2026-12-04: the power-aware kernel at the STM32U3's operating points (#142)
+
+The STM32U3 has built the power-aware kernel since 2026-10-11. The equivalent mutants of
+2026-10-06 and 10 had been read for the ARM builds of their day, the power-aware ones
+for the RP2040 alone, and some reasons held there only.
+
+The host gained the STM32U3's operating points: one slow point, 48 MHz, that does half
+the work of the fastest, 96 MHz. The six builds of the power-aware kernel run with them
+too (`*_u3`). `tools/speed_reference.py` and `tools/differential.py` know them, and
+each runs the task sets of its twin, the kept ones among them. The kernel kept every
+speed of the reference on 2,000 task sets of each of the six.
+
+A slack of one tick never slows a task down at the RP2040's operating points. At the
+STM32U3's, a task of one tick of work with a slack of one has two ticks for it, and the
+slow point does it. Five mutants marked as equivalent for that reason were not:
+
+- a slack of 1 at the start (power-aware 7);
+- a slack of 1 left when it runs out, in the handler's two places (232, 243);
+- a slack of 1 left after an overrun (402);
+- a slack of 1 ignored (536).
+
+New modes of the host test kill each of them at the STM32U3's operating points, and
+none at the RP2040's: `slacktickstart`, `slacktickgone`, `suspendslackgone`,
+`slacktickover` and `slacktick1`. Their declarations were removed.
+
+The 33 mutants of the lines that choose the speed were run again with the six new
+builds, on the MacBook, home being out of reach: 14 killed, the five above and the 9 not
+marked as equivalent, and 19 survivors, all marked as equivalent. Fifteen of these were
+marked for the RP2040's operating points: the edges of a comparison, and a time of 1
+tick. They survived the host test and `tools/differential.py` at the STM32U3's
+operating points too. Their reasons say so; they were not read by hand for it. The
+scores at the top of this page were not run again whole.
+
+The barriers were compiled with the GCC 16.2 of a Mac, not the CI's 14.2: for the five
+builds of the power-aware kernel on the STM32U3, and for EDF and DM of the hard and the
+soft kernel on the STM32U3 and the STM32U5. Each was left out in turn, and the memory
+accesses, the calls and the barriers were compared function by function:
+
+- Two barriers of the power-aware kernel's `OSEndTask` are needed there, and
+  `tools/check_order.py` catches each. Without the one between the zombie state and
+  `_OSNoSaveContext`, GCC stores the flag first, as it did in 2026-09 (4 builds of 5,
+  all but DM_SLACK). Without the one after the flag, it unlinks the task from the ready
+  queue first (2 builds of 5, OTE under EDF and under DM). Neither is marked as
+  equivalent any longer.
+- In the hard kernel, the twin of the second keeps the stores in order: the flag's
+  store moves past loads only. The soft kernel's twins were never marked as
+  equivalent: `check_order.py` catches both there too.
+- The other barriers keep the order of their stores, calls and barriers. Only loads,
+  their addressing, moves between registers or an inlining change. Their reasons now
+  name the Cortex-M33 targets.

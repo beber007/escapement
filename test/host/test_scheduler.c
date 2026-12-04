@@ -2604,16 +2604,18 @@ static void TestTimed(TimedMode mode)
 
   TimedRun = mode;
   if (mode == TIMED_MINSPEED) {
-     /* A load of 6 %, which every policy would run at 12 MHz; the first two tasks share
-     ** a period, so that their deadlines are equal, which EDF* breaks by arrival, then by
-     ** address. */
+     /* A load of 6 %, which without a minimal speed every policy but DRA would run
+     ** partly at 12 MHz at the RP2040's operating points, and every policy partly at
+     ** 48 MHz at the STM32U3's, where the minimal speed set is the fastest (2026-12-04).
+     ** The first two tasks share a period, so that their deadlines are equal, which EDF*
+     ** breaks by arrival, then by address. */
      TimedRun = TIMED_EARLY;
      duration = 240000;
      CreateTimedTask(20, 1000, 1000, 0, -1);
      CreateTimedTask(30, 1000, 1000, 0, -1);
      CreateTimedTask(40, 4000, 4000, 0, -1);
      #if defined(ESCAPEMENT_VERSION_HARD_PA)
-        OSSetMinimalProcessorSpeed(OS_50MHZ_SPEED);
+        OSSetMinimalProcessorSpeed(HOST_MIN_SPEED);
      #endif
   }
   else if (mode == TIMED_BUSY || mode == TIMED_EARLY) {
@@ -2712,10 +2714,16 @@ static void TestTimed(TimedMode mode)
   Check(label, misses == 0);
   for (i = 0; i < 8; i += 1)
      busy += BusyAt[i];
-  #if defined(ESCAPEMENT_VERSION_HARD_PA)
+  #if defined(ESCAPEMENT_VERSION_HARD_PA) && defined(HOST_U3_SPEEDS)
+     printf("  busy %.1f %% of the time: %.1f %% at 48 MHz, %.1f %% at 96\n",
+            100.0 * busy / duration, 100.0 * BusyAt[0] / duration,
+            100.0 * BusyAt[1] / duration);
+  #elif defined(ESCAPEMENT_VERSION_HARD_PA)
      printf("  busy %.1f %% of the time: %.1f %% at 12 MHz, %.1f %% at 50, %.1f %% at 125\n",
             100.0 * busy / duration, 100.0 * BusyAt[0] / duration,
             100.0 * BusyAt[1] / duration, 100.0 * BusyAt[2] / duration);
+  #endif
+  #if defined(ESCAPEMENT_VERSION_HARD_PA)
      /* Taking their WCET, the tasks leave DRA nothing to reclaim; the others can still
      ** stretch the last task of a busy period to the next arrival. What the slack, expiry
      ** and reclaim runs check is the deadlines, and under DM_SLACK that reclaim slows the
@@ -2723,7 +2731,7 @@ static void TestTimed(TimedMode mode)
      if (mode == TIMED_MINSPEED) {
         extern unsigned HostSpeedsUsed, HostInvalidSpeeds;
         Check("  every speed asked for is an operating point", HostInvalidSpeeds == 0);
-        Check("  never below the minimal speed", (HostSpeedsUsed & 1u << OS_12MHZ_SPEED) == 0);
+        Check("  never below the minimal speed", (HostSpeedsUsed & ((1u << HOST_MIN_SPEED) - 1)) == 0);
      }
      else if (mode == TIMED_SLACK || mode == TIMED_EXPIRY || mode == TIMED_RECLAIM ||
          mode == TIMED_REUSE || mode == TIMED_OVERRUN || mode == TIMED_IDLE) {
@@ -3507,18 +3515,24 @@ static void TestSimBehind(void)
 ** it may take. The slack runs out with the time elapsed since the task's end: 3 left,
 ** the work of 3 needs the fastest speed; the 6 of the end, never reduced, slowed it to
 ** 50 MHz, which does that work in 7.5 ticks out of 6 (#102). The speed expected is
-** computed by the kernel's rule from the time the periodic task starts at.
+** computed by the kernel's rule from the time the periodic task starts at. At the
+** STM32U3's operating points, the 3 left and the 6 of #102 both give 48 MHz: there these
+** modes no longer tell the two apart, and suspendslackgone and TestSlackTick check the
+** slack's end (#142).
 ** The mode suspendslack1 takes the interrupt 1 tick after the end: 5 left, the
 ** periodic task runs at 50 MHz, where a slack taken whole, a sum of the two times in
 ** place of their difference, gave the fastest. The mode suspendslackturn also turns the
 ** handler's loop once more, at the same instant, which takes nothing more: the slack's
 ** date, left in place of the handler's time, made that turn take the tick again, 4
-** left. */
+** left. The mode suspendslackgone takes the interrupt 7 ticks after the end, past the
+** slack, and gives the task of lower priority a WCET of 1: the slack is gone, the
+** fastest speed. At the STM32U3's operating points, a slack of 1 left there slowed that
+** task down to 48 MHz (#142). */
 extern UINT8 HostSpeed;
 extern const UINT8 _OSSlowdownRatios[];
 #define SLACK_EVENT_WCET 10
 #define SLACK_EVENT_TAKES 4
-#define SLACK_LOW_WCET 3
+static INT32 SlackLowWCET = 3;
 static INT32 SlackDelay = 3;
 static BOOL SlackTurn = FALSE;
 static Signaler ToSlack;
@@ -3558,12 +3572,12 @@ static void SlackLowTask(void *argument)
   if (SlackSpeedSeen < 0 && SlackEventEnd >= 0) {
      INT32 slack = SLACK_EVENT_WCET - SLACK_EVENT_TAKES -
                    (HostClockNow() - SlackEventEnd);
-     INT32 time = slack > 0 ? slack + SLACK_LOW_WCET : 0;
+     INT32 time = slack > 0 ? slack + SlackLowWCET : 0;
      int speed = OS_MAX_SPEED;
      SlackSpeedSeen = HostSpeed;
-     if (time > SLACK_LOW_WCET)
+     if (time > SlackLowWCET)
         while (speed > 0 &&
-               SLACK_LOW_WCET <= ((time * _OSSlowdownRatios[speed - 1]) >> 8))
+               SlackLowWCET <= ((time * _OSSlowdownRatios[speed - 1]) >> 8))
            speed -= 1;
      SlackSpeedExpected = speed;
   }
@@ -3580,7 +3594,7 @@ static void TestSuspendSlack(void)
   char label[80];
   ToSlack.Event = OSCreateEventDescriptor();
   OSCreateTask(SlackSignaler, 1, 0, 1000, 50, &ToSlack);
-  OSCreateTask(SlackLowTask, SLACK_LOW_WCET, 0, 1000, 100, NULL);
+  OSCreateTask(SlackLowTask, SlackLowWCET, 0, 1000, 100, NULL);
   OSCreateTask(SlackBehindTask, 1, 0, 1000, 200, NULL);
   OSCreateSynchronousTask(SlackEventTask, SLACK_EVENT_WCET, 20, 0, ToSlack.Event, NULL);
   StartKernel(NULL, NULL);
@@ -3592,6 +3606,88 @@ static void TestSuspendSlack(void)
   snprintf(label, sizeof label, "  the slack runs out from its task's end: speed %d for %d",
            SlackSpeedSeen, SlackSpeedExpected);
   Check(label, SlackSpeedSeen == SlackSpeedExpected);
+}
+
+/* TestSlackTick: Under DM_SLACK, a periodic task of WCET 1 that starts with another ready
+** behind it: OTE gives it no time, and its speed comes from the slack alone. At the
+** RP2040's operating points, a slack of 1 tick never slows it down. At the STM32U3's,
+** where the slow point does half the work, a slack of 1 doubles its time and slows it
+** to 48 MHz: the host builds pa_dmslack_u3 to see it (#142). The speed expected is
+** computed by the kernel's rule from the slack the test knows. Each mode has a task of
+** higher priority, which alone may leave the two a slack:
+**   slacktickstart   that task, event-driven, is never signalled: no slack at the start,
+**                    the first pass of the handler at time 0, as RunTimed has it.
+**   slacktick1       that task, periodic, of WCET 2, ends after 1 tick: a slack of 1.
+**   slacktickover    that task ends after 3, past its WCET: no slack.
+**   slacktickgone    that task, event-driven, of WCET 3, is signalled at 5, as by an
+**                    interrupt, and ends after 1. The two, of period 20, start again at
+**                    20: the timer's handler ran the slack of 2 out meanwhile. */
+static INT32 TickTakes = 1, TickWCET = 2, TickEnd = -1;
+static int TickMode = 0;     /* 0 slacktickstart, 1 slacktick1 and slacktickover, 2 gone */
+static int TickSpeedSeen = -1, TickSpeedExpected = -1;
+static void TickHighTask(void *argument)
+{
+  (void)argument;
+  HostAdvanceBy(TickTakes);
+  TickEnd = HostClockNow();
+  if (TickMode == 1)
+     OSEndTask();
+  else
+     OSSuspendSynchronousTask();
+}
+static void TickOneTask(void *argument)
+{
+  (void)argument;
+  if (TickSpeedSeen < 0 && (TickMode != 2 || TickEnd >= 0)) {
+     INT32 slack = 0, time;
+     int speed = OS_MAX_SPEED;
+     if (TickEnd >= 0) {
+        slack = TickWCET - TickTakes - (HostClockNow() - TickEnd);
+        if (slack < 0)
+           slack = 0;
+     }
+     time = slack > 0 ? slack + 1 : 0;
+     TickSpeedSeen = HostSpeed;
+     if (time > 1)
+        while (speed > 0 && 1 <= ((time * _OSSlowdownRatios[speed - 1]) >> 8))
+           speed -= 1;
+     TickSpeedExpected = speed;
+  }
+  OSEndTask();
+}
+
+static void TestSlackTick(void)
+{
+  char label[80];
+  void *high = NULL;
+  INT32 period = TickMode == 2 ? 20 : 1000;
+  if (TickMode == 1)
+     OSCreateTask(TickHighTask, TickWCET, 0, 1000, 10, NULL);
+  else {
+     high = OSCreateEventDescriptor();
+     OSCreateSynchronousTask(TickHighTask, TickWCET, 10, 0, high, NULL);
+  }
+  OSCreateTask(TickOneTask, 1, 0, period, 15, NULL);
+  OSCreateTask(SlackBehindTask, 1, 0, period, 18, NULL);
+  StartKernel(NULL, NULL);
+  if (TickMode == 0) {
+     TimerHandler();
+     RunElected(NULL);
+  }
+  if (TickMode == 2) {
+     RunFor(5);
+     OSScheduleSuspendedTask(high);
+  }
+  RunFor(100);
+  if (TickMode == 0)
+     printf("\nA task of WCET 1, another behind it, at the start\n\n");
+  else
+     printf("\nA task of WCET 1, another behind it, after one of WCET %d that took %d%s\n\n",
+            (int)TickWCET, (int)TickTakes, TickMode == 2 ? ", 15 ticks before" : "");
+  Check("  the task of WCET 1 ran", TickSpeedSeen >= 0);
+  snprintf(label, sizeof label, "  its speed from the slack: %d for %d",
+           TickSpeedSeen, TickSpeedExpected);
+  Check(label, TickSpeedSeen == TickSpeedExpected);
 }
 #endif
 
@@ -5403,6 +5499,27 @@ int main(int argc, char *argv[])
         SlackDelay = 1;
         SlackTurn = TRUE;
         TestSuspendSlack();
+     }
+     else if (argc > 1 && strcmp(argv[1], "suspendslackgone") == 0) {
+        SlackDelay = 7;
+        SlackLowWCET = 1;
+        TestSuspendSlack();
+     }
+     else if (argc > 1 && strcmp(argv[1], "slacktickstart") == 0)
+        TestSlackTick();
+     else if (argc > 1 && strcmp(argv[1], "slacktick1") == 0) {
+        TickMode = 1;
+        TestSlackTick();
+     }
+     else if (argc > 1 && strcmp(argv[1], "slacktickover") == 0) {
+        TickMode = 1;
+        TickTakes = 3;
+        TestSlackTick();
+     }
+     else if (argc > 1 && strcmp(argv[1], "slacktickgone") == 0) {
+        TickMode = 2;
+        TickWCET = 3;
+        TestSlackTick();
      }
   #endif
   else if (argc > 1 && strcmp(argv[1], "spuriousturn") == 0)

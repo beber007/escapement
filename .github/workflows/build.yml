@@ -302,7 +302,9 @@ jobs:
   host-scheduler:
     name: Kernel on the host
     runs-on: ubuntu-26.04
-    timeout-minutes: 10
+    # 5 min 42 s on main on 2026-12-04, with 16 builds; the STM32U3's operating points
+    # added 6 more (#142).
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - name: Run the three kernels under every algorithm and policy
