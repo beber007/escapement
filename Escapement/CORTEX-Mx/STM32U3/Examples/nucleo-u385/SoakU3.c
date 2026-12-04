@@ -243,8 +243,8 @@ static void CountLate(volatile UINT32 *bins, UINT32 late);
 ** above SysTick and PendSV. */
 #define ISR_PRIORITY      (1u << 4)
 
-/* Task creation for each kernel: (1,1)-firm, that is hard, tasks for the soft one. The
-** power-aware kernel is not ported to the STM32U3. */
+/* Task creation for each kernel: (1,1)-firm, that is hard, tasks for the soft one, and
+** each task's WCET for the power-aware one. */
 #if defined(ESCAPEMENT_VERSION_SOFT)
    #define PERIODIC(task,wcet,period) OSCreateTask(task,wcet,0,period,period,1,1,0,NULL)
    #define EVENT_DRIVEN(task,wcet,workload,event) \

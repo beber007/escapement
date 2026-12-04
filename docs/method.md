@@ -856,10 +856,15 @@ stretch, the 6 left are such comparisons.
 Two of DM_SLACK's survivors were first recorded as behaviours no test reads. Read again
 on 2026-10-06, neither is:
 
-- Leaving out the `CompilerBarrier()` before the SC that hands a slack over changes
-  nothing that GCC emits for the RP2040, the only target that builds DM_SLACK.
-  `DMSlackCalculateSlack` disassembles the same with and without it. The barrier stays
-  as a guard against a compiler that would sink the three stores past the call.
+- Leaving out the `CompilerBarrier()` before the SC that hands a slack over changed
+  nothing that GCC emitted for the RP2040, then the only target that built DM_SLACK:
+  `DMSlackCalculateSlack` disassembled the same with and without it. Since #136
+  (2026-12-03), the three stores are made in `DMSlackTemporaries`, and the STM32U3 has
+  built DM_SLACK since 2026-10-11. Read again on 2026-12-04 on both targets, with the
+  GCC 16.2 of a Mac, not the CI's 14.2: without the barrier, one move between registers
+  changes place, before the call to `DMSlackTemporaries`. GCC does not inline that call,
+  so the three stores stay before the SC. The barrier stays as a guard against a
+  compiler that would inline the call and sink the stores past the SC.
 - A task given its own slack back (`>=` for `>` on the priorities) never meets one. A
   task keeps every deadline when it runs its remaining WCET at the fastest speed from
   any point. Its end, plus the slack it leaves, is then at most its deadline. The slack
@@ -1347,9 +1352,9 @@ not marked as equivalent.
 
 The power-aware kernel's 148 survivors of 9d9157c were run again the same day, and gave
 5 kills. The 143 left were read as the soft kernel's were; 24 of them had been marked as
-equivalent before. For the barriers, the power-aware kernel's only target, the RP2040,
-was compiled under each of its five builds. Those that reading could not settle ran
-again at 2,000 task sets a build instead of 300 (`--sets`). That killed two: EDF*'s
+equivalent before. For the barriers, the power-aware kernel's only target then, the
+RP2040, was compiled under each of its five builds. Those that reading could not settle
+ran again at 2,000 task sets a build instead of 300 (`--sets`). That killed two: EDF*'s
 arrival times left unshifted in the ready queue at the wraparound, which broke a tie the
 wrong way in set 1200 of `pa_dra`. Since then, `tools/differential.py` checks that set
 at every run, beside its 300 (`KEPT`). Then:
