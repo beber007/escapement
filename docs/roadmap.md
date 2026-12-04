@@ -501,6 +501,16 @@ and, from "Not in 0.1", #18, #19 and #20. The items done are kept below, under D
 
 ### Issues closed
 
+- **The power-aware kernel's equivalent mutants read again for the STM32U3 (#142),
+  2026-12-04.** Some had been read for the RP2040 alone. The host now runs the
+  power-aware kernel at the STM32U3's operating points too, 48 and 96 MHz, in six
+  builds, and `tools/differential.py` checks their speeds. Five mutants marked as
+  equivalent, each a slack of one tick, were not: at 48 MHz, a slack of 1 slows a task of
+  one tick down. New modes of the host test kill them. Two barriers of `OSEndTask`,
+  marked as equivalent, are needed on the STM32U3: `tools/check_order.py` fails without
+  them, with the GCC 16.2 of a Mac. The other barriers of the three kernels keep their
+  order on the STM32U3 and the STM32U5, and their reasons say so.
+  The kernel is unchanged, and so are the images.
 - **`LitmusPico2`'s rounds placed on the Cortex-M33 too (#113), 2026-12-03.** On the
   Pico 2's Cortex-M33 cores, the loop of core 0 sat where the linker put it, after the
   kernel. A change of the kernel's size could still stop a test from overlapping, as

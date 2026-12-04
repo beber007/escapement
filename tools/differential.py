@@ -44,8 +44,9 @@ taken at the kernel's barriers, test/host checking the ready queue whole meanwhi
 the same checks but for the deadlines, which an overload breaks, and each release that
 finds an instance of its task unfinished skipped, the very releases the kernel tells
 ("O"), computed here apart; under EDF the late instance keeps its deadline.
-The speeds the power-aware kernel picks are checked apart, on every task set of its six
-builds, those that overrun included (#119), at the barriers too since #136:
+The speeds the power-aware kernel picks are checked apart, on every task set of its
+twelve builds, six at the RP2040's operating points and six at the STM32U3's (#142),
+those that overrun included (#119), at the barriers too since #136:
 tools/speed_reference.py computes the speed of each dispatch from the policy's
 specification, and a speed other than its own fails, a policy that runs faster than it
 needs among them, which keeps every deadline.
@@ -83,12 +84,12 @@ HOST = os.path.join(ROOT, "test", "host")
 # as it was.
 BUILDS = ["hard_edf", "hard_dm", "soft_edf", "soft_dm", "pa_edf", "pa_dm", "pa_edfstar",
           "pa_dra", "pa_drote", "pa_dmslack", "hard_edf_wcet", "hard_dm_wcet",
-          "soft_edf_wcet", "soft_dm_wcet", "hard_edf_live"]
+          "soft_edf_wcet", "soft_dm_wcet", "hard_edf_live", "pa_edf_u3", "pa_dm_u3",
+          "pa_edfstar_u3", "pa_dra_u3", "pa_drote_u3", "pa_dmslack_u3"]
 DEADLINE_MONOTONIC = {"hard_dm", "soft_dm", "pa_dm", "pa_dmslack", "hard_dm_wcet",
-                      "soft_dm_wcet"}
-# Work done per tick at each operating point of the host's power-aware build, in 256ths,
-# as test/host/host_port.c gives them; the other builds run at the fastest only.
-RATES = {0: 24, 1: 102, 2: 256}
+                      "soft_dm_wcet", "pa_dm_u3", "pa_dmslack_u3"}
+# The work done per tick at each operating point of a power-aware build is in
+# tools/speed_reference.py (rates_of); the other builds run at the fastest only.
 DURATION = 6000
 MAX_TASKS = 8                                # test/host's TIMED_TASKS: a set of more fails there
 
@@ -723,7 +724,7 @@ def check(build, tasks, trace, speeds=True, phase=0, decisions=None, overruns=Fa
             if k < key(i):
                 raise Failure("t=%d: task %d released at %d, before task %d, does not "
                               "preempt it" % (t, j, r, i))
-        rate = RATES[speed] if power_aware else 256
+        rate = speed_reference.rates_of(build)[speed] if power_aware else 256
         to_end = -(-job[3] // rate)
         if step > to_end:
             raise Failure("t=%d: task %d runs %d ticks past its work" % (t, i, step - to_end))
@@ -1012,22 +1013,25 @@ def main():
     seed = int(args[2]) if len(args) > 2 else 1
     failed = 0
     for build in builds:
-        rng = random.Random("%s-%d" % (build, seed))
+        # A build at the STM32U3's operating points runs the sets of its twin at the
+        # RP2040's, the kept ones among them (#142).
+        drawn = speed_reference.base_of(build)
+        rng = random.Random("%s-%d" % (drawn, seed))
         decisions = {"admitted": 0, "dropped": 0, "sure": 0, "fits": 0, "later": 0,
                      "demand": 0, "demand_unsafe": 0, "demand_short": 0, "demand_refuses": 0,
                      "examined": 0, "examined_sum": 0}
         kept = [(k_seed, k_n) for k_build, k_seed, k_n in KEPT
-                if k_build == build and (k_seed != seed or k_n >= count)]
+                if k_build == drawn and (k_seed != seed or k_n >= count)]
         for n in range(count + len(kept)):
             set_seed, set_n = (seed, n) if n < count else kept[n - count]
-            tasks, phase = nth_set(build, set_seed, set_n, rng if n < count else None)
+            tasks, phase = nth_set(drawn, set_seed, set_n, rng if n < count else None)
             try:
                 check(build, tasks, run(build, tasks, phase), phase=phase, decisions=decisions)
                 if any(t["kind"] == "F" for t in tasks):
                     # Each instance takes from 1 tick to its WCET, drawn apart: an end
                     # earlier than the one before moves the instant optional ones are
                     # decided at, which a time per task kept the same.
-                    light = random.Random("%s-%d-%d" % (build, set_seed, set_n))
+                    light = random.Random("%s-%d-%d" % (drawn, set_seed, set_n))
                     tasks = [dict(t, each=[light.randint(1, t["wcet"])
                                            for _ in range(DURATION // t["period"] + 1)])
                              for t in tasks]
@@ -1040,13 +1044,13 @@ def main():
                 break
         else:
             overrunning, skips, speeds_checked = count // 3, 0, 0
-            orng = random.Random("%s-%d-overrun" % (build, seed))
+            orng = random.Random("%s-%d-overrun" % (drawn, seed))
             kept_overrun = [(k_seed, k_n) for k_build, k_seed, k_n in KEPT_OVERRUN
-                            if k_build == build and (k_seed != seed or k_n >= overrunning)]
+                            if k_build == drawn and (k_seed != seed or k_n >= overrunning)]
             for n in range(overrunning + len(kept_overrun)):
                 set_seed, set_n = (seed, n) if n < overrunning else \
                     kept_overrun[n - overrunning]
-                tasks, phase, barriers = nth_overrun(build, set_seed, set_n,
+                tasks, phase, barriers = nth_overrun(drawn, set_seed, set_n,
                                                      orng if n < overrunning else None)
                 try:
                     trace = run(build, tasks, phase, overruns=True, barriers=barriers)
