@@ -97,6 +97,10 @@ name, source, mutant = sys.argv[1:]
 text = open(source).read()
 ZOMBIE = "  _OSActiveTask->TaskState |= STATE_ZOMBIE;\n"
 END = "  CompilerBarrier();\n  _OSNoSaveContext = TRUE; // Don't save the context of this task\n"
+FLAG = ("  _OSNoSaveContext = TRUE; // Don't save the context of this task\n"
+        "  CompilerBarrier();       // a zombie before it leaves the ready queue\n")
+UNLINK = ("  /* Remove the task from the ready queue */\n"
+          "  _OSQueueHead->Next[READYQ] = _OSActiveTask->Next[READYQ];\n")
 DROP_DM = ("        _OSActiveTask->TaskState |= STATE_ZOMBIE;\n        CompilerBarrier();\n"
            "        _OSQueueHead->Next[READYQ] = _OSActiveTask->Next[READYQ];\n")
 STEPS = ("                 _OSQueueTail->Next[READYQ] = _OSActiveTask->Next[READYQ];\n"
@@ -123,6 +127,7 @@ mutations = {
     "raise before the request": (REQUEST, "\n".join(reversed(REQUEST.rstrip("\n").split("\n"))) + "\n"),
     "no request": (REQUEST, "  _OSGenerateSoftTimerInterrupt();\n"),
     "zombie after the flag": (END, END + "  CompilerBarrier();\n" + ZOMBIE),
+    "flag after the unlink": (UNLINK, UNLINK + "  CompilerBarrier();\n  _OSNoSaveContext = TRUE;\n"),
     "no promotion mark": ("                 _OSActiveTask->TaskState |= STATE_ACTIVATE;\n", ""),
     "promotion steps swapped": (STEPS, "\n".join(reversed(STEPS.rstrip("\n").split("\n"))) + "\n"),
     "unlink before zombie": (DROP_DM, "\n".join(reversed(DROP_DM.rstrip("\n").split("\n"))) + "\n"),
@@ -142,6 +147,10 @@ if name == "zombie after the flag":      # the first zombie store is OSEndTask's
     if first is None:
         sys.exit(f"{name}: the zombie store of OSEndTask is not in {source}")
     text = text[:first.start()] + text[first.end():]
+if name == "flag after the unlink":     # OSEndTask's flag, taken out of its place first
+    if FLAG not in text:
+        sys.exit(f"{name}: the flag's store of OSEndTask is not in {source}")
+    text = text.replace(FLAG, "", 1)
 if name == "slack before the zombie":     # computed once, before the zombie
     text = text.replace("     DMSlackCalculateSlack(_OSActiveTask);\n     CompilerBarrier();    //", "     CompilerBarrier();    //", 1)
 if name == "name off after the install":   # the one in OSEndTask, taken out first
@@ -189,11 +198,14 @@ while IFS=: read -r kernel scheduler name; do
     fi
 done <<'MUTANTS'
 Hard:EDF:zombie after the flag
+Hard:EDF:flag after the unlink
+Soft:EDF:flag after the unlink
 Soft:EDF:no promotion mark
 Soft:EDF:promotion steps swapped
 Soft:DM:unlink before zombie
 Soft:EDF:zombie before drop
 HardPA:EDF:zombie after the flag
+HardPA:EDF:flag after the unlink
 HardPA:DM_SLACK:zombie before its name
 HardPA:DM_SLACK:name off before the slack
 HardPA:DM_SLACK:name off after the install

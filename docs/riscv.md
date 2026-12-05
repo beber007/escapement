@@ -153,6 +153,13 @@ it on the four variants, built with GCC 14.2. `tools/check_order_mutants.sh` wit
 `ARCH=riscv` removes each barrier in turn. It also moves or removes the stores of a task
 that the timer interrupt relies on. On 2026-11-07, with GCC 16.2, the check caught the
 9 barriers of the slot buffers, the 7 of the queue, and the 5 mutants of the stores.
+On 2026-12-05, the compiler barriers of the hard and the soft kernel were left out in
+turn on these builds. One of those marked as equivalent is needed there, on the
+Hazard3 cores only: without the second barrier of the hard kernel's `OSEndTask`, GCC
+stores `_OSNoSaveContext` after the task leaves the ready queue, and the check catches
+it. The script has a mutant of
+that order since, "flag after the unlink". See `method.md`, "2026-12-05: the barriers
+on the Hazard3 cores".
 
 ## Measurements
 
