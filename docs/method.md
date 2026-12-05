@@ -782,8 +782,19 @@ traces had speeds 0, 1 and 2 only. Each case was added first, and seen to fail.
   of a task's segment only, and `tools/speed_reference.py` skips the idle task.
 
 The check now names the speed and the build, on every segment of a power-aware build,
-the idle task's included. It still reads no speed on the hard and the soft kernel's
-builds, which run at one speed. The self-test catches 28 faulty traces, 22 before.
+the idle task's included. The self-test caught 28 faulty traces, 22 before.
+
+### The speed field of the hard and the soft kernel's traces
+
+On 2026-12-05 the differential test began to check the speed field of the hard and the
+soft kernel's builds. They run at one speed. The host test prints a task's as 0
+(`Speed()` in `test/host/test_scheduler.c`), and writes 0 in each line of the idle task,
+on every build. The check read no speed on those builds: a segment at speed 2 passed.
+Two faulty traces now must fail, a speed of 2 on a task of `hard_edf` and a speed of 1
+on the idle task of `soft_edf`; each was seen to pass first. The fault would be the host
+test's, not a kernel's: no kernel prints this field. The self-test's own trace of
+`hard_edf`, written by hand, had its task at speed 2, where the build prints 0. It now
+has 0, as the kernel's trace. The self-test catches 30 faulty traces.
 
 ## The mutant campaigns, by date
 
