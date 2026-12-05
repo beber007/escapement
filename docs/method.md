@@ -912,7 +912,8 @@ on 2026-10-06, neither is:
   GCC 16.2 of a Mac, not the CI's 14.2: without the barrier, one move between registers
   changes place, before the call to `DMSlackTemporaries`. GCC does not inline that call,
   so the three stores stay before the SC. The barrier stays as a guard against a
-  compiler that would inline the call and sink the stores past the SC.
+  compiler that would inline the call and sink the stores past the SC. Read again under
+  GCC 14.2: "2026-12-05: the barriers under the CI's GCC 14.2".
 - A task given its own slack back (`>=` for `>` on the priorities) never meets one. A
   task keeps every deadline when it runs its remaining WCET at the fastest speed from
   any point. Its end, plus the slack it leaves, is then at most its deadline. The slack
@@ -1577,6 +1578,8 @@ accesses, the calls and the barriers were compared function by function:
   their addressing, moves between registers or an inlining change. Their reasons now
   name the Cortex-M33 targets.
 
+Read again under GCC 14.2: "2026-12-05: the barriers under the CI's GCC 14.2".
+
 ### 2026-12-04: five mutants of the power-aware kernel marked as equivalent, killed
 
 The reason of one mutant marked as equivalent was a reading of the RP2040's code: GCC
@@ -1631,3 +1634,39 @@ scores at the top of this page were not run again whole. The kernels are unchang
 
 The two sections above first said their runs were on the MacBook, home being out of
 reach: they were on home, as `CLAUDE.md` asks. Corrected 2026-12-05.
+
+### 2026-12-05: the barriers under the CI's GCC 14.2
+
+The barriers marked as equivalent were read on the RP2040 and the RP2350 from
+2026-10-06, and on the STM32U3 and the STM32U5 on 2026-12-03 and 2026-12-04, as their
+reasons date them, the last time with the GCC 16.2 of a Mac. The CI builds with GCC
+16.2, and with Ubuntu's GCC 14.2, `14.2.rel1`, where it checks the order that
+`tools/check_order.py` reads. On 2026-12-05 they were read again on home, under Arm's
+build of the same release, `14.2.1 20241119`. The CI keeps no object of its own 14.2, so
+the two builds were not compared.
+
+Each `CompilerBarrier()` of the three kernels was left out in turn, 39 in all, each on
+the builds of its kernel, 26 builds in all: EDF and DM of the hard and the soft kernel
+on the Pico, the Pico 2, the STM32U5 and the STM32U3, and the five builds of the
+power-aware kernel on the Pico and the STM32U3. The stores, the calls and the barriers
+were compared function by function, as on 2026-12-04. GCC 16.2 was run the same way,
+on the same builds.
+
+- Under both compilers, a barrier left out changes the code on the same builds, except
+  for four barriers, where 14.2 changes nothing and 16.2 does: the second barrier of
+  `FIFODequeue`, in each of the three kernels, and the third of the power-aware kernel's
+  `InterruptibleINT32CAS2`.
+- The 34 barriers marked as equivalent keep the order under 14.2. Without one of the
+  three around the posting of an enqueue, GCC inlines `FIFOEnqueue` into
+  `OSEnqueueFIFO`, its stores and calls in the function's order. That holds on each of
+  the 26 builds, the Pico's and the Pico 2's included: 78 cases, on each compiler.
+  Without the barrier of the hard kernel's `OSEndTask` before the ready queue, the
+  flag's store moves past loads only, as under 16.2. Elsewhere the stores, the calls and
+  the barriers keep their order among themselves: only loads, their addressing, branches
+  or moves between registers change, or a store moves past loads.
+- The five others are not marked as equivalent, so no reason rests on their code.
+
+The reasons of the 34 declarations now name GCC 14.2 and the builds read; the pass of
+GCC 16.2 is in this section alone. The kernels are unchanged.
+The Pico 2's builds for its Hazard3 cores, which the CI compiles with Ubuntu's GCC 14.2
+for RISC-V, were not read.
