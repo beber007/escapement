@@ -673,6 +673,9 @@ def check(build, tasks, trace, speeds=True, phase=0, decisions=None, overruns=Fa
         if fields[0] != "S":
             continue
         t, step, i, speed = (int(f) for f in fields[1:])
+        if power_aware and speed not in speed_reference.rates_of(build):
+            raise Failure("t=%d: a segment at speed %d, which %s does not have" %
+                          (t, speed, build))
         if pending_end is not None:
             raise Failure("t=%d: task %d did not end at %d" % (t, pending_end[1], pending_end[0]))
         if t != now or step <= 0:
@@ -861,6 +864,48 @@ def self_test():
             continue
         sys.exit("self-test: a trace with %s passed" % name)
     wrong_speeds.update(wrong_event_speeds)
+    # The same task set at the STM32U3's two operating points, 128/256 and 256/256: the
+    # kernel's traces (#142). Under OTE, the second task, alone from 15, does its 30 ticks
+    # of WCET at the slow one, where the RP2040 needs its middle one, 102/256; the first,
+    # alone at 100 and at 200, at the slow one too. pa_dm_u3, pa_edfstar_u3, pa_drote_u3
+    # and pa_dmslack_u3 print the same trace; DRA keeps the fastest throughout. Each case
+    # must fail for its own reason.
+    tasks = [periodic(20, 100, 100, 15), periodic(30, 150, 120, 30)]
+    u3 = "S 0 15 0 1\nE 15 0\nS 15 60 1 0\nE 75 1\nS 75 25 -1 0\nI 100\nS 100 30 0 0\n" \
+         "E 130 0\nS 130 20 -1 0\nI 150\nS 150 30 1 1\nE 180 1\nS 180 20 -1 0\nI 200\n" \
+         "S 200 30 0 0\nE 230 0\nS 230 70 -1 0\nT 300\n"
+    dra = "S 0 15 0 1\nE 15 0\nS 15 30 1 1\nE 45 1\nS 45 55 -1 0\nI 100\nS 100 15 0 1\n" \
+          "E 115 0\nS 115 35 -1 0\nI 150\nS 150 30 1 1\nE 180 1\nS 180 20 -1 0\nI 200\n" \
+          "S 200 15 0 1\nE 215 0\nS 215 85 -1 0\nT 300\n"
+    for build in ("pa_edf_u3", "pa_dm_u3", "pa_edfstar_u3", "pa_drote_u3", "pa_dmslack_u3"):
+        check(build, tasks, u3)
+    check("pa_dra_u3", tasks, dra)
+    wrong_u3 = {
+        # read at 24/256 and 102/256, the first task's work is not done at 15
+        "the STM32U3's speeds on the RP2040": ("pa_edf", u3, "t=15: task 0 ends"),
+        "a speed the STM32U3 does not have": (
+            "pa_edf_u3", u3.replace("S 150 30 1 1", "S 150 30 1 2"),
+            "t=150: a segment at speed 2, which pa_edf_u3 does not have"),
+        "an idle speed the STM32U3 does not have": (
+            "pa_edf_u3", u3.replace("S 230 70 -1 0", "S 230 70 -1 2"),
+            "t=230: a segment at speed 2, which pa_edf_u3 does not have"),
+        "faster than OTE needs on the STM32U3": (
+            "pa_edf_u3", dra, "t=15: task 1 dispatched at speed 1, the reference OTE gives 0"),
+        "slower than OTE allows on the STM32U3": ("pa_edf_u3", u3.replace(
+            "S 0 15 0 1\nE 15 0\nS 15 60 1 0\nE 75 1\nS 75 25",
+            "S 0 30 0 0\nE 30 0\nS 30 60 1 0\nE 90 1\nS 90 10"),
+            "t=0: task 0 dispatched at speed 0, the reference OTE gives 1"),
+        "slower than DRA allows on the STM32U3": (
+            "pa_dra_u3", u3, "t=15: task 1 dispatched at speed 0, the reference DRA gives 1"),
+    }
+    for name, (build, trace, reason) in wrong_u3.items():
+        try:
+            check(build, tasks, trace)
+        except Failure as e:
+            if reason in str(e):
+                continue
+            sys.exit("self-test: a trace with %s failed for another reason: %s" % (name, e))
+        sys.exit("self-test: a trace with %s passed" % name)
     # A preemption whose timer line is lost, at the speed decided before it: the change
     # of task is a dispatch all the same (a review, 2026-10-06).
     tasks = [periodic(10, 30, 30, 10), periodic(30, 100, 100, 5), periodic(10, 200, 200, 10)]
@@ -944,7 +989,7 @@ def self_test():
         sys.exit("self-test: a trace with %s passed" % name)
     print("self-test: %d faulty traces caught" %
           (len(wrong) + len(wrong_events) + len(wrong_speeds) + len(wrong_firm) +
-           len(wrong_overruns) + 1))
+           len(wrong_overruns) + len(wrong_u3) + 1))
 
 
 # Sets beyond the 300 a run draws that once caught a fault no run of 300 did, checked by

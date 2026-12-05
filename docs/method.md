@@ -748,6 +748,43 @@ read in the loop, and the comparator just written. It could then take an event w
 time had passed for one to come, 71 minutes later. GCC 16.2 happened to read them again.
 The eleven accesses are now volatile, as those of the 16-bit path already were.
 
+### The differential test's self-test at the STM32U3's operating points
+
+`tools/differential.py --self-test` checked faulty traces of the hard, the soft and the
+power-aware kernel. Every power-aware trace it read, of `pa_edf` and `pa_dra`, was at
+the RP2040's operating points, speeds 0, 1 and 2. Since #142, six builds run at the
+STM32U3's two points, 128/256 and 256/256, and no self-test read a trace at those.
+
+On 2026-12-05 it began to read the kernel's traces of one task set at those points,
+which must pass. `pa_edf_u3`, `pa_dm_u3`, `pa_edfstar_u3`, `pa_drote_u3` and
+`pa_dmslack_u3` print the same trace; `pa_dra_u3` prints another. Six faulty traces
+must fail, each for its own reason, checked by its message:
+
+- the trace of `pa_edf_u3` read at the RP2040's points;
+- a speed of 2, which the STM32U3 does not have, given to a task;
+- the same speed given to the idle task;
+- a task run faster than OTE needs;
+- a task run slower than OTE allows;
+- a task run slower than DRA allows.
+
+The traces that pass hold only if both the check and `tools/speed_reference.py` take
+the STM32U3's points. Each of two faults made by hand fails them: the RP2040's points
+given to every build, and 102/256 in place of 128/256.
+
+Two faults were found, both on a speed the build does not have. No test had given the
+check such a speed: the kernels never print one, and the self-test's power-aware
+traces had speeds 0, 1 and 2 only. Each case was added first, and seen to fail.
+
+- Given to a task, the speed stopped the check on a `KeyError`, not on its own
+  failure. `tools/differential.py` then stopped with a Python traceback, without naming
+  the task set.
+- Given to the idle task, the speed passed without a word: the check reads the rate
+  of a task's segment only, and `tools/speed_reference.py` skips the idle task.
+
+The check now names the speed and the build, on every segment of a power-aware build,
+the idle task's included. It still reads no speed on the hard and the soft kernel's
+builds, which run at one speed. The self-test catches 28 faulty traces, 22 before.
+
 ## The mutant campaigns, by date
 
 ### 2026-10-04 and 05: the first run
