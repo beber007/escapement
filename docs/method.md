@@ -76,7 +76,8 @@ Every survivor was read. Each one then had one of four outcomes:
 
 - killed by a test;
 - marked as equivalent, with its reason, in `test/host/equivalent-mutants.jsonl`;
-- caught on the ARM builds by `tools/check_order.py`;
+- caught on the ARM builds by `tools/check_order.py`, or since 2026-12-05 on the
+  Hazard3 builds;
 - written down as a behaviour that no test reads.
 
 Since then, the mutants of the kernel lines a pull request changes are run before it is
@@ -1572,8 +1573,9 @@ accesses, the calls and the barriers were compared function by function:
   queue first (2 builds of 5, OTE under EDF and under DM). Neither is marked as
   equivalent any longer.
 - In the hard kernel, the twin of the second keeps the stores in order: the flag's
-  store moves past loads only. The soft kernel's twins were never marked as
-  equivalent: `check_order.py` catches both there too.
+  store moves past loads only. Not on the Hazard3 cores, where its declaration was
+  removed: "2026-12-05: the barriers on the Hazard3 cores". The soft kernel's twins
+  were never marked as equivalent: `check_order.py` catches both there too.
 - The other barriers keep the order of their stores, calls and barriers. Only loads,
   their addressing, moves between registers or an inlining change. Their reasons now
   name the Cortex-M33 targets.
@@ -1661,12 +1663,58 @@ on the same builds.
   `OSEnqueueFIFO`, its stores and calls in the function's order. That holds on each of
   the 26 builds, the Pico's and the Pico 2's included: 78 cases, on each compiler.
   Without the barrier of the hard kernel's `OSEndTask` before the ready queue, the
-  flag's store moves past loads only, as under 16.2. Elsewhere the stores, the calls and
-  the barriers keep their order among themselves: only loads, their addressing, branches
-  or moves between registers change, or a store moves past loads.
+  flag's store moves past loads only, as under 16.2. Not on the Hazard3 cores, where
+  its declaration was then removed: 33 remain ("2026-12-05: the barriers on the
+  Hazard3 cores"). Elsewhere the stores, the calls and the barriers keep their order
+  among themselves: only loads, their addressing, branches or moves between registers
+  change, or a store moves past loads.
 - The five others are not marked as equivalent, so no reason rests on their code.
 
-The reasons of the 34 declarations now name GCC 14.2 and the builds read; the pass of
-GCC 16.2 is in this section alone. The kernels are unchanged.
-The Pico 2's builds for its Hazard3 cores, which the CI compiles with Ubuntu's GCC 14.2
-for RISC-V, were not read.
+The reasons of those 34 declarations then named GCC 14.2 and the builds read; the pass
+of GCC 16.2 is in this section alone. The kernels are unchanged. The Pico 2's builds for
+its Hazard3 cores were read next: "2026-12-05: the barriers on the Hazard3 cores".
+
+### 2026-12-05: the barriers on the Hazard3 cores
+
+The CI builds the hard and the soft kernel for the Pico 2's Hazard3 cores with Ubuntu's
+GCC 14.2 for RISC-V, `14.2.0+19`, and runs `tools/check_order.py` on the objects. The
+example's `Makefile` takes Homebrew's GCC 16.2 by default. Ubuntu's build does not run
+on a Mac. The barriers were read on home under xPack's build of the same release,
+`14.2.0`, and under GCC 16.2. The CI keeps the eight Hazard3 images it gives the board,
+all of the hard kernel under EDF (`board-images`, 3b95cfa). Built under xPack's GCC,
+each has the same code as the CI's, function by function. Under GCC 16.2, six of the
+eight differ, in `FIFODequeue`.
+
+Each `CompilerBarrier()` of the hard and the soft kernel was left out in turn, 22 in
+all, on EDF and DM of its kernel built with `ARCH=riscv`: 44 cases on each compiler. The
+loads, the stores, the atomics, the fences, the CSR accesses and the calls were compared
+function by function, as on the Arm builds. Each object was also given to
+`tools/check_order.py`.
+
+- The two compilers agree in each case: the same functions change, and the same ones in
+  their stores, calls, fences or CSR accesses.
+- Without the barrier of the hard kernel's `OSEndTask` before the ready queue, GCC
+  stores `_OSNoSaveContext` after the task leaves the ready queue, EDF and DM.
+  `tools/check_order.py` catches it: "head->Next with no _OSNoSaveContext = TRUE before
+  it". On the Arm builds, the flag's store moves past loads only. Neither the host test
+  nor `tools/differential.py` kills its mutant (`tools/mutants.py hard --only
+  583-583`). Its declaration was removed, as those of the power-aware kernel's twins
+  were on 2026-12-04.
+- The 18 other barriers marked as equivalent keep the order, and
+  `tools/check_order.py` passes on each object. Without one of the three around the
+  posting of an enqueue, GCC inlines `FIFOEnqueue` into `OSEnqueueFIFO`, its stores and
+  calls in the function's order: 12 cases. Elsewhere only loads change, or nothing.
+- The three others are not marked as equivalent. `tools/check_order.py` catches each,
+  EDF and DM, under both compilers.
+
+No mutant of `tools/check_order_mutants.sh` stored the flag after the task left the
+ready queue: a check that lost that step passed on all of them. "Flag after the unlink"
+now does so, in the three kernels, under EDF. A copy of the check without that step
+misses it on each example, the Hazard3 cores included. The check as it is catches it
+on each, under GCC 16.2 on 2026-12-05, and under Arm's 14.2.rel1 and xPack's 14.2.0 on
+2026-12-06. Its mutant of the hard kernel's line 583 survives the host and
+is caught on the Hazard3 builds only, by `tools/check_order.py`.
+
+The reasons of the 18 declarations now name the Hazard3 cores. The hard kernel has 49
+declarations. The scores at the top of this page were not run again. The kernels are
+unchanged.
