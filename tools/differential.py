@@ -23,7 +23,8 @@ times; the trace counts time from the start. At every instant of a trace:
   instance preempts it there;
 - the processor does not idle while an instance waits, nor through a release;
 - an instance ends when it has received its work, done at the rate of each speed, and
-  then only;
+  then only; each segment is at a speed the build has, 0 alone on the hard and the soft
+  kernel's builds;
 - it ends by its deadline: the task sets are drawn schedulable, by density for EDF and
   by response-time analysis for deadline-monotonic scheduling, the power-aware kernels
   having to keep that at the speeds they pick;
@@ -484,15 +485,16 @@ def demand_test(tasks, i, target, t):
 def check(build, tasks, trace, speeds=True, phase=0, decisions=None, overruns=False,
           duration=DURATION):
     """Raises Failure at the first point the trace breaks the algorithm, or, speeds
-    True, a speed the power-aware policy of build would not pick. A run started at
-    phase of the counter, not 0, crosses its 2^30 wraparound, where the timer interrupts
-    too, the kernel shifting its times. With overruns, a set that overruns, its hook going
-    on: a release of a periodic task that finds an instance of it unfinished is skipped,
-    and must be the very one the trace tells ("O"); the late instance keeps its deadline,
-    and the rest holds but the deadlines, which an overload breaks, the bounds of the
-    response times, and what of the optional instances rests on the WCETs, which the
-    late one has passed. The speeds hold, the reference told the releases skipped.
-    duration is the run's, in ticks, as given to run()."""
+    True, a speed the power-aware policy of build would not pick. Whatever speeds, a
+    segment must be at a speed build has, 0 alone if build is not power-aware. A run
+    started at phase of the counter, not 0, crosses its 2^30 wraparound, where the timer
+    interrupts too, the kernel shifting its times. With overruns, a set that overruns,
+    its hook going on: a release of a periodic task that finds an instance of it
+    unfinished is skipped, and must be the very one the trace tells ("O"); the late
+    instance keeps its deadline, and the rest holds but the deadlines, which an overload
+    breaks, the bounds of the response times, and what of the optional instances rests
+    on the WCETs, which the late one has passed. The speeds hold, the reference told the
+    releases skipped. duration is the run's, in ticks, as given to run()."""
     dm = build in DEADLINE_MONOTONIC
     power_aware = build.startswith("pa_")
     todo = instances(tasks, dm, duration)         # not yet released, in release order
@@ -675,6 +677,9 @@ def check(build, tasks, trace, speeds=True, phase=0, decisions=None, overruns=Fa
         t, step, i, speed = (int(f) for f in fields[1:])
         if power_aware and speed not in speed_reference.rates_of(build):
             raise Failure("t=%d: a segment at speed %d, which %s does not have" %
+                          (t, speed, build))
+        if not power_aware and speed != 0:
+            raise Failure("t=%d: a segment at speed %d, where %s runs at speed 0 only" %
                           (t, speed, build))
         if pending_end is not None:
             raise Failure("t=%d: task %d did not end at %d" % (t, pending_end[1], pending_end[0]))
@@ -972,14 +977,14 @@ def self_test():
     # unfinished and is skipped, which the hook tells; the instance ends at 150, and the
     # one released at 200 runs as usual.
     late = [dict(periodic(20, 100, 100, 15), each=[150] + [15] * (DURATION // 100 + 1))]
-    good = "S 0 100 0 2\nO 100 0\nI 100\nS 100 50 0 2\nE 150 0\nS 150 50 -1 0\nI 200\n" \
-           "S 200 15 0 2\nE 215 0\nS 215 85 -1 0\nT 300\n"
+    good = "S 0 100 0 0\nO 100 0\nI 100\nS 100 50 0 0\nE 150 0\nS 150 50 -1 0\nI 200\n" \
+           "S 200 15 0 0\nE 215 0\nS 215 85 -1 0\nT 300\n"
     check("hard_edf", late, good, overruns=True)
     wrong_overruns = {
         "an overrun not told": good.replace("O 100 0\n", ""),
         "an overrun told where none is": good.replace("I 200\n", "O 200 0\nI 200\n"),
         "the release skipped run all the same":
-            good.replace("S 150 50 -1 0\n", "S 150 15 0 2\nE 165 0\nS 165 35 -1 0\n"),
+            good.replace("S 150 50 -1 0\n", "S 150 15 0 0\nE 165 0\nS 165 35 -1 0\n"),
     }
     for name, trace in wrong_overruns.items():
         try:
@@ -987,9 +992,29 @@ def self_test():
         except Failure:
             continue
         sys.exit("self-test: a trace with %s passed" % name)
+    # The hard and the soft kernel's builds run at one speed: the host test prints a
+    # task's as 0 (test/host/test_scheduler.c, Speed()), and writes 0 in each line of the
+    # idle task, on every build. Any other speed is a fault of the host test: the check
+    # takes the rate as 256 on these builds, and refuses it.
+    wrong_one_speed = {
+        "a task's speed on a build of one speed": (
+            "hard_edf", late, True, good.replace("S 200 15 0 0", "S 200 15 0 2"),
+            "t=200: a segment at speed 2, where hard_edf runs at speed 0 only"),
+        "the idle task's speed on a build of one speed": (
+            "soft_edf", heavy, False, dropped.replace("S 2 58 -1 0", "S 2 58 -1 1"),
+            "t=2: a segment at speed 1, where soft_edf runs at speed 0 only"),
+    }
+    for name, (build, tasks, overruns, trace, reason) in wrong_one_speed.items():
+        try:
+            check(build, tasks, trace, overruns=overruns)
+        except Failure as e:
+            if reason in str(e):
+                continue
+            sys.exit("self-test: a trace with %s failed for another reason: %s" % (name, e))
+        sys.exit("self-test: a trace with %s passed" % name)
     print("self-test: %d faulty traces caught" %
           (len(wrong) + len(wrong_events) + len(wrong_speeds) + len(wrong_firm) +
-           len(wrong_overruns) + len(wrong_u3) + 1))
+           len(wrong_overruns) + len(wrong_u3) + len(wrong_one_speed) + 1))
 
 
 # Sets beyond the 300 a run draws that once caught a fault no run of 300 did, checked by
