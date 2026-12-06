@@ -184,7 +184,12 @@ renode-test --variable MHZ:48 --variable PLATFORM:escapement_u3_48mhz.repl --inc
     emulation/renode/escapement_u3.robot      # the Stop 2 tests on a MHZ=48 build (24, 12)
 
 # The scheduler on the host, every kernel and algorithm, under AddressSanitizer; the CI
-# also runs it at -O2 under the whole of UndefinedBehaviorSanitizer
+# also runs it at -O2 under the whole of UndefinedBehaviorSanitizer. The durations here,
+# and those of the models and of the litmus bench, were measured on home, an Apple M1,
+# on 2026-12-06; those of the mutants are estimated there from a sample. Those stated
+# before that did not hold there: differential.py ~40 s, threeslot.py ~1 min, fifo.py
+# ~35 s, fifo_mp.py ~100 s and 2.3 GB, the litmus bench ~1 min, and some 2 h for the
+# mutants of the power-aware kernel.
 make -C test/host run
 make -C test/host run OPT=-O2 SANITIZE=address,undefined BUILD=build-O2
 make -C test/host refused            # a scheduler or a policy the kernels do not name
@@ -195,7 +200,7 @@ python3 tools/coverage.py            # every kernel line covered or excluded wit
 python3 tools/differential.py        # random task sets run by each build, every trace
                                      # checked against EDF or DM, events and (m,k)-firm
                                      # sets included, and the power-aware speeds against
-                                     # tools/speed_reference.py (run by the CI, ~40 s)
+                                     # tools/speed_reference.py (run by the CI, ~3 min)
 python3 tools/host_figures.py        # the README's figures of how it schedules, from
                                      # the host's traces; --check and --self-test in the CI;
                                      # tools/figure_svg.py, the style of every figure
@@ -203,21 +208,26 @@ python3 tools/firm_admission.py      # (m,k)-firm sets under EDF simulated whole
                                      # kernel's admission test against the demand test
                                      # prototype: optional instances run, deadlines missed
 python3 tools/mutants.py hard --jobs 2   # one fault at a time in a kernel, the host test
-                                     # and differential.py on each (some 2 h a kernel)
+                                     # and differential.py on each (--jobs 2: some 1.5
+                                     # to 3 h for the hard and the soft kernel, 5 to 8 h
+                                     # for the power-aware one, estimated from 66
+                                     # mutants timed, three ranges of lines a kernel; a
+                                     # killed one takes 4 to 9 s, a survivor runs the
+                                     # whole of differential.py)
                                      # (on home, not this Mac; --survivors R.jsonl, --score
                                      # R.jsonl; equivalents: test/host/equivalent-mutants.jsonl)
 
 # Exhaustive models of the lock-free mechanisms (run by the CI)
 python3 test/model/fourslot.py
-python3 test/model/threeslot.py      # ~1 min, up to 1.2 GB; --jobs N in parallel
-python3 test/model/fifo.py           # ~35 s
-python3 test/model/fifo_mp.py        # the queue between the cores, ~100 s, 2.3 GB
+python3 test/model/threeslot.py      # ~1.5 min, up to 1.2 GB; --jobs N in parallel
+python3 test/model/fifo.py           # ~1 min
+python3 test/model/fifo_mp.py        # the queue between the cores, ~4 min, 2.7 GB
 python3 test/model/suspend.py        # the suspension of an event-driven task, < 1 s
 python3 test/model/dmslack.py        # the end of a task under DM_SLACK, < 1 s (#136)
 
 # The queue between the cores and the 3- and 4-slot buffers on a processor that reorders:
 # an Armv8-A host, the Mac (test/litmus, docs/method.md); each with its barriers, then
-# without each, ~1 min; test/host builds the kernel for it with HOST_LITMUS
+# without each, ~30 s; test/host builds the kernel for it with HOST_LITMUS
 sh test/litmus/run.sh
 
 # The compiled order of the slot buffers and of the queue between the cores against the

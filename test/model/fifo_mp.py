@@ -66,8 +66,10 @@ E10, a dequeuer without that of D10 — both caught with SCs that fail only for 
 too — and monitors local to each core, which do not see the other core's writes, as
 the RP2350's are without ACTLR.EXTEXCLALL.
 
-    python3 test/model/fifo_mp.py      # some 100 s, 2.3 GB at most; --jobs N in parallel
+    python3 test/model/fifo_mp.py      # some 4 min, 2.7 GB at most (home, an Apple M1,
+                                       # 2026-12-06); --jobs N in parallel
     python3 test/model/fifo_mp.py --wide   # the seven barriers proven: some 40 min
+                                           # (2026-09-29, pc-bertrand)
 """
 import hashlib
 import marshal
