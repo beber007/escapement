@@ -179,6 +179,7 @@ wrong with confidence. So the record must show how each conclusion was reached.
 | The test of an optional instance by processor demand is exact, and keeps every deadline when every instance takes its WCET. Stated by the assistant on 2026-10-07, and ported into the kernel with the user's agreement | `BenchAdmissionPico` on the Pico, the same night. The kernel's overload guard stopped the board after 42 tests, then after 634 with interrupts unmasked. The count that this test replaced ran 20,000 tests | Exact only for a kernel that costs nothing. The test itself took up to 420 µs at 125 MHz, from the instant it assumed the instance would start, and nothing counted that time. The host, the simulation and the reference all had the kernel's code take no time |
 | The host test runs a task as the target does. Taken for granted since the host test was written, and by the assistant again on 2026-10-12 for the overruns | A set of (m,k)-firm tasks that overran, drawn by `differential.py` in the review of the overrun handling (2026-10-12). The soft kernel saw an optional instance that had run for 300 ticks still in state INIT, and dropped it while it ran | The target's context switch sets STATE_RUNNING on a task it starts (`Escapement_CortexMx_a.S`). The host called the task's code and never set it. So every test of STATE_RUNNING in the soft kernel took another path on the host than on the target. test/host's Dispatch() now sets it. No earlier result changed: the difference matters only to an instance preempted or late. The same review found two more ways a fault got through: no set that overran held (m,k)-firm tasks, and a task lost from the ready queue looked, in an overload, like one whose releases are skipped (CheckQueues) |
 | Three mutants of the power-aware kernel's timer handler are equivalent: each brings DRA's simulation up to date more often, at the same instant (2026-10-10) | The reviews of #102, then the host tests `simorder`, `simorderevent` and the modes of `suspend` that turn the handler's loop (2026-11-29, #108) | The instant is the same within one turn of the handler's loop only. The handler made one update at most in a pass, so a second turn chose the speed on a simulation behind by that turn. And when the head of the ready queue did not change, the handler brought the simulation up to date after the insertion. A task past its WCET runs on, and the time since the last update belonged to a zombie behind it. The new instance sorted ahead of the zombie and was charged that time: it entered with 20 of its 60 ticks. The handler now brings the simulation up to date before each insertion. The three mutants went with the flag |
+| A signalled task that waits for its previous deadline, or its period under DM, through the arrival queue, is released in the same pass at the same instant, with the same deadline or work: three mutants marked as equivalent (2026-10-06 and 10) | A reading of the declarations that rest on a tie (2026-12-06) | The handler releases it in a second turn of its loop, which reads the time again. The host's clock stands still there; the target's does not. Under EDF the deadline counts from the second read, and in the power-aware kernel under DM the work is rounded twice. The three declarations were removed. `TestSuspend` and `TestSuspendAlone` now check the deadline under EDF, which kills the two of the hard and the soft kernel |
 
 One more mistake was of another kind. An early rebranding pass deleted a comment
 terminator in 32 files. The first attempt to repair them corrupted 57 healthy ones. It
@@ -1309,12 +1310,16 @@ the mutant. Six are killed since, each by a test that fails on it:
 - A slot of no byte, which `OSInitBuffer` takes, is read by reference as data (459). The
   reference must be NULL, as the function's comment says.
 
-One is equivalent and marked so (206). An event-driven task signalled at the very
-instant of its previous deadline goes to the arrival queue for that instant, rather than
+One was marked as equivalent (206). An event-driven task signalled at the very instant
+of its previous deadline goes to the arrival queue for that instant, rather than
 straight to the ready queue. The same pass of the handler finds the timer already past
-it, and releases it at once with the same deadline. Only the order of the releases of
-one pass may change. The list they come from, last in first out, already leaves that
-order open.
+it, and releases it at once. The deadline was taken to be the same, and only the order
+of the releases of one pass to change, which the list they come from, last in first out,
+already leaves open. That holds only while the clock stands still between two reads, as
+the host's does unless a test moves it. The second turn of the handler's loop reads the
+time again, and when the task was the last one served, its deadline counts from that
+read. The declaration was removed on 2026-12-06, and a check of `TestSuspend` kills the
+mutant since: "2026-12-06: the declarations that rest on a tie, read again".
 
 One is a behaviour no test reads (225): the start allocates 4 bytes rather than 0. The
 heap is then 4 bytes smaller, and the stacks start 4 bytes lower. The host's OSMalloc,
@@ -1611,7 +1616,8 @@ which builds kill it:
 - `<=` in place of `<` when a signalled task waits for its previous deadline (371):
   `TestSuspend` (2026-11-21) sees it under DRA and DR_OTE, at both operating points,
   of the twelve builds.
-  Its twins in the hard and the soft kernel still survive on their EDF builds.
+  Its twins in the hard and the soft kernel still survive on their EDF builds. Killed
+  since 2026-12-06: "2026-12-06: the declarations that rest on a tie, read again".
 - `< 0` in place of `<= 0` for a task with no work left on record (544): a task past
   its WCET still runs, at the slowest speed in place of the fastest. The speeds of the
   sets that overrun, which `tools/differential.py` checks since 2026-12-03 (#119), show
@@ -1717,4 +1723,85 @@ is caught on the Hazard3 builds only, by `tools/check_order.py`.
 
 The reasons of the 18 declarations now name the Hazard3 cores. The hard kernel has 49
 declarations. The scores at the top of this page were not run again. The kernels are
+unchanged.
+
+### 2026-12-06: the declarations that rest on a tie, read again
+
+Two declarations of a tie were killed on 2026-12-05, by a test written after they were
+read. The declarations whose reason is a tie, equal values or priorities that are never
+equal were then read again against the code: 37 in all, most read last on 2026-10-06 and
+10. The 37 were found by the words of their reasons, then by the reviews of the work.
+The list is not complete: other reasons rest on an equality and say so, such as "at
+equality the largest is stored again" or "a 0 set to 0", and were not read. The numbers
+below are those of `tools/mutants.py`.
+
+Three reasons hold only while the handler's loop turns once. A signalled task that
+meets its previous deadline under EDF (hard 361, soft 513), or the end of its period
+under DM (power-aware 373), goes through the arrival queue with `<=` in place of `<`.
+The handler then releases it in a second turn of its loop, which reads the time again.
+The host's clock stands still between two reads unless a test moves it through
+`HostTimeReadHook`. The target's moves. `TestSuspend`'s modes `suspendturn` and
+`suspendaloneturn` move it 3 ticks in this very case, but no check reads the deadline
+of the instance released, until this reading:
+
+- Under EDF, when the task was the last one served, `SynchronousTaskDeadlines` is the
+  time of the first read, and its new deadline counts from the second: later by the
+  ticks the handler took. Hard 361 and soft 513 were applied again on 2026-12-04 and
+  survived; their twin in the power-aware kernel, 371, was killed then under DRA and
+  DR_OTE. `TestSuspend` and `TestSuspendAlone` now check, under EDF, the deadline of
+  each instance the task signals itself: the previous deadline, or the end of the
+  instance if later, plus the workload. Applied by hand on `hard_edf`, 361 fails it in
+  `suspendturn` (201 instances) and `suspendaloneturn` (189), the modes that turn the
+  loop; `tools/mutants.py` kills 361 and 513.
+- In the power-aware kernel under DM, the second turn takes the time since the first
+  from the active task's work, then the next entry the rest: two roundings in place of
+  one, which can leave a tick more of work and change the speed that OTE or DM_SLACK
+  chooses; DM_SLACK takes its slack at each turn too. This is the case of the table
+  above, "the instant is the same within one turn of the handler's loop only".
+
+The three declarations were removed. Power-aware 373 survives the host's tests
+(`tools/mutants.py pa --only 1379-1379`, 2026-12-06): no test reads the work rounded
+twice. The DM twins in the hard and the soft kernel (363, 515) keep their declarations:
+the next arrival counts from the key, not from the time read again, and these kernels
+count no work at each turn. With `TRACE=1`, the trace shows the extra turn's timer set
+in the past.
+
+The 34 other reasons hold, those of 363 and 515 above among them:
+
+- `>=` in place of `>` in `GetTaskPriority` (hard 136 and 139, soft 95 and 98,
+  power-aware 78 and 81): two equal deadlines are ordered the other way, but still in
+  one total order. The priorities stay unique, from 0 to n - 1, and the idle task's is
+  n: a deadline stays below 2^30, by `ValidTiming` for a periodic task and by
+  `OSCreateSynchronousTask`'s test of the workload for an event-driven one.
+- `<=` in place of `<` on DM's priorities (hard 294, soft 414, power-aware 281): two
+  priorities are never equal. The live tasks, which come and go while the kernel runs,
+  are for the hard kernel under EDF only: the headers refuse them anywhere else.
+- `<=` in place of `<` in the soft kernel's `IsTaskSchedulable` (186): only an optional
+  instance calls it, and only periodic tasks have one. The active task is never one of
+  the event-driven tasks it compares, whose priorities differ from its own.
+- `<` in place of `<=` in the arrival queue's key (hard 308, soft 428, power-aware
+  309): equal keys are released in the same pass, in the other order. Among equal
+  deadlines, the ready queue takes the other order; under DRA, so does the simulation
+  queue, which sorts with the ready queue's own test. Two event-driven tasks never
+  share a key under EDF: their deadlines grow with each release, by a workload above 0.
+  Two tasks that overrun at the same instant reach the overrun hook in the other order
+  too, which is the same tie; their reasons now say so.
+- `>` in place of `>=` where the same key places an event-driven task past 2^30 (hard
+  305, soft 425, power-aware 306): only a time of exactly 2^30 changes side, against an
+  equal one, released in the same pass.
+- The soft kernel's `NextArrivalTimeHigh` at creation under DM, left as `OSMalloc` gave
+  it (77) or set to 1 (76): `GetTaskPriority` reads the deadline in
+  `NextArrivalTimeLow` alone, and `OSStartMultitasking` sets the field again from the
+  first mandatory arrival. Only the order among equal keys at the start can change,
+  which the priorities then settle.
+- A comparison made `<=` or `>=` where, at equality, both branches give the same value
+  (power-aware 410, 419, 433 and 561, 563; hard 372; soft 172, 178, 187, 196, 206, 441,
+  461 and 525): `SynchronousTaskDeadlines` plus the workload equals the time plus the
+  workload; the excess counts from the same instant, or is 0 with no time left to
+  simulate; a window, a remainder or a release equal to the WCET or the time read adds
+  the same; of two equal times or utilizations, the same value comes out.
+
+Their reasons now say they were read again. The hard kernel has 48 declarations, the
+soft one 92, the power-aware one 97. Only the mutants of the lines of 361, 513 and 373
+were run, and the scores at the top of this page were not run again. The kernels are
 unchanged.

@@ -1488,6 +1488,17 @@ static void SoftTimerAgain(void)
   TimerHandler();
 }
 static unsigned SuspendRuns, SuspendBreaks, SuspendChain;
+/* Under EDF, the deadline of an instance released by the task's own signal: the
+** server's last deadline is the previous instance's, so the next counts from it, or
+** from the end of that instance if it ended later, the time the handler first reads.
+** In the modes that turn the handler's loop, a task released through the arrival queue
+** at its very deadline took its deadline from the time read again in the second turn,
+** 3 ticks later (a reading of the declarations that rest on a tie, 2026-12-06). */
+#if SCHEDULER_REAL_TIME_MODE != DEADLINE_MONOTONIC_SCHEDULING
+   static unsigned SuspendLateDeadlines;
+   static BOOL SuspendSignaledItself = FALSE;
+   static INT32 SuspendLastDeadline, SuspendLastEnd;
+#endif
 
 /* CheckEnteredAgain: In the modes suspendagain and suspendaloneagain, that the handler
 ** was entered before the switch, and that each instance started with its whole work. */
@@ -1509,6 +1520,14 @@ static void CheckEnteredAgain(void)
 static void SuspendingTask(void *event)
 {
   SuspendRuns += 1;
+  #if SCHEDULER_REAL_TIME_MODE != DEADLINE_MONOTONIC_SCHEDULING
+     if (SuspendSignaledItself &&
+         _OSActiveTask->NextDeadline != (SuspendLastEnd > SuspendLastDeadline ?
+                                         SuspendLastEnd : SuspendLastDeadline) + SUSPEND_LOAD)
+        SuspendLateDeadlines += 1;
+     SuspendLastDeadline = _OSActiveTask->NextDeadline;
+     SuspendSignaledItself = FALSE;
+  #endif
   /* Each instance closed apart (ESCAPEMENT_MEASURE_WCET): two charged as one, 40, when
   ** the handler made the task a zombie after the soft timer interrupt paused the count
   ** (#102). Each released again with its whole work in the simulation (DRA, DR_OTE),
@@ -1543,9 +1562,16 @@ static void SuspendingTask(void *event)
      if (_OSActiveTask->RemainingWork != _OSActiveTask->WCET)
         SuspendBreaks += 1;
   #endif
-  if (SuspendChain ? SuspendRuns % SuspendChain != 0 : SuspendRuns % 2 == 1)
+  if (SuspendChain ? SuspendRuns % SuspendChain != 0 : SuspendRuns % 2 == 1) {
      OSScheduleSuspendedTask(event);
+     #if SCHEDULER_REAL_TIME_MODE != DEADLINE_MONOTONIC_SCHEDULING
+        SuspendSignaledItself = TRUE;
+     #endif
+  }
   HostAdvanceBy(SUSPEND_LOAD);
+  #if SCHEDULER_REAL_TIME_MODE != DEADLINE_MONOTONIC_SCHEDULING
+     SuspendLastEnd = HostClockNow();
+  #endif
   HostSoftTimerHook = SuspendSecondTurn ? SoftTimerSecondTurn : SoftTimerNow;
   OSSuspendSynchronousTask();
   HostSoftTimerHook = NULL;
@@ -1576,6 +1602,12 @@ static void TestSuspend(void)
   snprintf(label, sizeof label, "  each instance measured and simulated apart: %u breaks",
            SuspendBreaks);
   Check(label, SuspendBreaks == 0);
+  #if SCHEDULER_REAL_TIME_MODE != DEADLINE_MONOTONIC_SCHEDULING
+     snprintf(label, sizeof label,
+              "  each instance it signals counts from the last deadline: %u not",
+              SuspendLateDeadlines);
+     Check(label, SuspendLateDeadlines == 0);
+  #endif
 }
 
 /* TestSuspendAlone: The same task alone but for a signaler of period 1000, which starts
@@ -1606,6 +1638,12 @@ static void TestSuspendAlone(void)
   snprintf(label, sizeof label, "  each instance measured and simulated apart: %u breaks",
            SuspendBreaks);
   Check(label, SuspendBreaks == 0);
+  #if SCHEDULER_REAL_TIME_MODE != DEADLINE_MONOTONIC_SCHEDULING
+     snprintf(label, sizeof label,
+              "  each instance it signals counts from the last deadline: %u not",
+              SuspendLateDeadlines);
+     Check(label, SuspendLateDeadlines == 0);
+  #endif
 }
 
 
