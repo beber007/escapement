@@ -92,16 +92,19 @@ volatile BOOL _OSOverflowInterruptFlag = FALSE;
 volatile BOOL _OSComparatorInterruptFlag = FALSE;
 
 #ifdef ESCAPEMENT_MEASURE_SCHEDULING_COST
-   /* Cost of a scheduling round, in microseconds: from the hardware timer interrupt that
-   ** signals an arrival, to the moment the kernel arms the next deadline through
-   ** _OSSetTimer. Covers the interrupt, the software timer handler, the transfer of
-   ** arrivals to the ready queue and the election of the next task. Read over SWD. */
+   /* Cost of a scheduling round, in microseconds: from the hardware timer interrupt
+   ** that signals an arrival, to the next call of _OSSetTimer, which arms the next
+   ** deadline or finds it passed. Covers the interrupt, the software timer handler, the
+   ** transfer of arrivals to the ready queue and the election of the next task. Read
+   ** over SWD. The alarm can preempt _OSSetTimer: CostRound tells the round it opens
+   ** from the one the call closes (issue #154). */
    volatile UINT32 _OSCostLast = 0;
    volatile UINT32 _OSCostMax = 0;
    volatile UINT32 _OSCostSum = 0;
    volatile UINT32 _OSCostCount = 0;
    static volatile UINT32 CostStart = 0;
    static volatile BOOL CostPending = FALSE;
+   static volatile UINT32 CostRound = 0;
    /* The same rounds in cycles of the core, so that the Cortex-M33 and the Hazard3 compare
    ** on the same chip (issue #77), where the microsecond holds 150 of them: the DWT's
    ** CYCCNT on the one, mcycle on the other, started by _OSInitializeTimer and by the
@@ -162,6 +165,41 @@ static TIMER_ISR_DATA Alarm1Descriptor;
 
 static void Alarm0Handler(struct TIMER_ISR_DATA *descriptor);
 static void Alarm1Handler(struct TIMER_ISR_DATA *descriptor);
+
+
+#ifdef ESCAPEMENT_MEASURE_SCHEDULING_COST
+/* CloseCostRound: Counts the round the alarm opened, if it is still round number round
+** and still open, up to end and endCycles, which _OSSetTimer read. An alarm since then
+** opened a later one: the round before goes uncounted, and a later call closes the new
+** one. The state of the round is read and cleared with the interrupts masked, so that
+** the alarm cannot change it in between. */
+static void CloseCostRound(UINT32 round, UINT32 end, UINT32 endCycles)
+{
+  UINT32 saved, cost = 0, cycles = 0;
+  BOOL closed = FALSE;
+  saved = _OSMaskInterrupts();
+  if (CostPending && CostRound == round) {
+     cycles = endCycles - CostStartCycles;
+     cost = end - CostStart;
+     CostPending = FALSE;
+     closed = TRUE;
+  }
+  _OSRestoreInterrupts(saved);
+  if (closed) {
+     _OSCostCyclesLast = cycles;
+     _OSCostCyclesSum += cycles;
+     if (cycles > _OSCostCyclesMax)
+        _OSCostCyclesMax = cycles;
+     if (cycles < _OSCostCyclesMin)
+        _OSCostCyclesMin = cycles;
+     _OSCostLast = cost;
+     _OSCostSum += cost;
+     _OSCostCount += 1;
+     if (cost > _OSCostMax)
+        _OSCostMax = cost;
+  }
+} /* end of CloseCostRound */
+#endif
 
 
 /* ArmOverflowAlarm: Arms ALARM1 on the next 2^30 boundary of the counter. */
@@ -267,25 +305,18 @@ BOOL _OSTimerIsOverflow(INT32 shiftTimeLimit)
 **   which case the caller processes it immediately. */
 BOOL _OSSetTimer(INT32 nextArrivalTime)
 {
+  #ifdef ESCAPEMENT_MEASURE_SCHEDULING_COST
+     /* Read before the time: a round opened after it is not this call's. */
+     UINT32 costRound = CostRound;
+  #endif
   UINT32 raw = TIMER_TIMERAWL;
+  #ifdef ESCAPEMENT_MEASURE_SCHEDULING_COST
+     UINT32 endCycles = CYCLES();
+  #endif
   UINT32 now = raw - TimeOrigin;
   UINT32 target = (UINT32)nextArrivalTime;
   #ifdef ESCAPEMENT_MEASURE_SCHEDULING_COST
-     if (CostPending) {
-        UINT32 cost = raw - CostStart, cycles = CYCLES() - CostStartCycles;
-        _OSCostCyclesLast = cycles;
-        _OSCostCyclesSum += cycles;
-        if (cycles > _OSCostCyclesMax)
-           _OSCostCyclesMax = cycles;
-        if (cycles < _OSCostCyclesMin)
-           _OSCostCyclesMin = cycles;
-        CostPending = FALSE;
-        _OSCostLast = cost;
-        _OSCostSum += cost;
-        _OSCostCount += 1;
-        if (cost > _OSCostMax)
-           _OSCostMax = cost;
-     }
+     CloseCostRound(costRound, raw, endCycles);
   #endif
   if (target > (now & TIME_MASK)) {
      /* Keep the armed value: reading ALARM0 back does not return it, the register is
@@ -316,6 +347,7 @@ static void Alarm0Handler(struct TIMER_ISR_DATA *descriptor)
   #ifdef ESCAPEMENT_MEASURE_SCHEDULING_COST
      CostStart = TIMER_TIMERAWL;
      CostStartCycles = CYCLES();
+     CostRound += 1;
      CostPending = TRUE;
   #endif
   OSTrace(OS_TRACE_ALARM0,0,0);

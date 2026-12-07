@@ -501,6 +501,15 @@ and, from "Not in 0.1", #18, #19 and #20. The items done are kept below, under D
 
 ### Issues closed
 
+- **The cost build's round no longer counted from a start after its end (#154),
+  2026-12-07.** The alarm could preempt `_OSSetTimer` after it read the time, and the
+  call closed the round the alarm had just opened: some 2^32 µs. The alarm now numbers
+  its rounds, and the call closes only the one it saw before the time, on the Pico and
+  the Pico 2. A test on the Pico forced the alarm there: `main` read 2^32 - 1 µs as the
+  most, the fix 12. The board check now bounds the most at 50 µs. The cycles are read
+  with the time: 509.1 a round, and the bound went from 540 to 529. The Pico 2 was
+  built, not measured.
+
 - **The Pico's scheduling round counted in cycles (#76), 2026-12-07.** The cost build
   read the round on the timer only, and a few cycles could move it by a whole
   microsecond (#47). The round is now counted in cycles too, as on the Pico 2. The
