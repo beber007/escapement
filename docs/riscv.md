@@ -165,18 +165,21 @@ on the Hazard3 cores".
 
 On the Pico 2, at 150 MHz, under the hard kernel and EDF, on 2026-11-06.
 
-**A scheduling round.** From the alarm's handler to the next alarm armed, counted in
-cycles of the core: the DWT's CYCCNT on the Cortex-M33, `mcycle` on the Hazard3. It is
-built with `ESCAPEMENT_MEASURE_SCHEDULING_COST` (`Escapement_Config.h`).
+**A scheduling round.** From the alarm's handler to the next call of `_OSSetTimer`,
+which arms the next deadline or finds it passed, counted in cycles of the core: the
+DWT's CYCCNT on the Cortex-M33, `mcycle` on the Hazard3. It is built with
+`ESCAPEMENT_MEASURE_SCHEDULING_COST` (`Escapement_Config.h`).
 
 | Example | Cortex-M33 | Hazard3 |
 |---|---:|---:|
 | `TaskLEDPico2`, three tasks | 294.9 cycles (min 260, max 919) | 286.2 (min 255, max 849) |
 | `LatencyPico2`, one task | 230 | 231 |
 
-The rounds cost the same within 3 %. The timer read 1.28 µs and 2.17 µs for the same
-rounds of `TaskLEDPico2`. The timer counts whole microseconds, and the round falls at a
-different phase against them on each core (#76).
+These figures and those with the counters below come from before #154, which changed how
+a round closes; the Pico 2 has not been measured since. The rounds cost the same within
+3 %. The timer read 1.28 µs and 2.17 µs for the same rounds of `TaskLEDPico2`. The timer
+counts whole microseconds, and the round falls at a different phase against them on each
+core (#76).
 
 **From the alarm to the task.** `LatencyPico2` counts the cycles from the alarm of an
 arrival to the first instruction of its task. Its idle task stores the cycle counter in

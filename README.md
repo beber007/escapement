@@ -75,10 +75,11 @@ kilobytes of RAM.**
   the microsecond ([`docs/stm32u5.md`](docs/stm32u5.md)). On an STM32U3, with the same
   idle task, every start stayed within 3 µs of its period (2026-10-12,
   [`docs/stm32u3.md`](docs/stm32u3.md)).
-- The same kernel on the Arm and the RISC-V cores of one chip, the RP2350. A
-  scheduling round costs the same on both, within 3 %. From the alarm to the task, the
-  RISC-V cores take 103 cycles more: they save their registers in software (2026-11-06,
-  [`docs/riscv.md`](docs/riscv.md)).
+- The same kernel on the Arm and the RISC-V cores of one chip, the RP2350. A scheduling
+  round costs the same on both, within 3 %, measured before
+  [#154](https://github.com/beber007/escapement/issues/154). From the alarm to the task,
+  the RISC-V cores take 103 cycles more: they save their registers in software
+  (2026-11-06, [`docs/riscv.md`](docs/riscv.md)).
 - Four boards, checked at each new head of `main` and of each pull request from a branch
   of this repository: a Pico, a Pico 2, an STM32U5 and an STM32U3. The bench polls
   GitHub for new work by itself ([`tools/board_ci.md`](tools/board_ci.md)).
@@ -92,7 +93,7 @@ kilobytes of RAM.**
 | | |
 |---|---|
 | **5,248 bytes** | of code for the whole kernel plus four periodic tasks, on a Cortex-M0+ (GCC 16.2, 2026-10-26, [`docs/build.md`](docs/build.md)) |
-| **4.0 µs** | for one scheduling round of the hard kernel on the Pico, some 500 cycles, and 12 µs at worst (2026-10-30). At 1,000 rounds a second, that is 0.40 % of the processor. Since 2026-12-07 the bench counts the cycles too, 520 with its reads, and bounds their mean at 300 to 540 on the CI's images ([#76](https://github.com/beber007/escapement/issues/76)). The bench's timer gives 3.5 µs. From 2026-10-13 that reading was 4.4 µs: a function call the compiler kept ([#47](https://github.com/beber007/escapement/issues/47), [`docs/rp2040.md`](docs/rp2040.md)) |
+| **4.0 µs** | for one scheduling round of the hard kernel on the Pico, some 500 cycles, and 12 µs at worst (2026-10-30). At 1,000 rounds a second, that is 0.40 % of the processor. Since 2026-12-07 the bench counts the cycles too, 509 with its reads, and bounds their mean at 300 to 529 on the CI's images ([#76](https://github.com/beber007/escapement/issues/76), [#154](https://github.com/beber007/escapement/issues/154)). The bench's timer gives 3.5 µs. From 2026-10-13 that reading was 4.4 µs: a function call the compiler kept ([#47](https://github.com/beber007/escapement/issues/47), [`docs/rp2040.md`](docs/rp2040.md)) |
 | **+28 ppm** | on the periods, read by an external frequency counter. A Pico 2 reads the same, so the error comes from the counter's reference, not from the boards ([`docs/rp2040.md`](docs/rp2040.md)) |
 | **108,000** | task activations in three hours on an STM32U5, none off its period by a microsecond. In between, the idle task entered Stop 2 454,487 times, with the kernel's clock stopped each time ([`docs/stm32u5.md`](docs/stm32u5.md)) |
 

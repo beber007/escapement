@@ -232,33 +232,49 @@ order() {
 }
 
 # cost <name>: the 1 ms round of TaskLEDPico, hard kernel, 10 s of it, and at most 5 us
-# on average, as before #76. On the CI's images, also 300 to 540 cycles a round on
-# average, counted by SysTick (520.1 on 2026-12-07, GCC 16.2, docs/rp2040.md): a counter
-# that stopped would read 0. Two runs gave the same mean, so 20 cycles more fail the
-# check, where #47's call added 28: a change that makes the round dearer measures it
-# again and moves the bound. The cycles depend on the compiler, so an image built here
-# has its microseconds bounded alone. The cycles do not see a clock left too slow, and a
-# few cycles can move the microseconds by a whole one (#76): each bound covers the other.
-# A tool from before #76, as on release/0.1, prints no cycles; one that knows them and
+# on average, as before #76. On the CI's images, also 300 to 529 cycles a round on
+# average, counted by SysTick (509.1 on 2026-12-07, GCC 16.2, docs/rp2040.md): a counter
+# that stopped would read 0. An image from before #154, without the symbol CostRound,
+# read 520.1 and keeps 540; the symbol is read in the image, which for a pull request is
+# its head merged into its base on the CI's images, its head alone on those built here.
+# With #154, also at most 50 us: a round counted as 2^32 - 1 us folds the sum back, and
+# the mean does not see it. That bound does not catch the race of #154 itself, which the
+# check's tasks, all on the millisecond, never meet; before #154, as on release/0.1, it
+# is left out. It also holds only short of the first wrap of the kernel's clock, some
+# 1,074 s from the start: a round open across the wrap counts up to the shortest period
+# (docs/rp2040.md). Two runs gave the same mean, so 20 cycles more fail the check, where
+# #47's call added 28: a change that makes the round dearer measures it again and moves
+# the bound. The cycles depend on the compiler, so an image built here has its
+# microseconds bounded alone. The cycles do not see a clock left too slow, and a few
+# cycles can move the microseconds by a whole one (#76): each bound covers the other. A
+# tool from before #76, as on release/0.1, prints no cycles; one that knows them and
 # prints none fails. The rounds count from the load to the reading, which takes the
 # probe longer on some machines than on others: 10,067 on a Linux machine, 10,135 and
 # 10,255 on a Mac mini, 10,116 on an Arduino UNO Q. Their upper bound only catches a
 # kernel that runs its round too often.
 cost() {
-    counts=""
+    counts="" fixed=""
     if [ "$IMAGES" = ci ] && grep -q "mean cycles" "$SRC/tools/measure_cost.sh"; then
         counts=yes
+    fi
+    if in_probe "arm-none-eabi-nm $SEEN/fw/$1/TaskLEDPico.elf" |
+           grep -q ' CostRound$'; then
+        fixed=yes
     fi
     out=$(in_probe "sh tools/measure_cost.sh 10 $SEEN/fw/$1/TaskLEDPico.elf")
     echo "$out"
     [ -n "$counts" ] || echo "cycles not bounded: images built here, or a tool from before #76"
-    echo "$out" | awk -v counts="$counts" '
+    [ -n "$fixed" ] || echo "maximum not bounded: an image from before #154"
+    echo "$out" | awk -v counts="$counts" -v fixed="$fixed" '
         /^rounds/      { rounds = $3 }
         /^mean cycles/ { cycles = $4 }
         /^mean  /      { mean = $3 }
+        /^maximum/     { most = $3 }
         END {
             within = mean != "" && mean <= 5.0
-            if (counts) within = within && cycles != "" && cycles >= 300 && cycles <= 540
+            if (fixed) within = within && most != "" && most <= 50
+            if (counts) within = within && cycles != "" && cycles >= 300 &&
+                                 cycles <= (fixed ? 529 : 540)
             exit !(rounds >= 9990 && rounds <= 11000 && within)
         }'
 }
