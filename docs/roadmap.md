@@ -501,6 +501,14 @@ and, from "Not in 0.1", #18, #19 and #20. The items done are kept below, under D
 
 ### Issues closed
 
+- **The Pico's scheduling round counted in cycles (#76), 2026-12-07.** The cost build
+  read the round on the timer only, and a few cycles could move it by a whole
+  microsecond (#47). The round is now counted in cycles too, as on the Pico 2. The
+  Cortex-M0+ has no cycle counter: SysTick's counter stands for one. The board check
+  bounds the hard kernel's round at 300 to 540 cycles on average on the CI's images,
+  and still at most 5 µs on average. The hard kernel took 520.1 cycles, the power-aware
+  one 620.1 (`rp2040.md`).
+
 - **The power-aware kernel's equivalent mutants read again for the STM32U3 (#142),
   2026-12-04.** Some had been read for the RP2040 alone. The host now runs the
   power-aware kernel at the STM32U3's operating points too, 48 and 96 MHz, in six

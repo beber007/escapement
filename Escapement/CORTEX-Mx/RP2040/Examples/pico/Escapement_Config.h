@@ -43,7 +43,8 @@
 ** tools/measure_cost.sh. Off by default: it adds work to the critical path of
 ** the kernel, and it clears TIMER_DBGPAUSE so that the clock keeps running
 ** through debugger halts — which is what a measurement needs and the opposite
-** of what debugging needs. */
+** of what debugging needs. It also starts SysTick's counter, with no interrupt, to
+** count the round in cycles. */
 //#define ESCAPEMENT_MEASURE_SCHEDULING_COST
 
 
