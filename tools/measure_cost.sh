@@ -5,7 +5,9 @@
 # Measure the per-activation cost of the kernel on a Raspberry Pi Pico.
 #
 # Reads back the counters that Escapement_Timer.c keeps under
-# ESCAPEMENT_MEASURE_SCHEDULING_COST; the example must be built with that option.
+# ESCAPEMENT_MEASURE_SCHEDULING_COST; the example must be built with that option. The
+# rounds are counted twice: in cycles of the core, by SysTick, and in microseconds, by the
+# timer, whose reading a few cycles can move by a whole microsecond (issue #76).
 #
 #   tools/measure_cost.sh [seconds [elf]]
 #
@@ -57,18 +59,34 @@ sleep "$RUN_SECONDS"
 # 3. come back and read the counters
 # One mdw per symbol: the linker is free to lay the counters out in any order,
 # and it does reorder them from one optimisation level to the next.
+# The cycles are counted since issue #76; an image built before carries the timer's only.
+cycles="" words=3
+[ -z "$(addr _OSCostCyclesSum)" ] || { cycles=yes; words=6; }
 raw=$("${OPENOCD:-openocd}" -f interface/cmsis-dap.cfg -c "$ADAPTER" -c 'adapter speed 5000' -f target/rp2040.cfg \
     -c init -c halt \
     -c "mdw $(addr _OSCostMax)" -c "mdw $(addr _OSCostSum)" -c "mdw $(addr _OSCostCount)" \
+    ${cycles:+-c "mdw $(addr _OSCostCyclesSum)" -c "mdw $(addr _OSCostCyclesMin)"} \
+    ${cycles:+-c "mdw $(addr _OSCostCyclesMax)"} \
     -c shutdown 2>&1 | sed -n 's/^0x[0-9a-f]*: //p')
 
 set -- $raw
-[ $# -ge 3 ] || { echo "no counters read back" >&2; exit 1; }
+[ $# -ge "$words" ] || { echo "no counters read back" >&2; exit 1; }
 max=$((0x$1)); sum=$((0x$2)); count=$((0x$3))
 [ "$count" -gt 0 ] || { echo "the kernel did not schedule anything" >&2; exit 1; }
 
 echo "run time        : ${RUN_SECONDS} s"
 echo "rounds          : $count"
+# The sum of the cycles is kept on 32 bits: past 2^32 cycles of rounds, its mean would be
+# wrong. Its lines are then left out, and the microseconds printed as before.
+if [ -n "$cycles" ] && ! awk -v c=$count -v m=$((0x$6)) 'BEGIN { exit !(c * m < 4294967296) }'; then
+    echo "the sum of the cycles may have wrapped: no cycles printed"
+    cycles=""
+fi
+if [ -n "$cycles" ]; then
+    echo "mean cycles     : $(awk -v s=$((0x$4)) -v c=$count 'BEGIN{printf "%.1f", s/c}')"
+    echo "least cycles    : $((0x$5))"
+    echo "most cycles     : $((0x$6))"
+fi
 echo "mean            : $(awk -v s=$sum -v c=$count 'BEGIN{printf "%.1f us", s/c}')"
 echo "maximum         : $max us"
 echo "processor share : $(awk -v s=$sum -v t=$RUN_SECONDS 'BEGIN{printf "%.2f %%", s/(t*1000000)*100}')"

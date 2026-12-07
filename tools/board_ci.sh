@@ -231,18 +231,36 @@ order() {
               python3 $SEEN/src/tools/check_order.py \$(ls build/Escapement*.o | grep -v _)"
 }
 
-# cost <name>: the 1 ms round of TaskLEDPico, 10 s of it, and at most 5 us on average
-# (3.2 measured for the hard kernel on 2026-09-23, docs/rp2040.md). The rounds count from
-# the load to the reading, which takes the probe longer on some machines than on others:
-# 10,067 on a Linux machine, 10,135 and 10,255 on a Mac mini, 10,116 on an Arduino UNO Q.
-# The upper bound only catches a kernel that runs its round too often.
+# cost <name>: the 1 ms round of TaskLEDPico, hard kernel, 10 s of it, and at most 5 us
+# on average, as before #76. On the CI's images, also 300 to 540 cycles a round on
+# average, counted by SysTick (520.1 on 2026-12-07, GCC 16.2, docs/rp2040.md): a counter
+# that stopped would read 0. Two runs gave the same mean, so 20 cycles more fail the
+# check, where #47's call added 28: a change that makes the round dearer measures it
+# again and moves the bound. The cycles depend on the compiler, so an image built here
+# has its microseconds bounded alone. The cycles do not see a clock left too slow, and a
+# few cycles can move the microseconds by a whole one (#76): each bound covers the other.
+# A tool from before #76, as on release/0.1, prints no cycles; one that knows them and
+# prints none fails. The rounds count from the load to the reading, which takes the
+# probe longer on some machines than on others: 10,067 on a Linux machine, 10,135 and
+# 10,255 on a Mac mini, 10,116 on an Arduino UNO Q. Their upper bound only catches a
+# kernel that runs its round too often.
 cost() {
+    counts=""
+    if [ "$IMAGES" = ci ] && grep -q "mean cycles" "$SRC/tools/measure_cost.sh"; then
+        counts=yes
+    fi
     out=$(in_probe "sh tools/measure_cost.sh 10 $SEEN/fw/$1/TaskLEDPico.elf")
     echo "$out"
-    echo "$out" | awk '
-        /^rounds/ { rounds = $3 }
-        /^mean/   { mean = $3 }
-        END { exit !(rounds >= 9990 && rounds <= 11000 && mean <= 5.0) }'
+    [ -n "$counts" ] || echo "cycles not bounded: images built here, or a tool from before #76"
+    echo "$out" | awk -v counts="$counts" '
+        /^rounds/      { rounds = $3 }
+        /^mean cycles/ { cycles = $4 }
+        /^mean  /      { mean = $3 }
+        END {
+            within = mean != "" && mean <= 5.0
+            if (counts) within = within && cycles != "" && cycles >= 300 && cycles <= 540
+            exit !(rounds >= 9990 && rounds <= 11000 && within)
+        }'
 }
 
 # events <name>: TestTimerEventPico, five readings of its trace. GPIO 2 every 5 ms and
@@ -319,7 +337,7 @@ comment() {
         echo "<details><summary>Key figures</summary>"
         echo
         echo '```text'
-        printf '%s\n' "$log" | grep -E '^(=== |ok|FAILED|mean|maximum|rounds|4-slot buffer|events delivered|[0-9]+ -> [0-9]+ MHz|SleepU|[0-9]+ reports over)' || true
+        printf '%s\n' "$log" | grep -E '^(=== |ok|FAILED|mean|least cycles|most cycles|cycles not|the sum of the cycles|maximum|rounds|4-slot buffer|events delivered|[0-9]+ -> [0-9]+ MHz|SleepU|[0-9]+ reports over)' || true
         echo '```'
         echo "</details>"
         echo

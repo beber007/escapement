@@ -98,6 +98,21 @@ volatile BOOL _OSComparatorInterruptFlag = FALSE;
    volatile UINT32 _OSCostCount = 0;
    static volatile UINT32 CostStart = 0;
    static volatile BOOL CostPending = FALSE;
+   /* The same rounds in cycles of the core: the timer's microsecond holds 125 of them at
+   ** 125 MHz, and a few cycles more can move its reading by a whole one (issue #76). The
+   ** Cortex-M0+ has no cycle counter; SysTick's counter stands for one, on the
+   ** processor's clock, with no interrupt: the port only pends its exception by hand. It
+   ** counts down, on 24 bits (ARMv6-M Architecture Reference Manual, B3.3).
+   ** _OSCostCyclesSum wraps after some 34 s of rounds alone at 125 MHz:
+   ** tools/measure_cost.sh leaves the cycles out of a run that could reach it. */
+   volatile UINT32 _OSCostCyclesLast = 0;
+   volatile UINT32 _OSCostCyclesMax = 0;
+   volatile UINT32 _OSCostCyclesMin = 0xFFFFFFFF;
+   volatile UINT32 _OSCostCyclesSum = 0;
+   static volatile UINT32 CostStartCycles = 0;
+   #define SYST_CSR         *((volatile UINT32 *)0xE000E010)
+   #define SYST_RVR         *((volatile UINT32 *)0xE000E014)
+   #define SYST_CVR         *((volatile UINT32 *)0xE000E018)
 #endif
 
 
@@ -188,6 +203,9 @@ void _OSInitializeTimer(void)
   ** reached again. Letting the clock run from the start avoids that dead end. */
   #ifdef ESCAPEMENT_MEASURE_SCHEDULING_COST
      TIMER_DBGPAUSE = 0x0;   /* wall time, including across debugger halts */
+     SYST_RVR = 0xFFFFFF;
+     SYST_CVR = 0;
+     SYST_CSR = 0x5;         /* the processor's clock, enabled, no interrupt */
   #else
      TIMER_DBGPAUSE = 0x7;
   #endif
@@ -254,7 +272,13 @@ BOOL _OSSetTimer(INT32 nextArrivalTime)
   UINT32 target = (UINT32)nextArrivalTime;
   #ifdef ESCAPEMENT_MEASURE_SCHEDULING_COST
      if (CostPending) {
-        UINT32 cost = raw - CostStart;
+        UINT32 cost = raw - CostStart, cycles = (CostStartCycles - SYST_CVR) & 0xFFFFFF;
+        _OSCostCyclesLast = cycles;
+        _OSCostCyclesSum += cycles;
+        if (cycles > _OSCostCyclesMax)
+           _OSCostCyclesMax = cycles;
+        if (cycles < _OSCostCyclesMin)
+           _OSCostCyclesMin = cycles;
         CostPending = FALSE;
         _OSCostLast = cost;
         _OSCostSum += cost;
@@ -291,6 +315,7 @@ static void Alarm0Handler(struct TIMER_ISR_DATA *descriptor)
 {
   #ifdef ESCAPEMENT_MEASURE_SCHEDULING_COST
      CostStart = TIMER_TIMERAWL;
+     CostStartCycles = SYST_CVR;
      CostPending = TRUE;
   #endif
   OSTrace(OS_TRACE_ALARM0,0,0);
