@@ -54,6 +54,9 @@
 #                    (~/opt/openocd-rpi/bin/openocd), which knows the RP2350; then the
 #                    same on its Hazard3 cores, when the CI built their images.
 set -eu
+# awk reads decimal figures by the locale: under a decimal comma, a mean of 43.0 us
+# passed the bound of 5.0 (#155).
+export LC_ALL=C
 STARTED_AS=$(cksum <"$0")   # before the checkout below can replace this very file
 
 if [ "$(uname)" = Darwin ]; then containers=""; else containers=yes; fi

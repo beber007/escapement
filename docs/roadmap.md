@@ -501,6 +501,14 @@ and, from "Not in 0.1", #18, #19 and #20. The items done are kept below, under D
 
 ### Issues closed
 
+- **The board checks read decimal figures with a point in any locale (#155),
+  2026-12-08.** The awk of macOS (20200816) reads and prints them by the locale. On
+  home, a Mac, under `fr_CH.UTF-8`, the awk of `cost()` passed a mean of 43.0 µs against
+  the bound of 5.0, and printed 3,5 µs where `measure_cost.sh` prints 3.5. Under
+  `LC_ALL=C` it refused 43.0 and printed 3.5. No check ran the tools under another
+  locale. `board_ci.sh`, `measure_cost.sh` and `unoq_check.sh` now export `LC_ALL=C`.
+  The bench was not affected: on 2026-12-08 the UNO Q ran in `en_US.UTF-8`, with mawk.
+
 - **The cost build's round no longer counted from a start after its end (#154),
   2026-12-07.** The alarm could preempt `_OSSetTimer` after it read the time, and the
   call closed the round the alarm had just opened: some 2^32 µs. The alarm now numbers

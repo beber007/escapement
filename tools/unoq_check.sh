@@ -52,6 +52,8 @@
 # if it differs, most commits leaving the firmware alone. Once in 24 hours at most until
 # the user lifted that cap on 2026-10-10: each commit that changes the image writes it.
 set -u
+# Decimal figures read with a point whatever the locale, as in the other checks (#155).
+export LC_ALL=C
 
 ELF=$1
 SHA=$2

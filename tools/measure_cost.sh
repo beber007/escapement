@@ -26,6 +26,9 @@
 #  - each OpenOCD command needs its own -c, since the output of mdw is lost when
 #    several commands are grouped into a single script.
 set -eu
+# awk prints decimal figures by the locale: under a decimal comma, 3,5 us, which the
+# checks then misread (#155).
+export LC_ALL=C
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 # The Debug Probe, $PROBE of the bench's table (tools/probe.sh).
