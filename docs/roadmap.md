@@ -501,6 +501,14 @@ and, from "Not in 0.1", #18, #19 and #20. The items done are kept below, under D
 
 ### Issues closed
 
+- **The README's claims checked again (#156), 2026-12-08.** `docs/method.md` sets each
+  claim the README gained since 2026-10-10 against what reads it, at a174639. The
+  figure's speeds were false: in its trace the 10 ms task also runs at 50 MHz, and the
+  20 ms task at 125. The STM32U3's 5.8 million speed changes were measured without the
+  kernel. The size of the code and the share of branches had moved: 5,108 bytes and
+  93.02 %, the floor raised to it. The README now dates the measurements that had no
+  date.
+
 - **The board checks read decimal figures with a point in any locale (#155),
   2026-12-08.** The awk of macOS (20200816) reads and prints them by the locale. On
   home, a Mac, under `fr_CH.UTF-8`, the awk of `cost()` passed a mean of 43.0 µs against

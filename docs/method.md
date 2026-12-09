@@ -134,6 +134,40 @@ All were corrected the same day (6a4f138). That commit also made `api.md` say th
 API is not yet stable. Where the README mentions the optional instance, 7416533
 documented its single test and its count, the same day.
 
+The claims were checked again on 2026-12-08, at a174639 (#156). The rows above stay as
+the record of 2026-10-04. The README had gained claims since 2026-10-10, and its figures
+had moved. Each is set below against what reads it.
+
+| Claim | What reads it | Found |
+|---|---|---|
+| The figures: 5,248 bytes, 4.0 µs, +28 ppm, 108,000 activations | each one dated, with its source | **stale**: 5,248 bytes was of 2026-10-26. The CI's log of a174639 gives 5,108 (`docs/build.md`). The +28 ppm and the 108,000 activations had no date; they have one now |
+| The round counted in cycles: 509 on average, bounded at 300 to 529 on the CI's images (#76, #154) | `cost()` of `tools/board_ci.sh`, on `board/pico` at each commit | holds: 509.1 on 2026-12-07, and on the checks of 2026-12-08 |
+| The round: 3.5 µs on the bench's timer, 12 µs at worst | `cost()`: 5 µs at most on average, 50 µs at most since #154 | holds. The 12 µs is a measurement; the bench bounds the most at 50 |
+| Four boards checked at each new head of `main` and of each pull request | `tools/board_ci.sh` | **not quite**: a change to text alone keeps the checks of its base, and a probe held by an endurance test checks nothing. The README now says both |
+| Overrun stops the kernel unless the application goes on | the host test's `overrunstop` run | holds |
+| Every example built by two versions of GCC, the kernels and ports by clang too | the CI's jobs | **not quite**: the RISC-V images are built by one GCC, 14.2, and the NUCLEO-U575ZI-Q's example by one, in the job of the board's images. The README now says so |
+| Every line run or excluded with its reason, 92.50 % of the branches | `tools/coverage.py`, against `test/host/coverage-floor` | **stale**: 93.02 % on a174639. The floor is raised to it |
+| The STM32U5's idle task in Stop 2 keeps time to the microsecond, and no wake-up is late | three hours on 2026-09-27 (`docs/stm32u5.md`). At each commit, `board/u5` runs `SleepU5` for a minute within 2 µs (`tools/unoq_sleep.py`) | holds for the three hours. The bench checks 2 µs, not 1. The README now dates the three hours |
+| On an STM32U3, every start within 3 µs of its period | `board/u3`: `SleepU3` under the hard and the power-aware kernels, a minute each, within 2 µs | holds |
+| The same kernel on the RP2350's Arm and RISC-V cores; a round within 3 %; 103 cycles more from the alarm to the task | the CI builds both; `board/pico2` runs both. The 3 % and the 103 cycles are a measurement of 2026-11-06 (`docs/riscv.md`) | holds: 294.9 against 286.2 cycles, 3.0 %. Measured before #154 |
+| The 4-slot buffer between the Pico's cores: no read torn, the plain array torn | `fourslot()` of `tools/board_ci.sh`, under the hard and the power-aware kernels | holds |
+| The figure at the top: the 20 ms task at 50 MHz, the probe at 12 MHz, everything else at 125 MHz | nothing: `tools/dvfs_figure.py` draws the trace of 2026-09-23, and no check reads the speeds in it | **false**: in that trace the 10 ms task runs at 50 MHz at 11 and 31 ms, and the 20 ms task at 125 MHz at 21 ms. `docs/rp2040.md` said the other tasks run at 50 MHz, also false. Both now say what the trace shows |
+| 5.8 million speed changes in a minute did not cost the STM32U3's kernel clock a microsecond | `BenchDVFSU3` on 2026-10-11 (`docs/stm32u3.md`); its short version under Renode | **not quite**: the bench ran without the kernel, and measured its timer, TIM2. The README now says so |
+| A few kilobytes of RAM | `docs/build.md`, and the heap of `Escapement_Config.h` | holds: on the Pico at a174639, 2,056 bytes of `data` and `bss`, the 2,048 bytes of the heap, and the stack |
+| The endurance badge of the Pico | `tools/soak.py`, the status `board/soak` on the tag `soak-pico` | shows a failure: one restart in 14 days of `v0.1.0`. The hub of the bench was unplugged on 2026-10-31 (#4). `tools/board_ci.md` said the run was stopped on 2026-10-10; it now gives the run, from 2026-10-18 to 2026-11-01, and its restart |
+
+One claim was false: the speeds of the figure. Three were not quite: the four boards at
+each commit, the two versions of GCC, and the timer of the STM32U3, measured without the
+kernel. Two figures were stale. Several measurements had no date. All were corrected the
+same day. The bench checks the STM32U5's sleep within 2 µs, where the README reports the
+microsecond of the three hours.
+
+Some claims are read by nothing but a dated measurement: the size of the code, the +28
+ppm and the readings of the frequency counter, the three hours of the STM32U5, the
+RISC-V cores' 3 % and 103 cycles, the currents and the savings of DVFS, the response
+times against their bound, and the speeds of the figure. The queues taking no lock rest
+on the code alone.
+
 ## Hypotheses that were wrong
 
 The wrong hypotheses are kept here, each with what tested it. The assistant can be

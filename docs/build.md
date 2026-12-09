@@ -38,28 +38,34 @@ make
 The CI builds the four example directories (with `STM32U3/Examples/nucleo-u385`) on each
 push to `main` and each pull request. `STM32U5/Examples/nucleo-u575` is built by its job
 for the board's images (`tools/board_images.sh`). The sizes below are with GCC 16.2 at
-commit 2ade62a, on 2026-10-26:
+commit a174639, on 2026-12-08, read in the CI's log of that commit:
 
 | Example | Core | MCU | Tasks | `text` / `data` / `bss` |
 |---|---|---|---|---|
-| `RP2040/Examples/pico` | Cortex-M0+ | RP2040 | 4 | 5,248 / 8 / 1,912 |
-| `RP2350/Examples/pico2` | Cortex-M33 | RP2350 | 4 | 4,824 / 8 / 380 |
-| `STM32U5/Examples/uno-q` | Cortex-M33 | STM32U585 | 4 | 6,304 / 8 / 668 |
-| `STM32U3/Examples/nucleo-u385` | Cortex-M33 | STM32U385 | 4 | 5,916 / 8 / 660 |
+| `RP2040/Examples/pico` | Cortex-M0+ | RP2040 | 4 | 5,108 / 8 / 2,048 |
+| `RP2350/Examples/pico2` | Cortex-M33 | RP2350 | 4 | 4,676 / 8 / 388 |
+| `STM32U5/Examples/uno-q` | Cortex-M33 | STM32U585 | 4 | 6,156 / 8 / 668 |
+| `STM32U3/Examples/nucleo-u385` | Cortex-M33 | STM32U385 | 4 | 5,768 / 8 / 660 |
 
 The figures are the bytes of the `TaskLED` target with the hard kernel: the whole kernel
 plus the periodic tasks of the example. On 2026-09-27, the earlier figures were rebuilt
-with GCC 16.2, each at the commit that published it. They match byte for byte:
+with GCC 16.2, each at the commit that published it. They match byte for byte. The row
+of 2026-10-26 was not rebuilt: it is the table above as it was published until
+2026-12-08:
 
-| Published | Commit | Pico | Pico 2 | STM32U5 |
-|---|---|---|---|---|
-| 2026-09-22 | 4dede39 | 5,156 / 8 / 240 | | |
-| 2026-09-25 | 6f90fa2 | 5,164 / 8 / 240 | 4,288 / 8 / 344 | |
-| 2026-09-26 | ff4fd7b | | | 5,596 / 8 / 640 |
-| 2026-09-27 | bf447b8 | 4,716 / 8 / 240 | 4,324 / 8 / 344 | 5,656 / 8 / 648 |
+| Published | Commit | Pico | Pico 2 | STM32U5 | STM32U3 |
+|---|---|---|---|---|---|
+| 2026-09-22 | 4dede39 | 5,156 / 8 / 240 | | | |
+| 2026-09-25 | 6f90fa2 | 5,164 / 8 / 240 | 4,288 / 8 / 344 | | |
+| 2026-09-26 | ff4fd7b | | | 5,596 / 8 / 640 | |
+| 2026-09-27 | bf447b8 | 4,716 / 8 / 240 | 4,324 / 8 / 344 | 5,656 / 8 / 648 | |
+| 2026-10-26 | 2ade62a | 5,248 / 8 / 1,912 | 4,824 / 8 / 380 | 6,304 / 8 / 668 | 5,916 / 8 / 660 |
 
-Rebuilt on 2026-10-26, bf447b8 gives the same figures on the three boards. Since
-bf447b8, the Pico's `bss` has grown from 240 to 1,912 bytes. Of that growth, 1,628 bytes
+From 2ade62a to a174639, the Pico's `text` lost 140 bytes and its `bss` gained 136.
+Where each came from was not looked for.
+
+Rebuilt on 2026-10-26, bf447b8 gives the same figures on the three boards. From bf447b8
+to 2ade62a, the Pico's `bss` grew from 240 to 1,912 bytes. Of that growth, 1,628 bytes
 are the `.stack_guard` section, added on 2026-10-05. That section is the 1 KB that the
 MPU guards below the stack (`api.md`, "Memory"), aligned on its size (`RP2040_SRAM.ld`).
 
