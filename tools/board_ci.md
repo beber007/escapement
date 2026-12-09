@@ -133,7 +133,7 @@ Mac). This table is the reference. `~/.config/escapement-probes` and the units u
 | Probe or port | Board | Role | Held by |
 |---|---|---|---|
 | probe1 | Pico W | the checks of each commit, `board/pico` | `board_ci.sh`, a minute of a check's 16, side by side with the others (2026-10-18) |
-| probe2 | Pico | the endurance test, a week per kernel, `board/soak`; the PPK2 since 2026-10-10 (roadmap, task 9) | `escapement-soak-pico`, stopped on 2026-10-10 |
+| probe2 | Pico, off the bench since 2026-11-21 | the endurance test, `board/soak`; the PPK2 since 2026-10-10 (roadmap, task 9) | `escapement-soak-pico`. Its last run, 14 days of `v0.1.0` from 2026-10-18 to 2026-11-01, counted one restart: the hub was unplugged on 2026-10-31 (#4, and the status `board/soak` of the tag `soak-pico`) |
 | probe3 | Pico 2, the probe's UART on GP0 and GP1 | the checks of each commit, `board/pico2` | `board_ci.sh` |
 | STLINK-V3 | NUCLEO-U575ZI-Q | a run until stopped, `board/soak-nucleo` | `escapement-soak-nucleo` |
 | the UNO Q's own SWD | STM32U585 | the checks of each commit, `board/u5`, then a run until the next | `board_ci.sh`, then `escapement-soak-u5` |
@@ -454,11 +454,11 @@ cd ~/src/openocd-upstream && ./bootstrap && ./configure --prefix=$HOME/opt/openo
 ### Several probes
 
 The bench has three Debug Probes. All three have been on the hub since 2026-09-28, wired
-as "The bench" says. `~/.config/escapement-probes` names them after their USB serials,
-one `name serial` per line. Every tool that drives a probe takes `PROBE=name`, or a
-serial as is. The default is probe1, the probe wired to the Pico, since OpenOCD left to
-itself takes the first probe it finds (`tools/probe.sh`). To read a probe's serial once
-it is plugged in:
+as "The bench" says. probe2's Pico is off the bench since 2026-11-21.
+`~/.config/escapement-probes` names them after their USB serials, one `name serial` per
+line. Every tool that drives a probe takes `PROBE=name`, or a serial as is. The default
+is probe1, the probe wired to the Pico, since OpenOCD left to itself takes the first
+probe it finds (`tools/probe.sh`). To read a probe's serial once it is plugged in:
 
 ```sh
 for d in /sys/bus/usb/devices/*; do

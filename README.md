@@ -71,18 +71,20 @@ kilobytes of RAM.**
   ([`docs/method.md`](docs/method.md)).
 - Voltage and frequency chosen from the declared execution times, traced on real
   silicon ([below](#on-the-silicon), [`docs/power-aware.md`](docs/power-aware.md)).
-- An idle task that puts an STM32U5 into Stop 2 and still keeps the kernel's time to
-  the microsecond ([`docs/stm32u5.md`](docs/stm32u5.md)). On an STM32U3, with the same
-  idle task, every start stayed within 3 µs of its period (2026-10-12,
-  [`docs/stm32u3.md`](docs/stm32u3.md)).
+- An idle task that puts an STM32U5 into Stop 2 and still keeps the kernel's time to the
+  microsecond, over three hours (2026-09-27, [`docs/stm32u5.md`](docs/stm32u5.md)). On
+  an STM32U3, with the same idle task, every start stayed within 3 µs of its period
+  (2026-10-12, [`docs/stm32u3.md`](docs/stm32u3.md)).
 - The same kernel on the Arm and the RISC-V cores of one chip, the RP2350. A scheduling
   round costs the same on both, within 3 %, measured before
   [#154](https://github.com/beber007/escapement/issues/154). From the alarm to the task,
   the RISC-V cores take 103 cycles more: they save their registers in software
   (2026-11-06, [`docs/riscv.md`](docs/riscv.md)).
 - Four boards, checked at each new head of `main` and of each pull request from a branch
-  of this repository: a Pico, a Pico 2, an STM32U5 and an STM32U3. The bench polls
-  GitHub for new work by itself ([`tools/board_ci.md`](tools/board_ci.md)).
+  of this repository: a Pico, a Pico 2, an STM32U5 and an STM32U3. A change to Markdown
+  files alone keeps the checks of its base, if all four passed. A board held by an
+  endurance test is not checked. The bench polls GitHub for new work by itself
+  ([`tools/board_ci.md`](tools/board_ci.md)).
 - In the CI, the host test runs every line of the kernels, except a few lines
   excluded with a written reason. The CI also checks the traces of random task sets
   against EDF, DM and the bound of EDF's response-time analysis
@@ -92,10 +94,10 @@ kilobytes of RAM.**
 
 | | |
 |---|---|
-| **5,248 bytes** | of code for the whole kernel plus four periodic tasks, on a Cortex-M0+ (GCC 16.2, 2026-10-26, [`docs/build.md`](docs/build.md)) |
-| **4.0 µs** | for one scheduling round of the hard kernel on the Pico, some 500 cycles, and 12 µs at worst (2026-10-30). At 1,000 rounds a second, that is 0.40 % of the processor. Since 2026-12-07 the bench counts the cycles too, 509 with its reads, and bounds their mean at 300 to 529 on the CI's images ([#76](https://github.com/beber007/escapement/issues/76), [#154](https://github.com/beber007/escapement/issues/154)). The bench's timer gives 3.5 µs. From 2026-10-13 that reading was 4.4 µs: a function call the compiler kept ([#47](https://github.com/beber007/escapement/issues/47), [`docs/rp2040.md`](docs/rp2040.md)) |
-| **+28 ppm** | on the periods, read by an external frequency counter. A Pico 2 reads the same, so the error comes from the counter's reference, not from the boards ([`docs/rp2040.md`](docs/rp2040.md)) |
-| **108,000** | task activations in three hours on an STM32U5, none off its period by a microsecond. In between, the idle task entered Stop 2 454,487 times, with the kernel's clock stopped each time ([`docs/stm32u5.md`](docs/stm32u5.md)) |
+| **5,108 bytes** | of code for the whole kernel plus four periodic tasks, on a Cortex-M0+ (GCC 16.2, 2026-12-08, [`docs/build.md`](docs/build.md)) |
+| **4.0 µs** | for one scheduling round of the hard kernel on the Pico, some 500 cycles, and 12 µs at worst (2026-10-30). At 1,000 rounds a second, that is 0.40 % of the processor. Since 2026-12-07 the bench counts the cycles too, 509 with its reads, and bounds their mean at 300 to 529 on the CI's images ([#76](https://github.com/beber007/escapement/issues/76), [#154](https://github.com/beber007/escapement/issues/154)). The bench's timer gives 3.5 µs (2026-12-08). From 2026-10-13 that reading was 4.4 µs: a function call the compiler kept ([#47](https://github.com/beber007/escapement/issues/47), [`docs/rp2040.md`](docs/rp2040.md)) |
+| **+28 ppm** | on the periods, read by an external frequency counter (2026-09-20). A Pico 2 reads the same (2026-09-29), so the error comes from the counter's reference, not from the boards ([`docs/rp2040.md`](docs/rp2040.md)) |
+| **108,000** | task activations in three hours on an STM32U5, none off its period by a microsecond (2026-09-27). In between, the idle task entered Stop 2 454,487 times, with the kernel's clock stopped each time ([`docs/stm32u5.md`](docs/stm32u5.md)) |
 
 ## How it schedules
 
@@ -183,11 +185,11 @@ The addresses are the RP2040's registers (datasheet, sections 2.14, 2.19 and 2.3
 ## On the silicon
 
 The figure at the top of this page shows a Raspberry Pi Pico under the power-aware
-kernel. The 20 ms task meets its deadline at 50 MHz, so it runs at 50 MHz. The
-1 ms probe meets its deadline at 12 MHz, so it runs at 12 MHz. Everything else runs at
-125 MHz. The firmware writes the trace into RAM, and the debugger reads it without
-stopping a core. `tools/dvfs_figure.py` draws the figure from
-[the data](docs/data/pico-pa-trace.csv).
+kernel, which changes the speed as the tasks run. In this trace, taken on 2026-09-23 on
+the code of that day, the 1 ms probe runs at 12 MHz when it runs alone. The 10 and 20 ms
+tasks run at 50 or 125 MHz, and the 60 ms task at 125 MHz. The firmware writes the trace
+into RAM, and the debugger reads it without stopping a core. `tools/dvfs_figure.py`
+draws the figure from [the data](docs/data/pico-pa-trace.csv).
 
 On this board DVFS saves little. With the idle task in WFI, it saves up to 5 %. With
 the idle task in SLEEP, it saves nothing. SLEEP instead of WFI cuts the current by 73 %
@@ -201,8 +203,8 @@ the idle task in SLEEP, it saves nothing. SLEEP instead of WFI cuts the current 
 This second figure shows the same board under the hard kernel, at an instant when its
 four tasks are released together. The top half is the schedule computed from the task
 set and from the kernel's costs, as the trace measures them. The bottom half is the
-trace. They agree within 2 µs. Every response time in the trace stays under the bound
-of the analysis in ZottaOS's manual: 526 µs at most, for a bound of 620
+trace (2026-09-27). They agree within 2 µs. Every response time in the trace stays under
+the bound of the analysis in ZottaOS's manual: 526 µs at most, for a bound of 620
 ([`docs/rp2040.md`](docs/rp2040.md#response-times-against-their-analysis)).
 
 ## Verified at six levels
@@ -228,8 +230,8 @@ flowchart LR
 
 | Level | What it establishes |
 |---|---|
-| Compilation | every example of the four ports built by two versions of GCC at each push to `main` and each pull request; the kernels and the ports compiled by clang too |
-| The scheduler alone | every kernel and algorithm run on the host under AddressSanitizer; every line run or excluded with its reason, 92.50 % of the branches taken (2026-10-26); random task sets checked against the algorithms |
+| Compilation | every Arm example of the four ports built by two versions of GCC, except the NUCLEO-U575ZI-Q's, and the RISC-V images by one, at each push to `main` and each pull request; the kernels and the ports compiled by clang too |
+| The scheduler alone | every kernel and algorithm run on the host under AddressSanitizer; every line run or excluded with its reason, 93.02 % of the branches taken (2026-12-08); random task sets checked against the algorithms |
 | Every interleaving | the lock-free buffers and queues explored exhaustively, weak memory included |
 | Replayable execution | the four ports under Renode, as regression tests |
 | Internal state on hardware | the scheduling traced on a running board, and four boards checked on `main` and each pull request |
@@ -240,7 +242,7 @@ flowchart LR
 
 | Level | Means | What it establishes |
 |---|---|---|
-| Compilation | GitHub Actions, with the developer's GCC and a second one, 14.2, and clang | the examples of the Pico, the Pico 2, the STM32U5 and the STM32U3, on each push to `main` and each pull request; the kernels and the ports also compiled by clang without a warning (`tools/clang_check.sh`) |
+| Compilation | GitHub Actions, with the developer's GCC and a second one, 14.2, and clang | the examples of the Pico, the Pico 2, the STM32U5 and the STM32U3, the NUCLEO-U575ZI-Q's and the RISC-V images by one GCC alone, on each push to `main` and each pull request; the kernels and the ports also compiled by clang without a warning (`tools/clang_check.sh`) |
 | The scheduler alone | the kernel built for the host, with time as a variable and AddressSanitizer watching memory | the three kernels, each under EDF and DM: activations on time, ties in priority order, three wraps of the kernel clock, event-driven tasks, the queue and the slot buffers, (m,k)-firm overload, the power-aware kernel's speeds;<br>every line run or excluded with its reason, branches above a floor (`tools/coverage.py`);<br>random task sets, half of them across the 2^30 wrap, every trace checked against EDF or DM and Spuri's bound, and the power-aware kernel's speeds against a reference of its policies (`tools/differential.py`) |
 | Every interleaving | small models explored exhaustively in CI (`test/model`) | the 3- and 4-slot buffers, the FIFO queue and the suspension of an event-driven task preempted at every access, the slot buffers and Evéquoz's queue between two cores free to reorder;<br>no read mixes two records or goes backwards, every run of the queue is linearizable;<br>faulty variants each model must catch |
 | Replayable execution | Renode and `renode-test` | on the four chips: tasks at their periods, the UART, timer events, the 2^30 wrap;<br>the RP2040's DVFS driver raising the voltage before the frequency;<br>the RP2350's slot buffers and queue between its cores;<br>the STM32U5's idle task in Stop 2, across the wrap too;<br>the STM32U3's clock set-up and DVFS driver against the rules of its reference manual |
@@ -249,9 +251,9 @@ flowchart LR
 
 </details>
 
-On that counter, the outputs of the 1, 20 and 60 ms tasks read 500.02 Hz,
-50.0014 Hz and 16.66713 Hz. The 10 ms output of the timer events reads 100.0031 Hz
-under each of the three kernels ([`docs/rp2040.md`](docs/rp2040.md)).
+On that counter, the outputs of the 1, 20 and 60 ms tasks read 500.02 Hz, 50.0014 Hz and
+16.66713 Hz (2026-09-20). The 10 ms output of the timer events reads 100.0031 Hz
+(2026-09-23) under each of the three kernels ([`docs/rp2040.md`](docs/rp2040.md)).
 
 Later levels have caught bugs that the earlier ones missed. The host test found the
 kernel scheduling by DM while this page said EDF. The models found six bugs in the
@@ -342,12 +344,12 @@ Whether this saves energy depends on the chip. Each chip was measured
 <details>
 <summary>A time base independent of the core, on the RP2040 and the STM32U3</summary>
 
-On the RP2040 the kernel's counter ticks every microsecond, from the reference clock.
-A change of processor frequency does not move it, and the power-aware kernel depends on
+On the RP2040 the kernel's counter ticks every microsecond, from the reference clock. A
+change of processor frequency does not move it, and the power-aware kernel depends on
 that. The STM32U3's timers normally follow the core's clock. Under the power-aware
 kernel they count the MSIK instead, which stays at 12 MHz. On the board, 5.8 million
-speed changes in a minute did not cost the kernel's clock a single microsecond
-([`docs/stm32u3.md`](docs/stm32u3.md)).
+speed changes in a minute, without the kernel, did not cost its timer a single
+microsecond, on 2026-10-11 ([`docs/stm32u3.md`](docs/stm32u3.md)).
 
 </details>
 
@@ -359,11 +361,12 @@ application asks for it, the idle task stops the clocks. When the next event is 
 5 ms away, it sets a low-power timer on the 32.768 kHz crystal to wake 3 ms early, then
 enters Stop 2. The kernel's timer stops too. On waking, the idle task restarts the
 clocks and moves the kernel's timer forward by what the low-power timer counted. The
-UART to the board's Linux keeps receiving. On the board, every task still starts on
-time to the microsecond, and no wake-up has been late
+UART to the board's Linux keeps receiving. In three hours on the board (2026-09-27),
+every task still started on time to the microsecond, and no wake-up was late
 ([`docs/stm32u5.md`](docs/stm32u5.md)). On a NUCLEO-U575ZI-Q at 3.3 V on its SMPS, a
-Power Profiler Kit II measured about 7 µA in Stop 2, against 6.2 mA in Sleep. The
-STM32U3 port has an idle task in Stop 2 too ([`docs/stm32u3.md`](docs/stm32u3.md)).
+Power Profiler Kit II measured about 7 µA in Stop 2, against 6.2 mA in Sleep
+(2026-10-03). The STM32U3 port has an idle task in Stop 2 too
+([`docs/stm32u3.md`](docs/stm32u3.md)).
 
 </details>
 
