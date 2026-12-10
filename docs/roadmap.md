@@ -501,7 +501,7 @@ and, from "Not in 0.1", #18, #19 and #20. The items done are kept below, under D
 
 ### Issues closed
 
-- **OpenSSF Scorecard on the repository, 2026-12-10.** `scorecard.yml` runs
+- **OpenSSF Scorecard on the repository (#164), 2026-12-10.** `scorecard.yml` runs
   `ossf/scorecard-action` on each push to `main`, each week and by hand; a change of the
   ruleset of `main` fires no event, and the next run scores it. Its alerts land in the
   Security tab, and its results are published (`publish_results: true`) to the OpenSSF's
