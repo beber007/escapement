@@ -200,6 +200,7 @@ run: $(BUILDS:%=$(BUILD)/test_scheduler_%) $(IPC:%=$(BUILD)/test_ipc_%)
 	                              ./$(BUILD)/test_scheduler_$$b simbehind && \
 	                              ./$(BUILD)/test_scheduler_$$b excessrelease && \
 	                              ./$(BUILD)/test_scheduler_$$b simlate && \
+	                              ./$(BUILD)/test_scheduler_$$b excesswrap && \
 	                              ./$(BUILD)/test_scheduler_$$b wraptiezombie || exit 1;; esac; \
 	   case $$b in pa_edfstar|pa_dra|pa_drote|pa_edfstar_u3|pa_dra_u3|pa_drote_u3) ./$(BUILD)/test_scheduler_$$b wraptie || exit 1;; esac; \
 	   case $$b in soft_edf|soft_edf_wcet) ./$(BUILD)/test_scheduler_$$b firmoverloadshare && \
