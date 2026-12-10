@@ -2,10 +2,11 @@
 # LICENSE at the root of this repository.
 #
 # The RP2350 port on a platform of our own (escapement_pico2.repl), the checks of
-# escapement_pico.robot that its examples allow. The platform acknowledges every clock
-# switch and every reset without checking them: these tests say that the kernel runs and
-# schedules on a Cortex-M33 with the timer, the UART and the GPIO of the RP2350, not that
-# the clocks are programmed right, which only the board can say.
+# escapement_pico.robot that its examples allow, and checks of its own. The platform
+# acknowledges every clock switch without checking it; its RESET_DONE follows what is
+# written to RESET, and only TIMER0 starts in reset: these tests say that the kernel
+# runs and schedules on a Cortex-M33 with the timer, the UART and the GPIO of the
+# RP2350, not that the clocks are programmed right, which only the board can say.
 *** Settings ***
 Suite Setup                   Setup
 Suite Teardown                Teardown
@@ -19,6 +20,7 @@ Resource                      ${RENODEKEYWORDS}
 
 *** Variables ***
 ${EXAMPLE}                    ${CURDIR}/../../Escapement/CORTEX-Mx/RP2350/Examples/pico2
+${SLEEP_GATE}                 ${EMPTY}
 ${MONITOR}                    p = r'${CURDIR}'; import sys; p in sys.path or sys.path.insert(0, p); import rp2350_exclusive_monitor as m
 
 *** Keywords ***
@@ -71,6 +73,36 @@ Read Word
     RETURN                    ${value}
 
 *** Test Cases ***
+The sleep gate releases the timer the bootrom left in reset
+    [Documentation]           IdlePico2 built with make SLEEP_GATE=1, its idle task in SLEEP.
+    ...                       The platform's RESET_DONE reads TIMER0 in reset until it is
+    ...                       released through RESETS (the timer model itself counts
+    ...                       regardless): OSInitSleepGate, run first, must write that
+    ...                       release where the RP2350 has RESETS before it waits on it
+    ...                       (#165). Its task of period 100 ms and its timer event 40 ms on
+    ...                       must then run. Skipped on an image built without the gate,
+    ...                       but failed when run with --variable SLEEP_GATE:1, as the CI's
+    ...                       variant built for it does.
+    Load Escapement           IdlePico2
+    ${found}  ${_}=           Run Keyword And Ignore Error  Execute Command  sysbus GetSymbolAddress "OSInitSleepGate"
+    IF  $found != "PASS" and '${SLEEP_GATE}' == '1'
+        Fail                  IdlePico2 built without SLEEP_GATE=1, though SLEEP_GATE:1 was given
+    END
+    Skip If                   $found != "PASS"  IdlePico2 built without SLEEP_GATE=1
+    ${results}=               Execute Command  sysbus GetSymbolAddress "Results"
+    ${results}=               Convert To Integer  ${results.strip()}
+    # The gate launches core 1 first, which under Renode takes a part of the run that
+    # varies with the host: the run goes on by half seconds until five instances and four
+    # events are counted, 6 s at most.
+    FOR  ${step}  IN RANGE  12
+        Execute Command       emulation RunFor "0.5"
+        ${instances}=         Read Word  ${results + 4}
+        ${events}=            Read Word  ${results + 12}
+        IF  ${instances} >= 5 and ${events} >= 4  BREAK
+    END
+    Should Be True            ${instances} >= 5  ${instances} instances in 6 s, not 5
+    Should Be True            ${events} >= 4  ${events} events in 6 s, not 4
+
 The probe task runs every millisecond
     [Documentation]           TaskLEDPico2 toggles GPIO 4 from a task of period 1000 ticks of
     ...                       the 1 us timer: a 500 Hz square wave, 1 ms high, 1 ms low.

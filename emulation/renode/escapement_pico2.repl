@@ -10,7 +10,8 @@
 //
 // Those blocks keep what is written, through the atomic aliases of the chip (+0x1000 XOR,
 // +0x2000 set, +0x3000 clear), and read the bits the code waits for as set: the crystal
-// stable, the PLL locked, every clock switch acknowledged, every block out of reset. So
+// stable, the PLL locked, every clock switch acknowledged; RESET_DONE follows what is
+// written to RESET, and only TIMER0 starts in reset (#165). So
 // this platform checks that the code runs and schedules, not that it programs the clocks
 // right: a wrong divider or a missing wait would pass here, and only the board tells.
 // Core 1, with its own NVIC, starts halted; the SIO model plays the bootrom's part of its
@@ -100,17 +101,24 @@ else:
     regs[r] = [request.Value, v ^ request.Value, v | request.Value, v & ~request.Value][(request.Offset >> 12) & 3] & 0xFFFFFFFF
 '''
 
-// RESETS: RESET_DONE reads every block out of reset.
+// RESETS: every block out of reset but TIMER0 (bit 23), which the port must release
+// itself, as after a power-on (Escapement_Timer.c, Escapement_TimerEvent.c,
+// Escapement_SleepGate.c); the chip's bootrom leaves more blocks in reset than that.
+// RESET_DONE reads each block out of reset as soon as RESET releases it; the timer
+// model counts regardless.
 resets: Python.PythonPeripheral @ sysbus 0x40020000
     size: 0x4000
     initable: true
     script: '''
 if request.IsInit:
-    regs = {}
-    ready = {0x8: 0xFFFFFFFF}
+    regs = {0x0: 1 << 23}
+    ready = {}
 elif request.IsRead:
     r = request.Offset & 0xFFF
-    request.Value = regs.get(r, 0) | ready.get(r, 0)
+    if r == 0x8:
+        request.Value = ~regs.get(0x0, 0) & 0x1FFFFFFF
+    else:
+        request.Value = regs.get(r, 0) | ready.get(r, 0)
 else:
     r = request.Offset & 0xFFF
     v = regs.get(r, 0)

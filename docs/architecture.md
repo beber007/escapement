@@ -202,15 +202,16 @@ checks them. Each is described below.
   the Pico that are not benches, plus `ThreeSlotCoresPico2`, `FIFOCoresPico2` and
   `LitmusPico2`. They run under Renode on a platform of our own (`emulation.md`). That
   covers the 2^30 wrap of the kernel clock, both slot buffers between the two cores and
-  the queue between them. `IdlePico2`, `SleepPico2`, `StackGuardPico2`, `LposcPico2`,
-  `DormantPico2` and the three variants of the latter (`DormantCalAsleepPico2`,
-  `AwakeCalAsleepPico2`, `RoscCalAsleepPico2`) are for the board only. Renode shows that
-  the examples it runs schedule, not that the clocks are programmed right. A Pico 2
-  showed the clocks right on 2026-09-28, and the bench checks them. Its clocks, the
-  periods on a frequency counter, the UART and the 2^30 wrap on the board are in
-  `rp2040.md`, "The Pico 2 on the board". The power-aware kernel is not ported.
-  The same port runs on the RP2350's Hazard3 RISC-V cores, through the layer under
-  `Escapement/RISC-V/` (`riscv.md`).
+  the queue between them, and `IdlePico2` built with `SLEEP_GATE=1`, for its gate's
+  release of the timer (#165). `IdlePico2` otherwise, `SleepPico2`, `StackGuardPico2`,
+  `LposcPico2`, `DormantPico2` and the three variants of the latter
+  (`DormantCalAsleepPico2`, `AwakeCalAsleepPico2`, `RoscCalAsleepPico2`) are for the
+  board only. Renode shows that the examples it runs schedule, not that the clocks are
+  programmed right. A Pico 2 showed the clocks right on 2026-09-28, and the bench checks
+  them. Its clocks, the periods on a frequency counter, the UART and the 2^30 wrap on
+  the board are in `rp2040.md`, "The Pico 2 on the board". The power-aware kernel is not
+  ported. The same port runs on the RP2350's Hazard3 RISC-V cores, through the layer
+  under `Escapement/RISC-V/` (`riscv.md`).
 - **STM32U5** (the STM32U585 of the Arduino UNO Q): Cortex-M33, port under
   `Escapement/CORTEX-Mx/STM32U5/`. It was written anew on 2026-09-25, after the model of
   the RP2350 port. The clocks run at 160 MHz from the board's 16 MHz crystal. TIM2

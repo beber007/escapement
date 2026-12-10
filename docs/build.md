@@ -91,8 +91,9 @@ are chosen on the command line (`architecture.md`):
 | `SMPS=1` | `nucleo-u575` | the STM32U575's SMPS rather than its LDO |
 
 On the command line, a `SCHEDULER` or a `POWER` given by another name is refused (#92).
-Each Makefile comments other options, for the bench alone (`SLEEP_GATE`, `NOHSE`, `MHZ`
-and more).
+Each Makefile comments other options, for the bench alone (`NOHSE`, `MHZ` and more).
+The Pico's and the Pico 2's take `SLEEP_GATE`, for the bench too; the CI builds it for
+the Pico 2 alone, to run `IdlePico2` under Renode (#165).
 
 `make KERNEL=PA bench` builds the two benches of the Pico, `BenchDVFSPico` and
 `BenchVregPico`. `make bin` adds raw binaries of the examples.
@@ -116,9 +117,9 @@ end late (`SoakU5.c`).
 > those made for a board:
 >
 > - `FourSlotCoresPico`, `SleepPico`, `SuspendPico` and the four benches of the Pico;
-> - `IdlePico2`, `SleepPico2`, `DormantPico2`, `LposcPico2`, `StackGuardPico2`,
->   `LatencyPico2` and `SuspendPico2`, and every image of the Pico 2's RISC-V cores
->   (`riscv.md`);
+> - `IdlePico2` unless built with `SLEEP_GATE=1`, `SleepPico2`, `DormantPico2`,
+>   `LposcPico2`, `StackGuardPico2`, `LatencyPico2` and `SuspendPico2`, and every image
+>   of the Pico 2's RISC-V cores (`riscv.md`);
 > - `StackGuardU5`;
 > - `ClockU3`, `StackGuardU3`, `BenchDVFSU3` and `DVFSU3Flash` (`DVFSU3Short` and
 >   `BenchDVFSU3Short` run in their place).

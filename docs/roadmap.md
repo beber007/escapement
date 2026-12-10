@@ -501,6 +501,20 @@ and, from "Not in 0.1", #18, #19 and #20. The items done are kept below, under D
 
 ### Issues closed
 
+- **The RP2350's sleep gate releases TIMER0 through its own RESETS (#165), 2026-12-10.**
+  `OSInitSleepGate` wrote and waited on `0x4000C000`, the RP2040's base of RESETS, where
+  the rest of the RP2350's port has `0x40020000`: it never released the timer a power-on
+  leaves in reset. The fault came with the fix of 2026-10-11 (4d9b4da) that had the gate
+  release the timer; no board has run it: IdlePico2 built with `SLEEP_GATE=1` was last
+  measured on 2026-10-04, and the board checks do not run it. What the board would read
+  at that address was not checked. IdlePico2 now calls the gate first, so that the gate
+  meets TIMER0 in reset. The Pico 2's Renode platform reads TIMER0 in reset in
+  RESET_DONE until it is released, and a test runs IdlePico2 built with `SLEEP_GATE=1`
+  (a new variant of the CI's RP2350 emulation): under Renode it failed on `main`'s base,
+  its wait never ending on an address with no RESETS, and fails with the write that
+  releases the timer taken out. Only IdlePico2's images built with `SLEEP_GATE=1`
+  change.
+
 - **The power-aware kernel's timer handler split into its parts (#162), 2026-12-10.**
   `_OSTimerInterruptHandler` of `EscapementHardPA.c` had grown to some 310 lines, the
   four power policies mixed in it. Its parts are now five static functions, inlined:
