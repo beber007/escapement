@@ -495,11 +495,26 @@ until then became these issues:
 | 14. Noticing an overrun as it happens | #17 |
 | 2 and 3. The power-aware kernel and DVFS on the RP2350 | #23, reopened on 2026-11-05 |
 
-and, from "Not in 0.1", #18, #19 and #20. The items done are kept below, under Done.
+and, from "Not in 0.1", #18, #19 (done; its fuzzing dropped at the review of the open
+issues, 2026-11-29, `differential.py` already drawing the signals at random) and #20.
+The items done are kept below, under Done.
 
 ## Done
 
 ### Issues closed
+
+- **Every small task set run, beside the random ones (#19), 2026-12-10.**
+  `tools/exhaustive.py` runs every pair of a periodic task, of period 2 to 10, and an
+  event-driven task signalled once, of workload 2 to 4, from 0 and across the wraparound
+  at each periodic release and at the signal: 24,304 sets a build, each checked by
+  `differential.check()`. Of the two faults that 300 random sets missed on 2026-10-10,
+  EDF*'s release times unshifted at the wraparound shows on such pairs; the other was
+  the reference's and has no effect since #116, whose own fault, DRA's excess lost at a
+  signal, stands for it and shows on them too. A new job of the CI runs `pa_edfstar`,
+  `pa_dra` and `pa_drote`, then `--mutants` puts each fault back and must see it caught
+  under DRA and DR_OTE. On home, on 2026-12-10, the 13 EDF builds held every trace
+  (`--all`, 18 min 38 s); the CI's three took 4 min 18 s, the mutants 1 min 47 s
+  (`docs/method.md`, "Every small task set").
 
 - **OpenSSF Scorecard on the repository (#164), 2026-12-10.** `scorecard.yml` runs
   `ossf/scorecard-action` on each push to `main`, each week and by hand; a change of the

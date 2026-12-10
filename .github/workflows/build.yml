@@ -320,6 +320,24 @@ jobs:
       - name: The README's figures of how it schedules, as the kernels draw them now
         run: python3 -O tools/host_figures.py --self-test --check
 
+  host-exhaustive:
+    # Every small task set within the bounds of tools/exhaustive.py, beside the random
+    # ones of the job above (#19); then each of the two faults it is there for, put
+    # back in a copy of the kernel, must fail it.
+    name: Kernel on the host, every small task set
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build the power-aware kernel under EDF*, DRA and DR_OTE
+        run: |
+          make -C test/host -j4 build/test_scheduler_pa_edfstar \
+            build/test_scheduler_pa_dra build/test_scheduler_pa_drote
+      - name: Every pair of a periodic and an event-driven task within the bounds
+        run: python3 tools/exhaustive.py
+      - name: Each fault the bounds were set for caught
+        run: python3 tools/exhaustive.py --mutants
+
   clang:
     # A third compiler for the kernels and the ports, compiled for each Cortex-M as the
     # images are, not linked; any warning fails.
@@ -693,7 +711,7 @@ jobs:
     name: build
     if: always()
     needs: [examples, riscv, board-images, second-compiler, second-compiler-run, tools,
-            encoding, analysis, host-scheduler, clang, coverage, models,
+            encoding, analysis, host-scheduler, host-exhaustive, clang, coverage, models,
             emulation-rp2350, emulation-stm32u5, emulation-stm32u3, emulation-rp2040]
     runs-on: ubuntu-26.04
     timeout-minutes: 5

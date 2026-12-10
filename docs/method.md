@@ -40,7 +40,9 @@ the fifth still goes through a debugger, and that turned out to matter: see the
   - the processor never idles while work waits;
   - every instance ends once its work is done, and by its deadline;
   - under EDF, each response stays within the bound of Spuri's response time analysis
-    (`tools/response_times.py`).
+    (`tools/response_times.py`);
+- since 2026-12-10, every small task set within bounds, checked the same way
+  (`tools/exhaustive.py`, "Every small task set" below).
 
 Kernels made wrong on purpose fail the differential test within the first few task sets
 of each build. They are: an order reversed (EDF's or DM's), arrivals sorted the wrong
@@ -838,6 +840,55 @@ on the idle task of `soft_edf`; each was seen to pass first. The fault would be 
 test's, not a kernel's: no kernel prints this field. The self-test's own trace of
 `hard_edf`, written by hand, had its task at speed 2, where the build prints 0. It now
 has 0, as the kernel's trace. The self-test catches 30 faulty traces.
+
+### Every small task set (#19)
+
+`tools/differential.py` draws its task sets at random, 300 a build. On 2026-10-10 that
+missed two faults, which sets drawn beyond the 300 caught (`KEPT`): EDF*'s release times
+left unshifted in the ready queue at the wraparound, which broke a tie between equal
+deadlines the wrong way (set 1200 of `pa_dra`); and a periodic release and a signal of
+the same instant (set 19989). Ties and instants that coincide are what a draw rarely
+makes, and what an enumeration of small sets covers.
+
+The second fault was the reference's, not the kernel's. Since #116 (2026-12-03), each
+release brings DRA's simulation up to date before it sets the server's deadline, in the
+kernel and in the reference, and the order of the releases of one pass no longer counts:
+on 2026-12-10 the reference made to serve them in one pass again still passed the whole
+of `differential.py`, set 19989 included. The fault of the kernel it stands for is
+#116's: the simulation brought up to date after the server's deadline moves, at a
+signal, which loses the server's excess.
+
+Both faults show on two tasks, as cut down on 2026-12-10. Set 1200, cut down while the
+first fault still failed it, kept five tasks. Set 148 of seed 1 of `pa_dra`, the first
+of the 300 random sets to catch #116's fault, kept a periodic task of period 487 and an
+event-driven one. Grids of a periodic and an event-driven task then found each on short
+periods: `P(6,9,9,6)` and `E(1,4,[5])`, the wraparound at the first tick, for the first;
+`P(5,10,10,5)` and `E(1,2,[14])` for the second. `tools/exhaustive.py` runs every pair
+within the bounds below. On 2026-12-10, with periods up to 8 they caught neither fault,
+up to 9 the first, and up to 10 both, under DRA and DR_OTE alike:
+
+- a periodic task of period 2 to 10, deadline 1 to its period, WCET 1 to its deadline,
+  each instance taking its WCET;
+- an event-driven task of workload 2 to 4, taking 1, signalled once, from 0 to twice the
+  period less one;
+- the pair schedulable by density;
+- each run from 0, and across the wraparound at each periodic release after 0 up to the
+  signal, the tick before it, the tick after, at the first tick, and at the signal.
+
+That makes 24,304 sets a build, each checked by `differential.check()`, the speeds
+included. On 2026-12-10, on home, an Apple M1 of 8 cores, the 13 builds of
+`differential.py` that schedule by EDF or EDF* (`--all`) held every trace, in
+18 min 38 s. The CI runs `pa_edfstar`, `pa_dra` and `pa_drote`: 4 min 18 s on home with
+8 workers, `pa_dra` alone 1 min 48 s with 4. Then `--mutants` puts each fault back in a
+copy of the kernel, and the sets must fail it under DRA and under DR_OTE, the set that
+fails it holding on the kernel as it is: each is caught, in 1 min 47 s on home, the
+builds included. #116's fault is put back on the path of a signal only: the release from
+the arrival queue served late, the other path #116 fixed, takes a second signal, which
+the bounds leave out.
+
+What the bounds leave out: more than two tasks, more than one signal, a task that takes
+less than its WCET, the deadline-monotonic builds and the soft kernel's (m,k)-firm
+tasks. `differential.py` keeps drawing those.
 
 ## The mutant campaigns, by date
 
