@@ -271,6 +271,8 @@ jobs:
         run: sh tools/check_options.sh
       - name: Each image, made alone, builds the objects it links
         run: sh tools/check_prerequisites.sh
+      - name: The code the kernels and the ports share has not drifted apart
+        run: python3 tools/check_shared.py && python3 tools/check_shared.py --self-test
 
   encoding:
     name: Tracked files are UTF-8

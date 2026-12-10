@@ -245,6 +245,9 @@ sh tools/check_options.sh            # each example's Makefile refuses an option
                                      # (CORTEX-Mx/Options.mk, #86, #92, #96, #91)
 sh tools/check_prerequisites.sh      # each image, made alone, builds the objects it
                                      # links, as make -j needs (#98)
+python3 tools/check_shared.py        # the kernels' shared FIFO and slot-buffer code, and
+                                     # the functions the ports share, still identical
+                                     # (#161); --self-test, each rule caught
 
 # Static analysis (run by the CI): cppcheck over each port, GCC's -fanalyzer per Cortex-M
 sh tools/cppcheck.sh
@@ -264,10 +267,17 @@ Emulation under Renode: `docs/emulation.md` and `emulation/renode/RP2040.md`. Th
   its images byte for byte identical: compare `arm-none-eabi-objcopy -O binary` outputs
   against those of `main`.
 - The three kernels (`EscapementHard.c`, `EscapementSoft.c`, `EscapementHardPA.c`) share
-  their FIFO queue and slot-buffer code: a fix to one goes to all three. Likewise the
-  RP2040 and RP2350 ports share the logic of their timer, timer events, UART and core 1
-  launch, and their examples: a fix to one goes to both. The STM32U5 port shares the
-  timer events, the UART and the examples of the RP2350: a fix there goes to it too.
+  their FIFO queues and slot-buffer code: a fix to one goes to all three. Likewise the
+  RP2040 and RP2350 ports share the logic of their timer, timer events, UART, sleep gate
+  and core 1 launch, and their examples: a fix to one goes to both. The STM32U5 port
+  shares the timer events, the UART and the examples of the RP2350: a fix there goes to
+  it too. The STM32U3 shares most of the STM32U5's port: a fix to one goes to the other.
+  `tools/check_shared.py` fails when the kernels' shared code differs, or a function of
+  its list, the functions these ports share in their timer, its trace and its measure of
+  the cost, their timer events, UART and sleep gate, and the STM32U3's copies of the
+  STM32U5's; it does not compare the macros they use, the #if around them, the functions
+  that differ by a line, such as OSEnqueueUART, nor core 1's launch and the examples. A
+  function that comes to be shared joins its list.
 - A result stated in the docs is a measured one, with its date; one that did not
   reproduce is said so, not quietly replaced (`docs/method.md`).
 
