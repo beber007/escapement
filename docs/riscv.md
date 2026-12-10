@@ -38,7 +38,7 @@ layer:
 | Registers saved on an interrupt | eight, by the hardware | all that a call does not keep, by the handler |
 | LL/SC | `LDREX`/`STREX` | `lr.w`/`sc.w` |
 | LL/SC of a byte | `LDREXB`/`STREXB` | `lr.w`/`sc.w` on the word that holds it |
-| Stack guard | MSPLIM | a PMP region of 1 KB, no access |
+| Stack guard | MSPLIM, core 0's stack | a PMP region of 1 KB, no access, core 0's stack |
 | Start from SRAM | the debugger resumes at 0x20000000 | the bootrom boots an IMAGE_DEF |
 
 The Hazard3 has its own interrupt controller, Xh3irq (RP2350 datasheet, 3.8.6). Its

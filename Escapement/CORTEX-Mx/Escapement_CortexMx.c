@@ -141,21 +141,25 @@ void _OSResetHandler(void)
   for (pulDest = &_bss; pulDest < &_ebss; )
      *(pulDest++) = 0;
   #if defined(CORTEX_M33)
-     /* The one stack grows down from below the blocks OSMalloc hands out toward the
-     ** globals, which end at _ebss. ARMv8-M checks the main stack pointer against MSPLIM
-     ** on every change of it, and faults (UsageFault STKOF, a HardFault here) rather than
-     ** write below it: an overflow stops the image instead of corrupting the kernel's
-     ** variables unseen. MSPLIM ignores its three low bits; _ebss is taken up to 8. */
+     /* Core 0's stack grows down from below the blocks OSMalloc hands out toward the
+     ** globals, which end at _ebss. ARMv8-M checks the main stack pointer against
+     ** MSPLIM on every change of it, and faults (UsageFault STKOF, a HardFault here)
+     ** rather than write below it: an overflow stops the image instead of corrupting
+     ** the kernel's variables unseen. MSPLIM ignores its three low bits; _ebss is taken
+     ** up to 8. On the RP2350 the port sets no limit for the stack given to core 1
+     ** (OSLaunchCore1). */
      __asm volatile ("MSR MSPLIM, %0" :: "r" (((UINT32)&_ebss + 7) & ~7u) : "memory");
   #elif defined(CORTEX_M0)
-     /* The Cortex-M0+ has no stack limit, but the RP2040's has an MPU of 8 regions: one,
-     ** no access and no execution, over the 1 KB the linker script keeps between the
-     ** globals and the stack, faults the first store of a stack run past its end. A frame
-     ** of 1 KB or more may step over it, and GCC may make one by inlining a function
-     ** into itself. Every other address keeps the default map (PRIVDEFENA), the kernel
-     ** and its tasks running privileged. HFNMIENA left at 0 turns the MPU off at the
-     ** HardFault's priority: its stacking lands in the region, not in the globals, and
-     ** the core runs the handler rather than lock up (on the Pico, 2026-10-05). */
+     /* The Cortex-M0+ has no stack limit, but the RP2040's has an MPU of 8 regions:
+     ** one, no access and no execution, over the 1 KB the linker script keeps between
+     ** the globals and the stack, faults an access into it below the HardFault's
+     ** priority. A frame of about 1 KB or more, an interrupt's stacking below it
+     ** included, may write below it without touching it, and GCC may make one by
+     ** inlining a function into itself. Core 1's stack has no guard. Every other
+     ** address keeps the default map (PRIVDEFENA), the kernel and its tasks running
+     ** privileged. HFNMIENA left at 0 turns the MPU off at the HardFault's priority:
+     ** its stacking lands in the region, not in the globals, and the core runs the
+     ** handler rather than lock up (on the Pico, 2026-10-05). */
      extern UINT32 _OSStackGuard;
      #define MPU_CTRL *((volatile UINT32 *)0xE000ED94)
      #define MPU_RNR  *((volatile UINT32 *)0xE000ED98)

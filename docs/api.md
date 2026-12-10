@@ -514,9 +514,14 @@ or a slot buffer, and signals the task that does the rest.
 `OSMalloc(size)` allocates for good, and only before `OSStartMultitasking`. It draws
 from `OSMALLOC_INTERNAL_HEAP_SIZE` bytes set in `Escapement_Config.h`, and the queues,
 buffers, events and tasks take their memory from it. The stack takes all the RAM left.
-A stack that reaches the globals faults: MSPLIM on the Cortex-M33, a region of the MPU
-over the 1 KB kept below the stack on the Cortex-M0+, which a frame of 1 KB or more
-steps over. There is no `free` and no C library: the code is built freestanding.
+Core 0's stack, if it reaches the globals, faults: MSPLIM on the Cortex-M33, a region of
+the MPU over the 1 KB kept below the stack on the Cortex-M0+. On the Hazard3 cores a
+region of the PMP covers the 1 KB their own linker script keeps, and a store into it
+faulted (on the Pico 2, 2026-11-05), but no stack had been run past its end there by
+2026-12-10. A region catches only the accesses that land in it: a frame of about 1 KB or
+more, an interrupt's stacking below it included, may write below it unseen. On the
+RP2040 and the RP2350, the stack given to core 1 has no guard. There is no `free` and no
+C library: the code is built freestanding.
 
 ## On the Pico
 

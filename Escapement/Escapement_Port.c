@@ -139,10 +139,18 @@ void FinalizeContextSwitchPreparation(void)
 **  (1) Code size is definitively smaller and faster compared to the usual thread-safe
 **      malloc/free pair;
 **  (2) A stack overflow does not corrupt the allocated blocks, which lie above the
-**      stack. It does reach the globals below it: on the Cortex-M33, MSPLIM makes it
-**      fault there instead (_OSResetHandler), as the PMP makes it on the Hazard3
-**      (Escapement_RISCV.c); the Cortex-M0+ has no such limit, and
-**      writes over them unseen. ZottaOS's comment claimed no corruption at all;
+**      stack. It does reach the globals below it. Core 0's stack is guarded there: on
+**      the Cortex-M33 by MSPLIM, which faults as the stack grows below it
+**      (_OSResetHandler, Escapement_CortexMx.c); on the RP2040, a Cortex-M0+ without
+**      such a limit, by a region of the MPU over the 1 KB the linker script keeps
+**      below the stack, which faults an access into it below the HardFault's priority
+**      (StackGuardPico, on the Pico on 2026-10-05). On the Hazard3 cores a region of
+**      the PMP covers the 1 KB their linker script keeps (Escapement_RISCV.c): a store
+**      into it faulted (on the Pico 2 on 2026-11-05), but no stack had been run past
+**      its end there by 2026-12-10. A region catches only the accesses that land in
+**      it: a frame of about 1 KB or more, an interrupt's stacking below it included,
+**      may write below it unseen. On the RP2040 and the RP2350, core 1's stack has no
+**      guard. ZottaOS's comment claimed no corruption at all;
 **  (3) The run-time stack occupies its largest possible size.
 **
 ** OSMalloc: This function can only be used while the main function is active. Allocation

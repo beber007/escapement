@@ -384,10 +384,10 @@ The power-aware kernel scales the frequency and the voltage
     Should Be Equal As Integers  ${speeds}  6
 
 The MPU stops a stack run past its end
-    [Documentation]           StackGuardPico overflows the one stack on purpose, 512 bytes a
-    ...                       level. The region of the MPU over the 1 KB between the globals
+    [Documentation]           StackGuardPico overflows core 0's stack on purpose, 512 bytes
+    ...                       a level. The region of the MPU over the 1 KB between the globals
     ...                       and the stack must stop it before it writes any global: Sentinel,
-    ...                       the last of them, keeps its value, and the core end in a fault
+    ...                       the last of them, keeps its value, and the core ends in a fault
     ...                       handler: HardFault on the Pico (2026-10-05), MemManage under
     ...                       Renode, which ARMv6-M does not have.
     Load Escapement           StackGuardPico

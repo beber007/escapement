@@ -66,13 +66,16 @@ void _OSResetHandler(void)
   // cppcheck-suppress comparePointers
   for (pulDest = &_bss; pulDest < &_ebss; )
      *(pulDest++) = 0;
-  /* The stack's guard, as the MPU makes one on the RP2040: PMP region 0, NAPOT over the
-  ** 1 KB the linker script keeps between the globals and the stack, no access. A PMP
-  ** region binds machine mode only if locked, which only a reset undoes; the Hazard3's
-  ** PMPCFGM0 binds it without the lock (RP2350 datasheet, Hazard3, PMPCFGM0). The other
-  ** regions are left as the bootrom set them. pmpaddr0 reads back its two low bits
-  ** cleared, yet the region is the whole 1 KB: on the Pico 2 a store to its first and
-  ** last words faulted, one on each side of it did not (2026-11-05). */
+  /* The stack's guard, as the MPU makes one on the RP2040: PMP region 0, NAPOT over
+  ** the 1 KB the linker script keeps between the globals and the stack, no access. A
+  ** PMP region binds machine mode only if locked, which only a reset undoes; the
+  ** Hazard3's PMPCFGM0 binds it without the lock (RP2350 datasheet, Hazard3,
+  ** PMPCFGM0). The other regions are left as the bootrom set them. pmpaddr0 reads back
+  ** its two low bits cleared, yet the region is the whole 1 KB: on the Pico 2 a store
+  ** to its first and last words faulted, one on each side of it did not (2026-11-05);
+  ** no stack had been run past its end on these cores by 2026-12-10. As on the RP2040,
+  ** a frame of about 1 KB or more, an interrupt handler's stacking below it included,
+  ** may write below it without touching it, and core 1's stack has no guard. */
   __asm volatile ("csrw pmpaddr0, %0" ::
                   "r"(((UINT32)&_OSStackGuard | (1024u / 2 - 1)) >> 2) : "memory");
   __asm volatile ("csrc pmpcfg0, %0" :: "r"(0xFFu) : "memory");

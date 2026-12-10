@@ -193,7 +193,10 @@ checks them. Each is described below.
   the target of the power-aware kernel, with the project's own DVFS driver
   (`power-aware.md`). The Cortex-M0+ has no stack limit. Since 2026-10-05, a region of
   its MPU, with no access, covers 1 KB that the linker script keeps between the globals
-  and the stack. An overflow ends in the HardFault handler (`StackGuardPico`).
+  and the stack. An overflow of core 0's stack ends in the HardFault handler
+  (`StackGuardPico`), unless a frame of about 1 KB or more, an interrupt's stacking
+  below it included, writes below the region without touching it; core 1's stack has
+  no guard (`api.md`, "Memory").
 - **Raspberry Pi RP2350** (Pico 2): Cortex-M33, port under
   `Escapement/CORTEX-Mx/RP2350/`. It was transposed from the RP2040 port on 2026-09-24:
   the clocks at 150 MHz, TIMER0 with its tick from the TICKS block, 52 interrupts, the
@@ -241,15 +244,16 @@ checks them. Each is described below.
   Cortex-M3/M4 path, under `CORTEX_M33`. The registers to save are the same. The frame
   with the floating-point unit left off is the same too, as are `LDREX`/`STREX`/`CLREX`.
   It is built without the floating-point unit (`-mcpu=cortex-m33+nofp`). Since
-  2026-10-04, the port sets MSPLIM to the end of the globals. A stack that grows into
-  them then faults instead of overwriting them, as a Pico 2 and the UNO Q showed
-  (`StackGuardPico2`, `StackGuardU5`, roadmap, "A stack that faults"). The errata of the
-  core itself were read on 2026-09-26. Arm's notice (SDEN-756493, v9.0, April 2018)
-  leaves only 1080541 open in r0p4, the STM32U585's core. That one concerns the MPU,
-  which the port does not use. The errata of the context switch, 851802, 937163 and
-  1015127 among them, are fixed by r0p4. The RP2350's core is r1p0. That version of the
-  notice predates it. The current one, which would cover it, is not publicly available.
-  The RP2350 datasheet lists no erratum of the core.
+  2026-10-04, the port sets MSPLIM to the end of the globals. Core 0's stack, if it
+  grows into them, then faults instead of overwriting them, as a Pico 2 and the UNO Q
+  showed (`StackGuardPico2`, `StackGuardU5`, roadmap, "A stack that faults"); on the
+  RP2350, core 1's has no limit. The errata of the core itself were read on 2026-09-26.
+  Arm's notice (SDEN-756493, v9.0, April 2018) leaves only 1080541 open in r0p4, the
+  STM32U585's core. That one concerns the MPU, which the port does not use. The errata
+  of the context switch, 851802, 937163 and 1015127 among them, are fixed by r0p4. The
+  RP2350's core is r1p0. That version of the notice predates it. The current one, which
+  would cover it, is not publicly available. The RP2350 datasheet lists no erratum of
+  the core.
 - **ARM Cortex-M0 / M3 / M4**: the generic layer under `Escapement/CORTEX-Mx/`. The
   Cortex-M33 takes its Cortex-M3/M4 path. The STM32 ports it served were removed one
   after the other:
