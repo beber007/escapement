@@ -501,6 +501,19 @@ and, from "Not in 0.1", #18, #19 and #20. The items done are kept below, under D
 
 ### Issues closed
 
+- **The ports reach PRIMASK and the NVIC through the shared helpers, and a check keeps
+  the shared code identical (#161), 2026-12-10.** The RP2040, the STM32U5 and the
+  STM32U3 masked the interrupts and set the NVIC by hand, and the RP2350's sleep gate
+  defined the NVIC's registers again, where the rest of the RP2350's port called the
+  helpers of `Escapement_CortexMx.h`. The ports' drivers and the Cortex-M0's emulated
+  SCs call them now, and the RP2040 defines `OS_NVIC_PRIORITY_BITS`. The STM32's
+  priority bytes are still written one by one, and the examples keep their own NVIC
+  registers. Every image is byte for byte that of `main`: 395 images, and 123 under
+  `TRACE=1`. `tools/check_shared.py` fails in the CI when the code the three kernels
+  share differs, or one of 66 functions that 11 pairs of port files share, signature and
+  body, comments out and blanks made one. Core 1's launch and the examples are not
+  compared.
+
 - **The dates of history taken out of the code's comments (#160), 2026-12-10.** The
   comments of the kernels, the ports and the examples had grown into a log of reviews,
   audits and code gone. The dates of the reviews and audits, and of code since changed,
