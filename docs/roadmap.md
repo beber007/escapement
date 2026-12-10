@@ -503,6 +503,19 @@ The items done are kept below, under Done.
 
 ### Issues closed
 
+- **A security policy, and the workflows' actions pinned by commit (#170), 2026-12-10.**
+  The first run of Scorecard on `main`, 2026-12-10, scored 5.8, Security-Policy 0 and
+  Pinned-Dependencies 1. `SECURITY.md` says how to report a vulnerability privately,
+  through GitHub's private vulnerability reporting, which the user turned on that day,
+  which versions take fixes, and what counts as one in a kernel whose tasks run
+  privileged. Every action of `build.yml`, `codeql.yml` and `ci-image.yml` is now pinned
+  by its commit, the version in a comment, as `scorecard.yml` was: `actions/checkout`
+  v7.0.1, `actions/upload-artifact` v7.0.2 and `github/codeql-action` v4.39.6, the
+  commits their tags `v7` and `v4` named that day, so that no action changes; Dependabot
+  (`.github/dependabot.yml`) keeps them current, its updates of the actions grouped into
+  one pull request a week, since a pin by commit makes each minor or patch version one.
+  The score after the change is stated only once a run on `main` has given it.
+
 - **Every small task set run, beside the random ones (#19), 2026-12-10.**
   `tools/exhaustive.py` runs every pair of a periodic task, of period 2 to 10, and an
   event-driven task signalled once, of workload 2 to 4, from 0 and across the wraparound
