@@ -717,17 +717,16 @@ static void Overrun(TCB *task)
 } /* end of Overrun */
 
 
-/* _OSTimerInterruptHandler: Software interrupt handler for the timer that manages task
-** instance arrivals. Because the timer is a bit counter with a predefined number of bits,
-** when a timer event occurs, it can be that there are no arrivals. In this case, we only
-** need to check whether temporal variables must be shifted. */
-void _OSTimerInterruptHandler(void)
+/* The functions below are parts of _OSTimerInterruptHandler, each called from it alone,
+** UpdateWork under a policy only. They are always inlined, so that the handler compiles
+** close to the code written in one piece. */
+/* EnterTimerHandler: What the timer's handler does once at its entry, before it serves
+** any request: the speed raised to the fastest, the operations a task left half done on
+** the queues of the simulation finished, and the end of a task under DM_SLACK that an
+** interrupt cut short computed. */
+__attribute__((always_inline))
+static inline void EnterTimerHandler(void)
 {
-  INT32 currentTime;
-  ETCB *etcb;
-  TCB *arrival;
-  extern volatile BOOL _OSOverflowInterruptFlag;
-  extern volatile BOOL _OSComparatorInterruptFlag;
   #if POWER_MANAGEMENT != NONE
      if (!ResetProcessorSpeed) { // Keep the first processor speed if not already saved
         SavedCurrentSpeed = OSGetProcessorSpeed(); // Save the current speed before modifying it
@@ -760,236 +759,230 @@ void _OSTimerInterruptHandler(void)
         DMSlackEndings = DMSlackEndings->Previous;
      }
   #endif
-  /* A task that asked to be suspended raised this interrupt, or was interrupted by it
-  ** after it asked; it cannot ask again before the handler returns. */
-  if (SuspendRequest != NULL)
-     ServeSuspendRequest();
-  do {
-     if (_OSTimerIsOverflow(ShiftTimeLimit)) {   // Has timer overflowed?
-        /* To avoid overflow of the timer's time, a time shift is done on all temporal
-        ** variables. Because all these variables are signed, their relative values are pre-
-        ** served. */
-        #if SCHEDULER_REAL_TIME_MODE != DEADLINE_MONOTONIC_SCHEDULING || POWER_MANAGEMENT != NONE
-           /* Time shift the tasks in the ready queue: a periodic one's deadline, under
-           ** deadline-monotonic scheduling too, the deadline bounding how far a task is
-           ** slowed down. An event-driven task's deadline shifts below, with
-           ** SynchronousTaskList. Under EDF* every task's release shifts here, with the
-           ** others it is sorted against (#118). */
-           for (arrival = _OSQueueHead; (arrival = arrival->Next[READYQ]) != OSQueueTail; ) {
-              if ((arrival->TaskState & TASKTYPE_BLOCKING) == 0)
-                 arrival->NextDeadline -= ShiftTimeLimit;
-              #if SCHEDULER_REAL_TIME_MODE == EARLIEST_DEADLINE_FIRST_STAR
-                 arrival->CurrentArrivalTimeLow -= ShiftTimeLimit;
-              #endif
-           }
-        #endif
-        #if POWER_MANAGEMENT == DRA || POWER_MANAGEMENT == DR_OTE
-           /* The simulation queue also holds instances that ended before their WCET,
-           ** zombies until their next arrival: sorted as the ready queue is, they shift
-           ** with it, or each new instance would be inserted before them. An event-driven
-           ** one's deadline shifts below; its release shifts here, and only here (#118).
-           ** An instance leaves the simulation by its deadline, less than 2^30 after its
-           ** release, when the task set is schedulable: one shift, which cannot overflow. */
-           for (arrival = _OSQueueHead; (arrival = arrival->NextSim) != OSQueueTail; )
-              if (arrival->TaskState & STATE_ZOMBIE) {
-                 if ((arrival->TaskState & TASKTYPE_BLOCKING) == 0)
-                    arrival->NextDeadline -= ShiftTimeLimit;
-                 arrival->CurrentArrivalTimeLow -= ShiftTimeLimit;
-              }
-        #endif
-        /* Time shift all tasks in the arrival queue. */
-        for (arrival = _OSQueueHead; (arrival = arrival->Next[ARRIVALQ]) != OSQueueTail; ) {
-           if ((arrival->TaskState & TASKTYPE_BLOCKING) == 0) {
-              if (arrival->NextArrivalTimeHigh > 0)
-                 arrival->NextArrivalTimeHigh--;
-              else
-                 arrival->NextArrivalTimeLow -= ShiftTimeLimit;
-           }
-           /* An event-driven task's CurrentArrivalTimeLow is not shifted here: it is set
-           ** again when the task leaves this queue, and until then it only sorts the
-           ** zombie the task may leave in DRA's simulation, shifted above (#118). */
-           #if SCHEDULER_REAL_TIME_MODE != DEADLINE_MONOTONIC_SCHEDULING
-              else
-                 arrival->NextArrivalTimeLow -= ShiftTimeLimit;
-           #endif
-        }
-        #if POWER_MANAGEMENT != NONE
-           LastRemainingWorkUpdate -= ShiftTimeLimit;
-        #endif
-        #if POWER_MANAGEMENT == DM_SLACK
-           /* A slack computed by an ending task but not yet installed holds the time of
-           ** its end, which DMSlackUpdateSlack below makes LastRemainingWorkUpdate:
-           ** unshifted, a second turn of the arrival loop would credit the slack and
-           ** the active task's work with 2^30. The flag set, the values are final: an
-           ** interrupt before the SC makes the task compute them again. */
-           if (DMSlackInterrupt)
-              DMTmpLastRemainingWorkUpdate -= ShiftTimeLimit;
-        #endif
-        /* Time shift all event-driven tasks. */
-        for (etcb = SynchronousTaskList; etcb != NULL; etcb = etcb->NextETCB) {
-           #if SCHEDULER_REAL_TIME_MODE == DEADLINE_MONOTONIC_SCHEDULING
-              SubOrZeroIfNeg(etcb->NextArrivalTimeLow,ShiftTimeLimit);
-           #else
-              SubOrZeroIfNeg(etcb->NextDeadline,ShiftTimeLimit);
-           #endif
-        }
-        #if SCHEDULER_REAL_TIME_MODE != DEADLINE_MONOTONIC_SCHEDULING
-           SubOrZeroIfNeg(SynchronousTaskDeadlines,ShiftTimeLimit);
-        #endif
-        #if POWER_MANAGEMENT == DRA || POWER_MANAGEMENT == DR_OTE
-           DRASimTime -= ShiftTimeLimit;
-           /* Only an event-driven task brings this time forward: without one, shifting it
-           ** at every wraparound would overflow it. Moved to zero, it only loses excess. */
-           SubOrZeroIfNeg(AperiodicExcessTime,ShiftTimeLimit);
+} /* end of EnterTimerHandler */
+
+
+/* ShiftTimes: At the wraparound of the timer, moves back by ShiftTimeLimit the times the
+** kernel compares with it, floors at 0 those an event-driven task or DRA's excess holds,
+** and leaves the ones the comments below name. */
+__attribute__((always_inline))
+static inline void ShiftTimes(void)
+{
+  TCB *arrival;
+  ETCB *etcb;
+  /* To avoid overflow of the timer's time, a time shift is done on all temporal
+  ** variables. Because all these variables are signed, their relative values are pre-
+  ** served. */
+  #if SCHEDULER_REAL_TIME_MODE != DEADLINE_MONOTONIC_SCHEDULING || POWER_MANAGEMENT != NONE
+     /* Time shift the tasks in the ready queue: a periodic one's deadline, under
+     ** deadline-monotonic scheduling too, the deadline bounding how far a task is
+     ** slowed down. An event-driven task's deadline shifts below, with
+     ** SynchronousTaskList. Under EDF* every task's release shifts here, with the
+     ** others it is sorted against (#118). */
+     for (arrival = _OSQueueHead; (arrival = arrival->Next[READYQ]) != OSQueueTail; ) {
+        if ((arrival->TaskState & TASKTYPE_BLOCKING) == 0)
+           arrival->NextDeadline -= ShiftTimeLimit;
+        #if SCHEDULER_REAL_TIME_MODE == EARLIEST_DEADLINE_FIRST_STAR
+           arrival->CurrentArrivalTimeLow -= ShiftTimeLimit;
         #endif
      }
-     while (TRUE) {
-        _OSComparatorInterruptFlag = FALSE;
-        /* Transfer all new arrivals to the ready queue. */
-        currentTime = _OSGetActualTime();
-        arrival = _OSQueueHead->Next[ARRIVALQ];
-        while (arrival->NextArrivalTimeLow <= currentTime &&
-             ((arrival->TaskState & TASKTYPE_BLOCKING) || arrival->NextArrivalTimeHigh == 0)) {
-           _OSQueueHead->Next[ARRIVALQ] = arrival->Next[ARRIVALQ];
-           /* At this point an arriving periodic task should be in state STATE_ZOMBIE, but
-           ** event-driven tasks in state STATE_ZOMBIE | TASKTYPE_BLOCKING. */
-           if (!(arrival->TaskState & STATE_ZOMBIE)) { // Is task still in the ready queue?
-              /* An event-driven task comes back only once it has ended. */
-              #ifdef DEBUG_MODE
-                 if (arrival->TaskState & TASKTYPE_BLOCKING)
-                    while (TRUE);  // COVERAGE-LINE: an assertion of DEBUG_MODE
-              #endif
-              /* A periodic one overruns: unless the application goes on, Overrun stops. The
-              ** instance under way keeps its state, its deadline and the work the policy
-              ** counts it to have left, none once past its WCET, which runs it at the
-              ** fastest speed; the release skipped adds no work and no simulated instance,
-              ** since it will not run. */
-              NextPeriodicArrival(arrival);
-              Overrun(arrival);    // the queues whole again before the hook runs
-              arrival = _OSQueueHead->Next[ARRIVALQ];
-              continue;
-           }
-           /* Set task to INIT while keeping flag TASKTYPE_BLOCKING */
-           arrival->TaskState &= TASKTYPE_BLOCKING;
-           #if POWER_MANAGEMENT == DRA || POWER_MANAGEMENT == DR_OTE
-              /* The time since the last update belongs to the instances in the simulation
-              ** queue before this one enters it. The handler brought the simulation up to
-              ** date after the insertion when the head of the ready queue did not change,
-              ** and it charged that time to the new instance wherever it sorted ahead
-              ** (#108). It counts the server's excess up to the deadline it had: an
-              ** event-driven task's new one, set first, lost it (#116). A call at the same
-              ** instant changes nothing the simulation holds.
-              ** An instance served late, or in a second turn of the loop, enters at
-              ** currentTime, whole: the time since its release drains the instances then
-              ** at the head of the simulation, even those due after it. That is when the
-              ** task is really released, and DRA's simulated schedule must release each
-              ** instance when the kernel does: no instance then ends after its simulated
-              ** end. Released earlier in the simulation, the instance would count as run
-              ** before it was released, and the instances due after it would be allotted
-              ** time that it then takes from them. This is reasoned; test/host simlate
-              ** checks one case (#117). */
-              DRASimUpdateElapseTime(currentTime);
-           #endif
-           #if SCHEDULER_REAL_TIME_MODE != DEADLINE_MONOTONIC_SCHEDULING
-              if ((arrival->TaskState & TASKTYPE_BLOCKING) == 0)
-                 arrival->NextDeadline = arrival->NextArrivalTimeLow + arrival->Deadline;
-              else
-                 ((ETCB *)arrival)->NextDeadline =
-                                    GetSuspendedSchedulingDeadline((ETCB *)arrival,currentTime);
-           #elif POWER_MANAGEMENT != NONE 
-              if ((arrival->TaskState & TASKTYPE_BLOCKING) == 0)
-                 arrival->NextDeadline = arrival->NextArrivalTimeLow + arrival->Deadline;
-           #endif
-           #if SCHEDULER_REAL_TIME_MODE == EARLIEST_DEADLINE_FIRST_STAR
-              arrival->CurrentArrivalTimeLow = arrival->NextArrivalTimeLow;
-           #endif
-           ReadyQueueInsert(arrival);
-           /* Prepare the next instance arrival */
+  #endif
+  #if POWER_MANAGEMENT == DRA || POWER_MANAGEMENT == DR_OTE
+     /* The simulation queue also holds instances that ended before their WCET,
+     ** zombies until their next arrival: sorted as the ready queue is, they shift
+     ** with it, or each new instance would be inserted before them. An event-driven
+     ** one's deadline shifts below; its release shifts here, and only here (#118).
+     ** An instance leaves the simulation by its deadline, less than 2^30 after its
+     ** release, when the task set is schedulable: one shift, which cannot overflow. */
+     for (arrival = _OSQueueHead; (arrival = arrival->NextSim) != OSQueueTail; )
+        if (arrival->TaskState & STATE_ZOMBIE) {
            if ((arrival->TaskState & TASKTYPE_BLOCKING) == 0)
-              NextPeriodicArrival(arrival);
-           #if SCHEDULER_REAL_TIME_MODE == DEADLINE_MONOTONIC_SCHEDULING
-              else
-                 arrival->NextArrivalTimeLow += ((ETCB *)arrival)->PeriodLow;
-           #endif
-           #if POWER_MANAGEMENT == DRA || POWER_MANAGEMENT == DR_OTE
-              arrival->CompletionTime = arrival->WCET;
-              if (arrival->TaskState == STATE_INIT)  // For periodic tasks only
-                 arrival->RemainingWork = arrival->WCET;
-              /* DRASimQueueInsert() will always insert the new instance TCB after the previous
-              ** one if it is still present, and in doing so, it will also remove it. */
-              DRASimQueueInsert(arrival);
-           #elif POWER_MANAGEMENT == DM_SLACK
-              arrival->RemainingWork = arrival->WCET;
-           #elif POWER_MANAGEMENT != NONE
-              if (arrival->TaskState == STATE_INIT)  // For periodic tasks only
-                 arrival->RemainingWork = arrival->WCET;
-           #endif
-           arrival = _OSQueueHead->Next[ARRIVALQ];
+              arrival->NextDeadline -= ShiftTimeLimit;
+           arrival->CurrentArrivalTimeLow -= ShiftTimeLimit;
         }
-        #if POWER_MANAGEMENT == DM_SLACK
-           if (DMSlackUpdateSlack()) {
-              /* The slack runs out with the time elapsed, whichever task ran: taken after
-              ** UpdateRemainingWork, which moves LastRemainingWorkUpdate to now, it was 0,
-              ** and a task preempting one slowed down on the slack got it whole again. */
-              if ((DMSlackAmount -= currentTime - LastRemainingWorkUpdate) < 0)
-                 DMSlackAmount = 0;
-              /* As under the other policies, only for a task that ran since the last
-              ** update of the work (#107, #121). An entry inside the context switch,
-              ** once the task is STATE_RUNNING and _OSNoSaveContext clear, takes from it
-              ** what an entry just after it starts would, as below (#123). Here an
-              ** event-driven task has work to update too: of the kinds of task, only the
-              ** idle task is left out. */
-              if (!_OSNoSaveContext && (_OSActiveTask->TaskState & STATE_RUNNING) &&
-                  _OSActiveTask != OSQueueTail)
-                 UpdateRemainingWork(_OSActiveTask,SavedCurrentSpeed,currentTime);
-              LastRemainingWorkUpdate = currentTime;
-           }
-           else {
-              /* The slack just installed is dated from its task's end: the time since,
-              ** the entry of this interrupt among it, runs it out too (#102). */
-              if ((DMSlackAmount -= currentTime - LastRemainingWorkUpdate) < 0)
-                 DMSlackAmount = 0;
-              LastRemainingWorkUpdate = currentTime;
-           }
-        #elif POWER_MANAGEMENT != NONE
-           /* Only a periodic task has work to update: testing TASKTYPE_BLOCKING leaves out
-           ** both the event-driven tasks and the idle task, which carries the flag too.
-           ** And only one that ran since the last update. An interrupt can enter the
-           ** handler before the context switch that follows a pass. When the task that
-           ** ran ended or was suspended, its context is not to be saved (_OSNoSaveContext),
-           ** and _OSActiveTask is the next to start or to resume (#107). Otherwise the
-           ** pass elected an instance just released over the interrupted task, and it is
-           ** not yet STATE_RUNNING, which only the context switch sets: a task preempted
-           ** before comes back to the head only through an end or a suspension, which set
-           ** _OSNoSaveContext. The update took the time since that pass from the work of
-           ** that instance, which had not run (#121). The context switch clears
-           ** _OSNoSaveContext or sets STATE_RUNNING a few instructions before the task
-           ** runs. An interrupt above the switch that enters the handler after the last
-           ** of these stores takes from that task the time since the last update. An
-           ** entry just after the task starts takes the same time, and the few
-           ** instructions it ran. The switch, and any interrupt that delays it, count in
-           ** the work of the task it hands the processor to whenever the handler updates
-           ** that work after the switch, and in no task's work when it enters before
-           ** (#121). Only a time read by the switch itself would leave them out (#123). */
-           if (!_OSNoSaveContext && (_OSActiveTask->TaskState & STATE_RUNNING) &&
-               (_OSActiveTask->TaskState & TASKTYPE_BLOCKING) == 0)
-              UpdateRemainingWork(_OSActiveTask,SavedCurrentSpeed,currentTime);
-        #endif
-        /* Process pending event-driven tasks found in the RescheduleSynchronousTaskList. */
-        EmptyRescheduleSynchronousTaskList(currentTime);
-        /* Set arrival timer to the next arrival time. */
-        arrival = _OSQueueHead->Next[ARRIVALQ];
-        if (arrival != OSQueueTail &&
-               ((arrival->TaskState & TASKTYPE_BLOCKING) || arrival->NextArrivalTimeHigh == 0)) {
-           /* Set the timer comparator to the next periodic task arrival time. */
-           if (_OSSetTimer(arrival->NextArrivalTimeLow))
-               break; // break if NextArrivalTimeLow > current time
-        }
+  #endif
+  /* Time shift all tasks in the arrival queue. */
+  for (arrival = _OSQueueHead; (arrival = arrival->Next[ARRIVALQ]) != OSQueueTail; ) {
+     if ((arrival->TaskState & TASKTYPE_BLOCKING) == 0) {
+        if (arrival->NextArrivalTimeHigh > 0)
+           arrival->NextArrivalTimeHigh--;
         else
-           break;
+           arrival->NextArrivalTimeLow -= ShiftTimeLimit;
      }
-     _OSClearSoftTimerInterrupt();
-  } while (_OSOverflowInterruptFlag || _OSComparatorInterruptFlag || RescheduleSynchronousTaskList != NULL);
+     /* An event-driven task's CurrentArrivalTimeLow is not shifted here: it is set
+     ** again when the task leaves this queue, and until then it only sorts the
+     ** zombie the task may leave in DRA's simulation, shifted above (#118). */
+     #if SCHEDULER_REAL_TIME_MODE != DEADLINE_MONOTONIC_SCHEDULING
+        else
+           arrival->NextArrivalTimeLow -= ShiftTimeLimit;
+     #endif
+  }
+  #if POWER_MANAGEMENT != NONE
+     LastRemainingWorkUpdate -= ShiftTimeLimit;
+  #endif
+  #if POWER_MANAGEMENT == DM_SLACK
+     /* A slack computed by an ending task but not yet installed holds the time of its
+     ** end, which DMSlackUpdateSlack below makes LastRemainingWorkUpdate: unshifted, a
+     ** second turn of the arrival loop would credit the slack and the active task's work
+     ** with 2^30. The flag set, the values are final: an
+     ** interrupt before the SC makes the task compute them again. */
+     if (DMSlackInterrupt)
+        DMTmpLastRemainingWorkUpdate -= ShiftTimeLimit;
+  #endif
+  /* Time shift all event-driven tasks. */
+  for (etcb = SynchronousTaskList; etcb != NULL; etcb = etcb->NextETCB) {
+     #if SCHEDULER_REAL_TIME_MODE == DEADLINE_MONOTONIC_SCHEDULING
+        SubOrZeroIfNeg(etcb->NextArrivalTimeLow,ShiftTimeLimit);
+     #else
+        SubOrZeroIfNeg(etcb->NextDeadline,ShiftTimeLimit);
+     #endif
+  }
+  #if SCHEDULER_REAL_TIME_MODE != DEADLINE_MONOTONIC_SCHEDULING
+     SubOrZeroIfNeg(SynchronousTaskDeadlines,ShiftTimeLimit);
+  #endif
+  #if POWER_MANAGEMENT == DRA || POWER_MANAGEMENT == DR_OTE
+     DRASimTime -= ShiftTimeLimit;
+     /* Only an event-driven task brings this time forward: without one, shifting it
+     ** at every wraparound would overflow it. Moved to zero, it only loses excess. */
+     SubOrZeroIfNeg(AperiodicExcessTime,ShiftTimeLimit);
+  #endif
+} /* end of ShiftTimes */
+
+
+/* ReleaseInstance: Puts an instance whose arrival time has come, taken out of the
+** arrival queue by the caller and in state STATE_ZOMBIE, into the ready queue, and into
+** DRA's simulation under DRA and DR_OTE, and prepares the next arrival of a periodic task,
+** or of an event-driven one under deadline-monotonic scheduling.
+** Parameters:
+**  (1) (TCB *) the task, just taken off the head of the arrival queue;
+**  (2) (INT32) the time the handler read for this turn. */
+__attribute__((always_inline))
+static inline void ReleaseInstance(TCB *arrival, INT32 currentTime)
+{
+  /* Set task to INIT while keeping flag TASKTYPE_BLOCKING */
+  arrival->TaskState &= TASKTYPE_BLOCKING;
+  #if POWER_MANAGEMENT == DRA || POWER_MANAGEMENT == DR_OTE
+     /* The time since the last update belongs to the instances in the simulation
+     ** queue before this one enters it. The handler brought the simulation up to
+     ** date after the insertion when the head of the ready queue did not change,
+     ** and it charged that time to the new instance wherever it sorted ahead
+     ** (#108). It counts the server's excess up to the deadline it had: an
+     ** event-driven task's new one, set first, lost it (#116). A call at the same
+     ** instant changes nothing the simulation holds.
+     ** An instance served late, or in a second turn of the loop, enters at
+     ** currentTime, whole: the time since its release drains the instances then
+     ** at the head of the simulation, even those due after it. That is when the
+     ** task is really released, and DRA's simulated schedule must release each
+     ** instance when the kernel does: no instance then ends after its simulated
+     ** end. Released earlier in the simulation, the instance would count as run
+     ** before it was released, and the instances due after it would be allotted
+     ** time that it then takes from them. This is reasoned; test/host simlate
+     ** checks one case (#117). */
+     DRASimUpdateElapseTime(currentTime);
+  #endif
+  #if SCHEDULER_REAL_TIME_MODE != DEADLINE_MONOTONIC_SCHEDULING
+     if ((arrival->TaskState & TASKTYPE_BLOCKING) == 0)
+        arrival->NextDeadline = arrival->NextArrivalTimeLow + arrival->Deadline;
+     else
+        ((ETCB *)arrival)->NextDeadline =
+                           GetSuspendedSchedulingDeadline((ETCB *)arrival,currentTime);
+  #elif POWER_MANAGEMENT != NONE 
+     if ((arrival->TaskState & TASKTYPE_BLOCKING) == 0)
+        arrival->NextDeadline = arrival->NextArrivalTimeLow + arrival->Deadline;
+  #endif
+  #if SCHEDULER_REAL_TIME_MODE == EARLIEST_DEADLINE_FIRST_STAR
+     arrival->CurrentArrivalTimeLow = arrival->NextArrivalTimeLow;
+  #endif
+  ReadyQueueInsert(arrival);
+  /* Prepare the next instance arrival */
+  if ((arrival->TaskState & TASKTYPE_BLOCKING) == 0)
+     NextPeriodicArrival(arrival);
+  #if SCHEDULER_REAL_TIME_MODE == DEADLINE_MONOTONIC_SCHEDULING
+     else
+        arrival->NextArrivalTimeLow += ((ETCB *)arrival)->PeriodLow;
+  #endif
+  #if POWER_MANAGEMENT == DRA || POWER_MANAGEMENT == DR_OTE
+     arrival->CompletionTime = arrival->WCET;
+     if (arrival->TaskState == STATE_INIT)  // For periodic tasks only
+        arrival->RemainingWork = arrival->WCET;
+     /* DRASimQueueInsert() will always insert the new instance TCB after the previous
+     ** one if it is still present, and in doing so, it will also remove it. */
+     DRASimQueueInsert(arrival);
+  #elif POWER_MANAGEMENT == DM_SLACK
+     arrival->RemainingWork = arrival->WCET;
+  #elif POWER_MANAGEMENT != NONE
+     if (arrival->TaskState == STATE_INIT)  // For periodic tasks only
+        arrival->RemainingWork = arrival->WCET;
+  #endif
+} /* end of ReleaseInstance */
+
+
+#if POWER_MANAGEMENT != NONE
+/* UpdateWork: Once the arrivals of a turn are released, charges the time elapsed to the
+** work left to the task that ran, and under DM_SLACK to the slack.
+** Parameter: (INT32) the time the handler read for this turn. */
+__attribute__((always_inline))
+static inline void UpdateWork(INT32 currentTime)
+{
+  #if POWER_MANAGEMENT == DM_SLACK
+     if (DMSlackUpdateSlack()) {
+        /* The slack runs out with the time elapsed, whichever task ran: taken after
+        ** UpdateRemainingWork, which moves LastRemainingWorkUpdate to now, it was 0,
+        ** and a task preempting one slowed down on the slack got it whole again. */
+        if ((DMSlackAmount -= currentTime - LastRemainingWorkUpdate) < 0)
+           DMSlackAmount = 0;
+        /* As under the other policies, only for a task that ran since the last
+        ** update of the work (#107, #121). An entry inside the context switch,
+        ** once the task is STATE_RUNNING and _OSNoSaveContext clear, takes from it
+        ** what an entry just after it starts would, as below (#123). Here an
+        ** event-driven task has work to update too: of the kinds of task, only the
+        ** idle task is left out. */
+        if (!_OSNoSaveContext && (_OSActiveTask->TaskState & STATE_RUNNING) &&
+            _OSActiveTask != OSQueueTail)
+           UpdateRemainingWork(_OSActiveTask,SavedCurrentSpeed,currentTime);
+        LastRemainingWorkUpdate = currentTime;
+     }
+     else {
+        /* The slack just installed is dated from its task's end: the time since,
+        ** the entry of this interrupt among it, runs it out too (#102). */
+        if ((DMSlackAmount -= currentTime - LastRemainingWorkUpdate) < 0)
+           DMSlackAmount = 0;
+        LastRemainingWorkUpdate = currentTime;
+     }
+  #else
+     /* Only a periodic task has work to update: testing TASKTYPE_BLOCKING leaves out
+     ** both the event-driven tasks and the idle task, which carries the flag too.
+     ** And only one that ran since the last update. An interrupt can enter the
+     ** handler before the context switch that follows a pass. When the task that
+     ** ran ended or was suspended, its context is not to be saved (_OSNoSaveContext),
+     ** and _OSActiveTask is the next to start or to resume (#107). Otherwise the
+     ** pass elected an instance just released over the interrupted task, and it is
+     ** not yet STATE_RUNNING, which only the context switch sets: a task preempted
+     ** before comes back to the head only through an end or a suspension, which set
+     ** _OSNoSaveContext. The update took the time since that pass from the work of
+     ** that instance, which had not run (#121). The context switch clears
+     ** _OSNoSaveContext or sets STATE_RUNNING a few instructions before the task
+     ** runs. An interrupt above the switch that enters the handler after the last
+     ** of these stores takes from that task the time since the last update. An
+     ** entry just after the task starts takes the same time, and the few
+     ** instructions it ran. The switch, and any interrupt that delays it, count in
+     ** the work of the task it hands the processor to whenever the handler updates
+     ** that work after the switch, and in no task's work when it enters before
+     ** (#121). Only a time read by the switch itself would leave them out (#123). */
+     if (!_OSNoSaveContext && (_OSActiveTask->TaskState & STATE_RUNNING) &&
+         (_OSActiveTask->TaskState & TASKTYPE_BLOCKING) == 0)
+        UpdateRemainingWork(_OSActiveTask,SavedCurrentSpeed,currentTime);
+  #endif
+} /* end of UpdateWork */
+#endif
+
+
+/* ElectTask: Elects the task at the head of the ready queue, which _OSScheduleTask then
+** switches to, and under a policy sets the speed it runs at.
+** Parameter: (INT32) the time the handler read in its last turn. */
+__attribute__((always_inline))
+static inline void ElectTask(INT32 currentTime)
+{
   #if POWER_MANAGEMENT != NONE
      /* Return to the task with highest priority or start a new instance. */
      _OSActiveTask = _OSQueueHead->Next[READYQ];
@@ -1028,6 +1021,75 @@ void _OSTimerInterruptHandler(void)
      /* Return to the task with highest priority or start a new instance. */
      _OSActiveTask = _OSQueueHead->Next[READYQ];
   #endif
+} /* end of ElectTask */
+
+
+/* _OSTimerInterruptHandler: Software interrupt handler for the timer that manages task
+** instance arrivals. Because the timer is a bit counter with a predefined number of bits,
+** when a timer event occurs, it can be that there are no arrivals. In this case, we only
+** need to check whether temporal variables must be shifted. */
+void _OSTimerInterruptHandler(void)
+{
+  INT32 currentTime;
+  TCB *arrival;
+  extern volatile BOOL _OSOverflowInterruptFlag;
+  extern volatile BOOL _OSComparatorInterruptFlag;
+  EnterTimerHandler();
+  /* A task that asked to be suspended raised this interrupt, or was interrupted by it
+  ** after it asked; it cannot ask again before the handler returns. */
+  if (SuspendRequest != NULL)
+     ServeSuspendRequest();
+  do {
+     if (_OSTimerIsOverflow(ShiftTimeLimit))   // Has timer overflowed?
+        ShiftTimes();
+     while (TRUE) {
+        _OSComparatorInterruptFlag = FALSE;
+        /* Transfer all new arrivals to the ready queue. */
+        currentTime = _OSGetActualTime();
+        arrival = _OSQueueHead->Next[ARRIVALQ];
+        while (arrival->NextArrivalTimeLow <= currentTime &&
+             ((arrival->TaskState & TASKTYPE_BLOCKING) || arrival->NextArrivalTimeHigh == 0)) {
+           _OSQueueHead->Next[ARRIVALQ] = arrival->Next[ARRIVALQ];
+           /* At this point an arriving periodic task should be in state STATE_ZOMBIE, but
+           ** event-driven tasks in state STATE_ZOMBIE | TASKTYPE_BLOCKING. */
+           if (!(arrival->TaskState & STATE_ZOMBIE)) { // Is task still in the ready queue?
+              /* An event-driven task comes back only once it has ended. */
+              #ifdef DEBUG_MODE
+                 if (arrival->TaskState & TASKTYPE_BLOCKING)
+                    while (TRUE);  // COVERAGE-LINE: an assertion of DEBUG_MODE
+              #endif
+              /* A periodic one overruns: unless the application goes on, Overrun stops. The
+              ** instance under way keeps its state, its deadline and the work the policy
+              ** counts it to have left, none once past its WCET, which runs it at the
+              ** fastest speed; the release skipped adds no work and no simulated instance,
+              ** since it will not run. */
+              NextPeriodicArrival(arrival);
+              Overrun(arrival);    // the queues whole again before the hook runs
+              arrival = _OSQueueHead->Next[ARRIVALQ];
+              continue;
+           }
+           ReleaseInstance(arrival,currentTime);
+           arrival = _OSQueueHead->Next[ARRIVALQ];
+        }
+        #if POWER_MANAGEMENT != NONE
+           UpdateWork(currentTime);
+        #endif
+        /* Process pending event-driven tasks found in the RescheduleSynchronousTaskList. */
+        EmptyRescheduleSynchronousTaskList(currentTime);
+        /* Set arrival timer to the next arrival time. */
+        arrival = _OSQueueHead->Next[ARRIVALQ];
+        if (arrival != OSQueueTail &&
+               ((arrival->TaskState & TASKTYPE_BLOCKING) || arrival->NextArrivalTimeHigh == 0)) {
+           /* Set the timer comparator to the next periodic task arrival time. */
+           if (_OSSetTimer(arrival->NextArrivalTimeLow))
+               break; // break if NextArrivalTimeLow > current time
+        }
+        else
+           break;
+     }
+     _OSClearSoftTimerInterrupt();
+  } while (_OSOverflowInterruptFlag || _OSComparatorInterruptFlag || RescheduleSynchronousTaskList != NULL);
+  ElectTask(currentTime);
   _OSScheduleTask();
 } /* end of _OSTimerInterruptHandler */
 
