@@ -501,6 +501,26 @@ and, from "Not in 0.1", #18, #19 and #20. The items done are kept below, under D
 
 ### Issues closed
 
+- **The power-aware kernel's timer handler split into its parts (#162), 2026-12-10.**
+  `_OSTimerInterruptHandler` of `EscapementHardPA.c` had grown to some 310 lines, the
+  four power policies mixed in it. Its parts are now five static functions, inlined:
+  `EnterTimerHandler`, `ShiftTimes`, `ReleaseInstance`, `UpdateWork` and `ElectTask`,
+  and the handler is some 60 lines. Built with GCC 16.2 of a Mac for the Pico and the
+  NUCLEO-U385, 2026-12-10, the images under DRA, DR_OTE and DM_SLACK, under OTE with DM,
+  and without a policy under DM, are those of `main`. Under OTE and without a policy,
+  under EDF and EDF*, a few instructions differ, a comparison with its operands swapped
+  or loads in another order, no store among them: 85 images of those compared, and the
+  10 of the Pico under OTE with EDF*, each of the same size. In `EscapementHard.c`, the
+  `while` that closes the handler's loop is no longer cut in two by an `#ifndef`: its
+  images are those of `main`. Of the 139 mutants of the lines changed in
+  `EscapementHardPA.c` that the host compiles, 123 were killed, 3 did not build and 11
+  are equivalent. The other two survived on `main` too, and new tests kill them: the
+  runs that check the speeds through `CheckSpeeds` (the task set, `wrap`, `events`,
+  `lull`, `busy`, `busyagain`, `endagain` and `early`) now check that each pass of the
+  handler ends at the fastest speed, and DRA's excess at a wrap served late is checked
+  (`excesswrap`). 13 more fall on lines no build of the host compiles. The 8 mutants of
+  `MoreToServe()` in `EscapementHard.c`, as many as on `main`, were killed.
+
 - **The ports reach PRIMASK and the NVIC through the shared helpers, and a check keeps
   the shared code identical (#161), 2026-12-10.** The RP2040, the STM32U5 and the
   STM32U3 masked the interrupts and set the NVIC by hand, and the RP2350's sleep gate
