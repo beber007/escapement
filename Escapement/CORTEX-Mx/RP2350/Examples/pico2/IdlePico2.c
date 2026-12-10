@@ -52,10 +52,11 @@ int main(void)
   VTOR = (UINT32)CortexMxVectorTable;
   OSInitializeSystemClocks();
   Results.Marker = MARKER;
-  OSInitTimerEvent(1,1,EVENT_TIMER_INDEX);
+  /* The gate first, the first to find TIMER0 in reset after a power-on (#165). */
   #ifdef SLEEP_GATE
      OSInitSleepGate(0,0);
   #endif
+  OSInitTimerEvent(1,1,EVENT_TIMER_INDEX);
   event = OSCreateEventDescriptor();
   #if defined(ESCAPEMENT_VERSION_SOFT)
      OSCreateSynchronousTask(EventTask,0,1000,0,event,NULL);

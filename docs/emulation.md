@@ -9,7 +9,7 @@ It says nothing of energy: the board and an instrument decide that.
 | Chip | Platform | Renode | Suite, tests on 2026-10-11 | Builds in the CI |
 |---|---|---|---|---:|
 | RP2040 (Pico) | matgla/Renode_RP2040, with a fixed timer | 1.16.1, `linux-dotnet` | `escapement_pico.robot`, 12 | 11 |
-| RP2350 (Pico 2) | our own, `escapement_pico2.repl` | 1.17.0, portable | `escapement_pico2.robot`, 13 | 4, and 1 under GCC 14.2 |
+| RP2350 (Pico 2) | our own, `escapement_pico2.repl` | 1.17.0, portable | `escapement_pico2.robot`, 15 on 2026-12-10 | 9 on 2026-12-10, and 1 under GCC 14.2 |
 | STM32U585 (UNO Q) | our own, `escapement_u5.repl` | 1.17.0, portable | `escapement_u5.robot`, 24 | 4 |
 | STM32U385 (NUCLEO-U385RG-Q) | our own, `escapement_u3.repl`, which checks the clock set-up and its replay after Stop 2 against RM0487 (`stm32u3.md`) | 1.17.0, portable | `escapement_u3.robot`, 30, those tagged `stop2` also at 48, 24 and 12 MHz, the whole on a `KERNEL=PA` build with `--variable KERNEL:PA` | 6 |
 
@@ -132,16 +132,20 @@ what the examples of the RP2350 port touch:
   tests watch;
 - Python peripherals for the clocks, the crystal, the PLL, the resets, the power-on
   state machine, the pins, the watchdog and the TICKS block. They keep what is written,
-  and they read as set the bits that the start-up code waits for.
+  and they read as set the bits that the start-up code waits for, but RESET_DONE: since
+  2026-12-10 it follows what is written to RESET, and TIMER0 starts in reset (#165).
 
 That last choice bounds what the suite shows. The suite proves that the kernel runs and
 schedules on a Cortex-M33, with the timer, the UART and the GPIO of the RP2350 at their
-addresses. It does not prove that the clocks are programmed right: every switch and
-every reset is acknowledged, whatever was written. Only the board can say that. The
-board said it on 2026-09-28 (`architecture.md`). The board also showed what the platform
-leaves out. After a debugger's reset, core 1's bootrom waits for core 0 to seed its
-redundancy coprocessor before it answers the launch. On the platform, nothing waits
-(`tools/rp2350_rcp_seed.S`).
+addresses. It does not prove that the clocks are programmed right: every clock switch is
+acknowledged, whatever was written, and every block but TIMER0 starts out of reset, so a
+block the code forgets to release passes. TIMER0 is checked only through RESET_DONE: its
+registers answer and it counts even in reset, so code that waits for its release without
+asking for it fails, and code that writes it before releasing it passes. Only the board
+can say that. The board said it on 2026-09-28 (`architecture.md`). The board also showed
+what the platform leaves out. After a debugger's reset, core 1's bootrom waits for core
+0 to seed its redundancy coprocessor before it answers the launch. On the platform,
+nothing waits (`tools/rp2350_rcp_seed.S`).
 
 Core 1 is a second Cortex-M33 with its own NVIC, halted at the start. The SIO model
 answers each core with its own number and its end of the two inter-core FIFOs. The SIO
@@ -167,7 +171,10 @@ kernel's own code, as compiled for the Cortex-M33, carrying the mechanism.
 The suite adds the 4-slot buffer between the cores, and since 2026-09-25 the 3-slot one
 (below). It runs on the hard and the soft kernel under both algorithms, in the CI and on
 a Mac: the platform needs no models to build, so Renode's portable package runs it as it
-is.
+is. Since 2026-12-10 it also runs `IdlePico2` built with `SLEEP_GATE=1`, its sleep gate
+releasing TIMER0 before it waits on RESETS (#165), on the hard kernel under EDF alone,
+in a variant of the CI of its own, `--variable SLEEP_GATE:1`; elsewhere that test is
+skipped.
 
 On 2026-09-24, the six tests that existed then passed under the four builds. They failed
 where they should on code made faulty on purpose:

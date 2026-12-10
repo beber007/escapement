@@ -404,6 +404,11 @@ jobs:
             make: LIVE=4
           - variant: hard, EDF, live tasks, execution times
             make: LIVE=4 WCET=1
+          # IdlePico2's idle task in SLEEP (make SLEEP_GATE=1): the gate releases TIMER0,
+          # which the platform's RESET_DONE reads in reset until then (#165)
+          - variant: hard, EDF, sleep gate
+            make: SLEEP_GATE=1
+            robot: --variable SLEEP_GATE:1
 
     steps:
       - uses: actions/checkout@v7
@@ -425,7 +430,7 @@ jobs:
         run: echo /opt/renode-1.17.0 >> "$GITHUB_PATH"
 
       - name: Run the kernel
-        run: renode-test emulation/renode/escapement_pico2.robot
+        run: renode-test ${{ matrix.robot }} emulation/renode/escapement_pico2.robot
 
       - uses: actions/upload-artifact@v7
         if: always()

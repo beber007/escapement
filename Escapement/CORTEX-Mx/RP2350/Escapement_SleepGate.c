@@ -52,8 +52,8 @@
 #define ALARM3_BIT           (1u << 3)
 #define KERNEL_ALARMS        0x7u          /* alarms 0 to 2, the kernel's and the events' */
 #define ALARM2_BIT           (1u << 2)
-#define RESETS_CLR           *((volatile UINT32 *)(0x4000C000 + 0x3000))   /* atomic clear alias */
-#define RESETS_RESET_DONE    *((volatile UINT32 *)(0x4000C000 + 0x08))
+#define RESETS_CLR           *((volatile UINT32 *)(0x40020000 + 0x3000))   /* atomic clear alias */
+#define RESETS_RESET_DONE    *((volatile UINT32 *)(0x40020000 + 0x08))
 #define RESETS_TIMER_BIT     (1u << 23)   /* TIMER0 */
 
 #define WAKE_US              150u          /* the lock's 61 us measured, and more */

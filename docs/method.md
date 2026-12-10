@@ -378,7 +378,12 @@ fixed. None was reproduced on a board:
   watchdog reset. `_OSInitializeTimer` takes the timer out of reset, but it runs only
   with `OSStartMultitasking`. The images on the bench never met this, since each was
   loaded after one that had taken the timer out of reset. The gate now takes the timer
-  out of reset itself, on both ports.
+  out of reset itself, on both ports. On the RP2350 that fix, of 2026-10-11 (4d9b4da),
+  wrote and waited at the RP2040's base of RESETS, where the RP2350 has no RESETS: it
+  did not release TIMER0, until 2026-12-10 (#165). What that write did on the board, and
+  what the board read there, were not checked: no board ran it. IdlePico2 built with
+  `SLEEP_GATE=1` was last measured on 2026-10-04, before the fix, and the board checks
+  do not run it.
 - When a previous image had left alarm 2 armed, the idle task's sleep took it for armed,
   with its time then 0. So no sleep was long enough to stop PLL_SYS, until the alarm fired. Now
   alarm 2 counts only when an event manager is on it, on both ports.
