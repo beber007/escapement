@@ -40,7 +40,8 @@ INCLUDE_ESCAPEMENT = -I. -I../../ -I../../../ -I../../../../
 
 # -fno-strict-aliasing: the kernel reads and writes the same blocks as TCB, ETCB and the
 # port's MinimalTCB, and GCC does use the rule it breaks: every image changes without it.
-# It costs 68 bytes and 0.1 us per round on the Pico, as the RP2040 Makefile says (docs/method.md, 2026-09-25).
+# It costs 68 bytes and 0.1 us per round on the Pico, as the RP2040 Makefile says
+# (docs/method.md, 2026-09-25).
 CFLAGS = -mcpu=$(CPU) -mthumb -mfloat-abi=soft -Wall -c -g -fdata-sections \
          -ffunction-sections -ffreestanding -Werror=comment -O2 -fno-strict-aliasing -MMD -MP
 AFLAGS = -mcpu=$(CPU) -mthumb -mfloat-abi=soft -Wall -c -g -MMD -MP
@@ -156,10 +157,10 @@ $(shell mkdir -p $(B))
 # The flags of the last build, in $(B)/flags: under other flags (make, then make
 # KERNEL=PA in the same directory), the objects are removed and made again rather than
 # linked as they were, which the dependencies of -MMD do not see; removed, not dated, since
-# make 3.81, macOS's, dates to the second (a review, 2026-10-11).
+# make 3.81, macOS's, dates to the second.
 FLAGS := $(CFLAGS) $(AFLAGS)
 # Not under make -n, which only prints: tools/check_order_mutants.sh asks it for the
-# commands of other kernels, and the images of this one went with them (2026-10-11).
+# commands of other kernels, which would remove the images of this one.
 ifeq (,$(findstring n,$(firstword -$(MAKEFLAGS))))
 ifneq ($(FLAGS),$(shell cat $(B)/flags 2>/dev/null))
    $(shell rm -f $(B)/*.o $(B)/*.d $(B)/*.elf; echo '$(FLAGS)' > $(B)/flags)

@@ -248,7 +248,7 @@ _OSContextSwapHandler_End:
 ** Thumb-1 code too: a task that preempts another and ends is wiped from the stack with
 ** whatever it left in them, never restoring them. The ZottaOS port for the Cortex-M0
 ** saved R4-R7 only, and a task resumed with the R8 of the one that had preempted it
-** (IPCPico under Renode, 2026-09-25).
+** (IPCPico under Renode).
 ** Contents of the run-time stack when this function is called:
 ** SP ->                           Local variables of the interrupted or terminated task
 **                                   ...

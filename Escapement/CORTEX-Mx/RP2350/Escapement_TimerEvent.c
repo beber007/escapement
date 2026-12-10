@@ -96,8 +96,8 @@ BOOL OSInitTimerEvent(UINT8 nbNode, UINT8 priority, UINT16 interruptIndex)
 {
   TIMER_ISR_DATA *device;
   UINT8 i;
-  /* No node, the loop below wrote the first beyond an empty block, over the descriptor
-  ** just allocated (an audit of the ports, 2026-09-29). */
+  /* No node, the loop below would write the first beyond an empty block, over the
+  ** descriptor just allocated. */
   /* Alarm 3 ends the sleeps of OSInitSleepGate, which set the hook. */
   if (nbNode == 0 || (interruptIndex == OS_IO_TIMER_3 && _OSIdleHook != NULL) ||
       (device = (TIMER_ISR_DATA *)OSMalloc(sizeof(TIMER_ISR_DATA))) == NULL)
@@ -181,7 +181,7 @@ BOOL OSUnScheduleTimerEvent(void *event, UINT16 interruptIndex)
 /* ArmAlarm: Arms the alarm on the event at the head of the queue, interrupts masked. An
 ** alarm fires when the counter equals it, never on a time already past: such an event is
 ** handed to the handler by forcing the interrupt, the alarm disarmed, since armed on a
-** time past it would fire 2^32 us later for nothing (a review, 2026-09-30). */
+** time past it would fire 2^32 us later for nothing. */
 static void ArmAlarm(TIMER_ISR_DATA *device)
 {
   TIMER_EVENT_NODE *head = device->EventQueue;

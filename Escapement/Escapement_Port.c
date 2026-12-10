@@ -159,7 +159,7 @@ void *OSMalloc(UINT16 request)
 {
   extern void *_OSStackBasePointer;
   /* Rounded up to a word in 32 bits: in the 16 of the parameter, 65,533 to 65,535 bytes
-  ** came to 0 and the block handed out was the one before (a review, 2026-10-11). */
+  ** would come to 0 and hand out the block before. */
   UINT32 size = ((UINT32)request + 3u) & ~3u;
   if (_OSStackBasePointer == NULL)
      _OSStackBasePointer = &_OSEndRAM; /* initialize to end of ram */

@@ -241,7 +241,7 @@ static void ClocksAwake(void)
   while ((CLK_SYS_SELECTED & (1u << CLK_SYS_SRC_REF)) == 0);
   /* The auxiliary source back on the PLL while clk_sys is on clk_ref: _OSRaiseSystemClock
   ** takes the auxiliary in the write that would otherwise change its source too, a
-  ** glitch the datasheet forbids (8.1.3.2; a review, 2026-10-06). */
+  ** glitch the datasheet forbids (8.1.3.2). */
   CLK_SYS_CTRL = CLK_SYS_AUX_PLL | CLK_SYS_SRC_REF;
   _OSRaiseSystemClock();
 } /* end of ClocksAwake */

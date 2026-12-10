@@ -235,7 +235,8 @@ BOOL OSInitUART(UINT8 maxNodes, UINT8 maxNodeSize, void (*ReceiveHandler)(UINT8)
      REG(descriptor,USART_CR1) = 0;
      REG(descriptor,USART_BRR) = (USART1_CLOCK_HZ + BAUD_RATE / 2) / BAUD_RATE;
      /* FIFOEN while the USART is disabled: its 8 bytes give 700 us to read a byte, where
-     ** one frame, 87 us, lost one after 17 h of SoakU5 on a NUCLEO-U575ZI-Q (2026-09-29). */
+     ** one frame, 87 us, lost a byte under SoakU5 on a NUCLEO-U575ZI-Q (2026-09-29,
+     ** docs/stm32u5.md, "The endurance test"). */
      REG(descriptor,USART_CR1) = CR1_FIFOEN;
   }
   /* Reception interrupt only; transmission is enabled by OSEnqueueUART when there is
@@ -322,9 +323,10 @@ void OSReleaseNodeUART(void *buffer, UINT8 interruptIndex)
 
 /* OSEnqueueUART: Queues a buffer and sets the interrupt pending, which enables its
 ** transmit part and drains the queue: CR1, which the interrupt reads, modifies and writes,
-** is only ever written by it. The interrupt of this USART was masked here around a write
-** of CR1 instead, and a task preempted inside it left the receiver unread for as long as
-** the tasks that preempted it ran, as on the STM32U5 (its Escapement_UART.c). */
+** is only ever written by it. Masking this USART's interrupt here around a write of CR1
+** instead would leave the receiver unread, a task preempted inside it, for as long as the
+** tasks that preempted it run, as on the STM32U5 (docs/stm32u5.md, "The endurance
+** test"). */
 void OSEnqueueUART(void *buffer, UINT8 dataSize, UINT8 interruptIndex)
 {
   UART_INTERRUPT_DESCRIPTOR *descriptor =

@@ -213,7 +213,7 @@ void OSAllowStop2(BOOL allowed)
 void OSSetStop2Wake(UINT32 micros)
 {
   /* Under OS_STOP2_MIN_US: a margin as long as the shortest sleep would wrap the length of
-  ** the sleep and wake the chip 1.83 s past its event (a review, 2026-10-11). */
+  ** the sleep and wake the chip 1.83 s past its event. */
   WakeUs = micros < OS_STOP2_MIN_US ? micros : OS_STOP2_MIN_US - 1u;
 } /* end of OSSetStop2Wake */
 
@@ -323,8 +323,8 @@ static void Stop2Idle(void)
   compare = TIM_CCR1;                      // 0 when disarmed (Escapement_Timer.c)
   /* The kernel arms the compare with an event-driven task's arrival even beyond the wrap,
   ** where it never matches (ArrivalQueueInsertTestKey, EscapementHard.c): the wrap comes
-  ** first then. Slept past it, TIM2 was set back to just before it and the kernel's clock
-  ** lost the rest (Stop2EventWrapU5, 2026-09-29). */
+  ** first then. Slept past it, TIM2 would be set back to just before it and the kernel's
+  ** clock lose the rest (Stop2EventWrapU5). */
   limit = compare != 0 && compare > now && compare < TIMER_WRAP ? compare : TIMER_WRAP;
   target = limit;
   if (_OSTimerEventNext(&event) && event < target - now)

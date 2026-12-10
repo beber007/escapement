@@ -74,7 +74,7 @@ int main(void)
   RESETS_CLR = RESETS_TIMER0;
   while ((RESETS_RESET_DONE & RESETS_TIMER0) == 0);
   /* TIMER0 counts the crystal's microseconds, without the kernel that starts its tick:
-  ** left stopped, the first window would never end (a review, 2026-10-06). */
+  ** left stopped, the first window would never end. */
   TICKS_TIMER0_CTRL = 0;
   TICKS_TIMER0_CYCLES = 12;
   TICKS_TIMER0_CTRL = 1;

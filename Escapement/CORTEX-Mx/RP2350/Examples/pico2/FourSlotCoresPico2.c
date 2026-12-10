@@ -139,8 +139,8 @@ static void Check(volatile READ_COUNTS *counts, const UINT32 *record)
 
 /* Dither: Waits a pseudo-random handful of cycles. Both cores run off the same clock and
 ** loop without end: left alone, the reader met the writer at the same point every time,
-** and 6528 reads of the plain array, 64 per millisecond, missed every one of its writes
-** (2026-09-24). */
+** and 6528 reads of the plain array, 64 per millisecond, missed every one of its
+** writes (2026-09-24). */
 static void Dither(void)
 {
   static UINT32 seed = 1;

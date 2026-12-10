@@ -107,7 +107,7 @@ BOOL OSInitUART(UINT8 maxNodes, UINT8 maxNodeSize, void (*ReceiveHandler)(UINT8)
   descriptor->InterruptHandler = InterruptHandler;
   descriptor->UserReceiveInterruptHandler = ReceiveHandler;
   if ((descriptor->FifoArray = OSInitFIFOQueue(maxNodes,maxNodeSize)) == NULL)
-     return FALSE;                     // TRUE promised the queue too (2026-09-29)
+     return FALSE;                     // TRUE promises the queue too
   descriptor->NbTransmit = 0;
   descriptor->CurrentBuffer = NULL;
   descriptor->CurrentBufferIndex = 0;

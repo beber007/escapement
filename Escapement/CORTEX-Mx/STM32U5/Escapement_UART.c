@@ -32,10 +32,10 @@
 ** (TX) and PG8 (RX), alternate function 8, where Linux sees /dev/ttyHS1 (Zephyr's
 ** description of the board, arduino_uno_q-common.dtsi). Its flow control is not used,
 ** but its RTS line, PG6, is also the CTS of the Linux side's UART (qup2 on gpio6, pulled
-** neither way there): left in analog mode, as after a reset, it floated, and read high,
-** "do not send", on 2026-09-28. PG6 is driven low, "ready", instead, which leaves nothing
-** to chance. It was not what stopped Linux's transmitter that day: driven low over SWD,
-** it did not start it again.
+** neither way there): left in analog mode, as after a reset, it floats, and may read
+** high, "do not send", as it did on 2026-09-28. PG6 is driven low, "ready", instead,
+** which leaves nothing to chance. It was not what stopped Linux's transmitter that day:
+** driven low over SWD, it did not start it again.
 ** Either is chosen by its interrupt, OS_IO_USART1 or OS_IO_LPUART1. The transmit
 ** interrupt reflects a state, room in the transmit register or FIFO, and fires as soon as
 ** it is enabled while there is room, so that enabling it is all a new buffer needs, where
@@ -177,7 +177,7 @@ BOOL OSInitUART(UINT8 maxNodes, UINT8 maxNodeSize, void (*ReceiveHandler)(UINT8)
   descriptor->InterruptHandler = InterruptHandler;
   descriptor->UserReceiveInterruptHandler = ReceiveHandler;
   if ((descriptor->FifoArray = OSInitFIFOQueue(maxNodes,maxNodeSize)) == NULL)
-     return FALSE;                     // TRUE promised the queue too (2026-09-29)
+     return FALSE;                     // TRUE promises the queue too
   descriptor->NbTransmit = 0;
   descriptor->CurrentBuffer = NULL;
   descriptor->CurrentBufferIndex = 0;
@@ -242,9 +242,10 @@ BOOL OSInitUART(UINT8 maxNodes, UINT8 maxNodeSize, void (*ReceiveHandler)(UINT8)
      ** the baud rate, rounded. */
      REG(descriptor,USART_CR1) = 0;
      REG(descriptor,USART_BRR) = (OS_SYSTEM_CLOCK_HZ + BAUD_RATE / 2) / BAUD_RATE;
-     /* FIFOEN while the USART is disabled. Without it, a byte had to be read within one
-     ** frame, 87 us at 115,200 baud: SoakU5 on a NUCLEO-U575ZI-Q lost one after 17 h, on
-     ** 2026-09-29, every count of the kernel at 0. The 8 bytes of the FIFO give 700 us. */
+     /* FIFOEN while the USART is disabled. Without it, a byte has to be read within one
+     ** frame, 87 us at 115,200 baud, and SoakU5 lost one on a NUCLEO-U575ZI-Q
+     ** (2026-09-29, docs/stm32u5.md, "The endurance test"). The 8 bytes of the FIFO give
+     ** 700 us. */
      REG(descriptor,USART_CR1) = CR1_FIFOEN;
   }
   /* Reception interrupt only; transmission is enabled by OSEnqueueUART when there is
@@ -313,11 +314,10 @@ void OSReleaseNodeUART(void *buffer, UINT8 interruptIndex)
 
 /* OSEnqueueUART: Queues a buffer and sets the interrupt pending, which enables its
 ** transmit part and drains the queue: CR1, which the interrupt reads, modifies and writes,
-** is only ever written by it. The interrupt of this USART was masked here around a write
-** of CR1 instead, and a task preempted inside it left the receiver unread for as long as
-** the tasks that preempted it ran: the FIFO of 8 bytes overflowed once a day or so, from
-** 2026-09-29 to 2026-10-09, each loss of the endurance tests' links on USART1 and LPUART1,
-** the pulse never late. */
+** is only ever written by it. Masking this USART's interrupt here around a write of CR1
+** instead would leave the receiver unread, a task preempted inside it, for as long as the
+** tasks that preempted it run: long enough for the FIFO of 8 bytes to overflow
+** (docs/stm32u5.md, "The endurance test"). */
 void OSEnqueueUART(void *buffer, UINT8 dataSize, UINT8 interruptIndex)
 {
   UART_INTERRUPT_DESCRIPTOR *descriptor =

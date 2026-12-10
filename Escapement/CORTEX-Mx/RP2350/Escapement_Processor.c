@@ -93,9 +93,9 @@ void OSInitializeSystemClocks(void)
   /* SRC alone: the RP2350 comes out of reset with clk_sys on the auxiliary mux, itself on
   ** the ring oscillator (RP2350 datasheet, CLK_SYS_CTRL, SRC 1 and AUXSRC 2 at reset),
   ** and the auxiliary source may change only once the glitchless mux has left it
-  ** (8.1.3.2). Writing 0 to the whole register, as on the RP2040 where it was the reset
-  ** value, turned the auxiliary mux to the PLL, still in reset, while clk_sys ran
-  ** through it (a review, 2026-09-30). */
+  ** (8.1.3.2). Writing 0 to the whole register, as the RP2040's port once did, there the
+  ** reset value, would turn the auxiliary mux to the PLL, still in reset, while clk_sys
+  ** runs through it. */
   CLK_SYS_CTRL &= ~(UINT32)CLK_SYS_SRC_AUX;
   while ((CLK_SYS_SELECTED & (1u << CLK_SYS_SRC_REF)) == 0);
   /* Both dividers back to 1: a firmware run before may have changed them, and a reset of

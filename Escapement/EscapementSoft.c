@@ -490,7 +490,7 @@ void OSEndTask(void)
   ** an interrupt in between found a task that was no zombie: it left the task in the
   ** ready queue, then wiped its stack in the task switch it made, and the task, still
   ** running as far as the kernel knew, was resumed later with the context of the one
-  ** it had preempted (SoakPico2 under Renode, 2026-09-25). */
+  ** it had preempted (SoakPico2 under Renode). */
   CompilerBarrier();
   _OSNoSaveContext = TRUE; // Don't save the context of this task
   CompilerBarrier();       // a zombie before it leaves the ready queue
@@ -577,12 +577,10 @@ void ScheduleNextTask(void)
      }
   #endif
   /* The earliest next arrival of an event-driven task is set where it is released, a
-  ** period after that release (EmptyRescheduleSynchronousTaskList, the timer handler).
-  ** It was set again here each time the task was elected, inherited from ZottaOS: a task
-  ** preempted, then elected again, had its next release put off by the preemption, and
-  ** under DM an instance signalled a period after the previous one ended 419 ticks after
-  ** its signal, its deadline 300 and its response by analysis 210 (test/host,
-  ** eventrelease, 2026-10-04). */
+  ** period after that release (EmptyRescheduleSynchronousTaskList, the timer handler),
+  ** not here each time the task is elected: a task preempted, then elected again, would
+  ** have its next release put off by the preemption (test/host, eventrelease;
+  ** docs/method.md). */
   _OSScheduleTask();
 } /* end of ScheduleNextTask */
 
@@ -601,10 +599,10 @@ void ScheduleNextTask(void)
 ** deadline (all of them, which overestimates under DM once the instance is promoted),
 ** and either the event-driven tasks of higher priority (DM) or the bandwidth Aperiodic-
 ** Utilization reserves for them (EDF). A test by processor demand, exact for a kernel
-** that costs nothing, took this one's place under EDF on 2026-10-07 and was taken out
-** the same night: at 125 MHz on the RP2040 it took up to 420 us, which it counted
-** nowhere, and a task set missed its deadlines on the board, where this test, 34 us at
-** most, kept them (docs/method.md).
+** that costs nothing, was tried in its place under EDF and taken out: it took up to
+** 420 us at 125 MHz on the RP2040, which it counted nowhere, and a task set missed its
+** deadlines on the board, where this test, 34 us at most, kept them (2026-10-07,
+** docs/method.md).
 ** Returned value: (BOOL) TRUE if the instance can be scheduled. */
 BOOL IsTaskSchedulable(void)
 {
@@ -672,7 +670,7 @@ BOOL IsTaskSchedulable(void)
               else
                  totalWork += tmp;
               /* Bounded as the periodic tasks' sum above: each term is under 2^30, and
-              ** two of them past it overflowed (a review, 2026-10-11; TestFirmHeavyEvents). */
+              ** two of them past it overflow (TestFirmHeavyEvents). */
               if (totalWork > 0x3FFFFFFF)
                  return FALSE;
            }
@@ -688,9 +686,8 @@ BOOL IsTaskSchedulable(void)
      ** far ahead left 32 bits. */
      /* Only while the events are due before that work would end: events due later wait
      ** for the instance under EDF, but take nothing from the work it and the mandatory
-     ** instances need. The formula, negative there, lowered that work below them, and let
-     ** an instance start that could not end in time (a review, 2026-09-30,
-     ** test/host firmdiscount). */
+     ** instances need. The formula, negative there, would lower that work below them, and
+     ** let an instance start that could not end in time (test/host, firmdiscount). */
      if (AperiodicUtilization > 0) {
         partial = GetTaskTime();
         tmp = totalWork - (SynchronousTaskDeadlines > partial ?
@@ -711,15 +708,15 @@ BOOL IsTaskSchedulable(void)
 } /* end of IsTaskSchedulable */
 
 
-/* GetTaskTime: The time, read by a task, in the epoch of the kernel's time values. Between
-** the counter passing 2^30 and the timer's handler shifting those values back, a time read
-** has already wrapped while they have not: an instance ending at that instant saw every
-** deadline some 2^30 ahead, and admitted an optional instance that could not end in time
-** (tools/differential.py across the wraparound, 2026-10-06). The handler, which runs at
+/* GetTaskTime: The time, read by a task, in the epoch of the kernel's time values.
+** Between the counter passing 2^30 and the timer's handler shifting those values back, a
+** time read has already wrapped while they have not: an instance ending at that instant
+** saw every deadline some 2^30 ahead, and admitted an optional instance that could not
+** end in time (tools/differential.py across the wraparound). The handler, which runs at
 ** each wraparound and each release, reads the time last: a time half the range of the
 ** counter before it has wrapped, and is taken past 2^30, where the handler shifts it back
-** with the rest. Not inlined: copied into each test of ScheduleNextTask's loop, its branch
-** doubled the paths through it past what tools/check_order.py follows. */
+** with the rest. Not inlined: copied into each test of ScheduleNextTask's loop, its
+** branch doubled the paths through it past what tools/check_order.py follows. */
 __attribute__((noinline)) INT32 GetTaskTime(void)
 {
   INT32 time = _OSGetActualTime();
@@ -833,7 +830,7 @@ static void ChargeRunning(void)
 ** zombie. Only the timer handler releases a task again, once it is one, so the soft timer
 ** interrupt looks first, on entry: a task released at the instant it ended is started
 ** again by the context switch that follows, which finds it STATE_RUNNING as before
-** (firmwait, 2026-10-23). */
+** (firmwait). */
 static void EndRunning(void)
 {
   if (RunningTime != NULL && (RunningTask->TaskState & STATE_ZOMBIE)) {
@@ -969,7 +966,7 @@ void _OSTimerInterruptHandler(void)
                     ** and it is dropped too, with nothing on the stack. Searched for after
                     ** _OSQueueTail alone, it was taken for removed and inserted again into
                     ** the queue it was still in (differential.py, (m,k)-firm tasks that
-                    ** overrun, the timer taken at the kernel's barriers, 2026-10-12). */
+                    ** overrun, the timer taken at the kernel's barriers). */
                     for (tmp = _OSQueueTail; tmp->Next[READYQ] != NULL; tmp = tmp->Next[READYQ])
                        if (tmp->Next[READYQ] == arrival)
                           break;
@@ -1265,9 +1262,9 @@ BOOL OSCreateSynchronousTask(void task(void *), INT32 wcet, INT32 workLoad,
      ** takes wcet / workload of the processor, which the schedulability test of optional
      ** instances must leave it: at least that share, rounded up, is reserved whatever was
      ** declared. Declared 0, the events were left out of the test, and an optional instance
-     ** they delayed was still running at its next arrival (test/host, firmeventwait,
-     ** 2026-09-25). The smallest share n / 256 with n * workLoad >= wcet * 256, without the
-     ** overflow of either product. */
+     ** they delayed was still running at its next arrival (test/host, firmeventwait). The
+     ** smallest share n / 256 with n * workLoad >= wcet * 256, without the overflow of
+     ** either product. */
      if (wcet > workLoad)
         return FALSE;
      for (needed = 0; wcet > needed * (workLoad >> 8) + ((needed * (workLoad & 0xFF)) >> 8);
@@ -1326,11 +1323,10 @@ BOOL OSCreateSynchronousTask(void task(void *), INT32 wcet, INT32 workLoad,
 ** should suspend itself until the event is signaled by OSScheduleSuspendedTask().
 ** The task only asks: the timer's handler suspends it (ServeSuspendRequest), as in
 ** EscapementHard.c. Done by the task, the suspension had a race. A signal between its
-** enqueue on the event and its leaving the ready queue gave the handler a task not yet a
-** zombie, still in the ready queue and maybe deep in the stack (SoakPico, 2026-09-25).
-** The steps could not be swapped: out of the ready queue, the task had its stack wiped
-** by the next interrupt, and was never enqueued. Interrupts were masked across them
-** from 2026-09-25 until #102. */
+** enqueue on the event and its leaving the ready queue gave the handler a task not yet
+** a zombie, still in the ready queue and maybe deep in the stack (SoakPico). The steps
+** could not be swapped: out of the ready queue, the task had its stack wiped by the
+** next interrupt, and was never enqueued. */
 void OSSuspendSynchronousTask(void)
 {
   SuspendRequest = (ETCB *)_OSActiveTask;
@@ -1372,9 +1368,7 @@ void OSScheduleSuspendedTask(void *eq)
 
 
 /* The signaled tasks wait in RescheduleSynchronousTaskList for the timer handler, which
-** a soft interrupt brings in once the timer runs. ZottaOS had another variant, for a
-** port that did not define NonMaskableSoftwareTimer: every port did, and so did the host
-** test, which made it code no build compiled; it went on 2026-10-05, the macro with it. */
+** a soft interrupt brings in once the timer runs. */
 /* EnqueueRescheduleQueueBeforeBoot: Same as EnqueueRescheduleQueue but without gene-
 ** rating an interrupt to schedule the signaled task. This is needed so that the task
 ** is not executed when Escapement's timer has not yet started. This function is only
@@ -1941,7 +1935,7 @@ static BUFFER_DATA *GetReadyBuffer4Slot(BUFFER_DESCRIPTOR *descriptor);
 ** slot is handed over, a reader preempting the writer in between took the slot it had
 ** read as new and the new one then counted as read; set after, it took the new slot
 ** early, the status still saying unread from the slot before, and again once the
-** writer had said it unread (SoakPico, 2026-09-25). */
+** writer had said it unread (SoakPico). */
 #define BUFFER_INIT   0x1
 #define BUFFER_UNREAD 0x2
 

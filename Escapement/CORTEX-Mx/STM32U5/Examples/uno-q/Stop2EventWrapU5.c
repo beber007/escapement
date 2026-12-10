@@ -11,7 +11,7 @@
 ** compare with that time, above the counter's 2^30 range, where it never matches. The
 ** idle task took it for the next event and slept on past the wrap, then set TIM2 back to
 ** just before it: the kernel's clock lost the overshoot, up to a whole sleep of LPTIM1
-** (Escapement_Stop2.c, 2026-09-29).
+** (Escapement_Stop2.c).
 **
 ** Here one event-driven task, of period P, has a timer event signal it again 10 ms after
 ** each start, so that it always waits in the arrival queue for the rest of its period;
