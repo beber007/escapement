@@ -67,9 +67,6 @@
 #define IO_BANK0_CTRL(p)     *((volatile UINT32 *)(0x40014000 + 0x04 + 8 * (p)))
 #define FUNCSEL_UART         2
 
-#define NVIC_ISER            *((volatile UINT32 *)0xE000E100)
-#define NVIC_ISPR            *((volatile UINT32 *)0xE000E200)
-
 /* Clock feeding the UART, fixed by OSInitializeSystemClocks. */
 #define CLK_PERI_HZ          12000000u
 #define BAUD_RATE            115200u
@@ -146,7 +143,7 @@ BOOL OSInitUART(UINT8 maxNodes, UINT8 maxNodeSize, void (*ReceiveHandler)(UINT8)
   REG(descriptor,UART_ICR) = 0x7FF;
   REG(descriptor,UART_IMSC) = INT_RX | INT_RT | INT_OE;
   OSSetISRDescriptor(interruptIndex,descriptor);
-  NVIC_ISER = 1u << interruptIndex;
+  _OSIRQEnable(0, 1u << interruptIndex);  // the RP2040's 26 interrupts: word 0
   return TRUE;
 } /* end of OSInitUART */
 
@@ -193,7 +190,7 @@ void OSEnqueueUART(void *buffer, UINT8 dataSize, UINT8 interruptIndex)
   ** queuing in turn, emptied the same buffer from where the other stood, and unmasked the
   ** interrupt under it: UARTSendersPico2 saw 179 lines of some 18,600 come out broken
   ** in 0.3 s (2026-09-29). */
-  NVIC_ISPR = 1u << interruptIndex;
+  _OSIRQSetPending(0, 1u << interruptIndex);
 } /* end of OSEnqueueUART */
 
 

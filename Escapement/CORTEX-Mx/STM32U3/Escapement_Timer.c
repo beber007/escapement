@@ -57,8 +57,6 @@
 #define RCC_APB1ENR1         *((volatile UINT32 *)(0x40030C00 + 0x9C))
 #define RCC_APB1ENR1_TIM2EN  (1u << 0)    /* RM0487, RCC_APB1ENR1, p. 445-446 */
 
-#define NVIC_ISER(irq)       ((volatile UINT32 *)0xE000E100)[(irq) >> 5]
-#define NVIC_BIT(irq)        (1u << ((irq) & 0x1F))
 #define NVIC_IPR             ((volatile UINT8 *)0xE000E400)
 
 /* TIM2 is clocked by PCLK1, the system clock with the APB prescaler at 1, as reset leaves
@@ -85,10 +83,9 @@ volatile BOOL _OSComparatorInterruptFlag = FALSE;
    {
      UINT32 primask;
      volatile OS_TRACE_ENTRY *entry;
-     __asm volatile ("MRS %0, PRIMASK" : "=r" (primask) :: "memory");
-     _OSDisableInterrupts();
+     primask = _OSMaskInterrupts();
      if (_OSTraceFrozen) {
-        __asm volatile ("MSR PRIMASK, %0" :: "r" (primask) : "memory");
+        _OSRestoreInterrupts(primask);
         return;
      }
      entry = &_OSTrace[_OSTraceCount & (OS_TRACE_SIZE - 1)];
@@ -97,7 +94,7 @@ volatile BOOL _OSComparatorInterruptFlag = FALSE;
      entry->Arg = arg;
      entry->Extra = extra;
      _OSTraceCount += 1;
-     __asm volatile ("MSR PRIMASK, %0" :: "r" (primask) : "memory");
+     _OSRestoreInterrupts(primask);
    } /* end of _OSTraceEvent */
 #endif
 
@@ -134,7 +131,7 @@ void _OSInitializeTimer(void)
   NVIC_IPR[OS_IO_TIM2] = (UINT8)(TIMER_PRIORITY << 4);
   TimerDescriptor.TimerIntHandler = TimerHandler;
   OSSetISRDescriptor(OS_IO_TIM2,&TimerDescriptor);
-  NVIC_ISER(OS_IO_TIM2) = NVIC_BIT(OS_IO_TIM2);
+  _OSIRQEnable(_OS_IRQ_WORD(OS_IO_TIM2), _OS_IRQ_BIT(OS_IO_TIM2));
 } /* end of _OSInitializeTimer */
 
 

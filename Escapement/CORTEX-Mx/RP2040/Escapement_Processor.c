@@ -226,8 +226,7 @@ UINT8 OSGetProcessorSpeed(void)
 void OSSetProcessorSpeed(UINT8 speed)
 {
   UINT32 primask;
-  __asm volatile ("MRS %0, PRIMASK" : "=r" (primask) :: "memory");
-  _OSDisableInterrupts();
+  primask = _OSMaskInterrupts();
   if (speed != CurrentSpeed && speed <= OS_MAX_SPEED) {
      OSTrace(OS_TRACE_SPEED,speed,CurrentSpeed);
      if (CoreVoltage[speed] > CoreVoltage[CurrentSpeed])
@@ -237,7 +236,7 @@ void OSSetProcessorSpeed(UINT8 speed)
         SetCoreVoltage(CoreVoltage[speed],FALSE);
      CurrentSpeed = speed;
   }
-  __asm volatile ("MSR PRIMASK, %0" :: "r" (primask) : "memory");
+  _OSRestoreInterrupts(primask);
 } /* end of OSSetProcessorSpeed */
 
 
@@ -250,8 +249,7 @@ void OSSetProcessorSpeed(UINT8 speed)
 void _OSRaiseSpeedOnWake(void)
 {
   UINT32 primask;
-  __asm volatile ("MRS %0, PRIMASK" : "=r" (primask) :: "memory");
-  _OSDisableInterrupts();
+  primask = _OSMaskInterrupts();
   if (_OSIdleAsleep) {
      _OSIdleAsleep = FALSE;
      if (CurrentSpeed != OS_MAX_SPEED) {
@@ -269,7 +267,7 @@ void _OSRaiseSpeedOnWake(void)
         CurrentSpeed = OS_MAX_SPEED;
      }
   }
-  __asm volatile ("MSR PRIMASK, %0" :: "r" (primask) : "memory");
+  _OSRestoreInterrupts(primask);
 } /* end of _OSRaiseSpeedOnWake */
 
 

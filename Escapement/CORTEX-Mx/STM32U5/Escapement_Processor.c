@@ -80,8 +80,6 @@
 ** 0x2001 may name another revision of another U5 (RM0456, DBGMCU_IDCODE). */
 #define IDCODE_MASK          0xFFFF0FFFu  /* REV_ID[31:16] and DEV_ID[11:0] */
 #define IDCODE_U575_585_X    0x20010482u
-#define NVIC_ISER(irq)       ((volatile UINT32 *)0xE000E100)[(irq) >> 5]
-#define NVIC_BIT(irq)        (1u << ((irq) & 0x1F))
 
 #define RCC_CR_HSEON         (1u << 16)
 #define RCC_CR_HSERDY        (1u << 17)
@@ -259,7 +257,7 @@ static void LockMSIS(void)
         OSSetISRDescriptor(OS_IO_LSECSSD,&UnlockDescriptor);
         EXTI_RTSR1 |= EXTI_MSI_PLL_UNLOCK;
         EXTI_IMR1 |= EXTI_MSI_PLL_UNLOCK;
-        NVIC_ISER(OS_IO_LSECSSD) = NVIC_BIT(OS_IO_LSECSSD);
+        _OSIRQEnable(_OS_IRQ_WORD(OS_IO_LSECSSD), _OS_IRQ_BIT(OS_IO_LSECSSD));
      }
   }
   PWR_DBPR &= ~PWR_DBPR_DBP;

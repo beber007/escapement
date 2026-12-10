@@ -41,6 +41,9 @@
 ** keeps the compiler from moving them across as well. */
 #define _OSMemoryBarrier() __asm volatile ("DMB" ::: "memory")
 
+/* The Cortex-M0+ holds 4 priority levels in the NVIC (_OSIRQSetPriority). */
+#define OS_NVIC_PRIORITY_BITS 2
+
 /* Operating points of the power-aware variant, slowest first. The system PLL stays locked
 ** at 1500 MHz whichever is selected: moving between them only changes a post divider or
 ** the source of clk_sys, so none waits for the PLL to lock again. Only the idle task's

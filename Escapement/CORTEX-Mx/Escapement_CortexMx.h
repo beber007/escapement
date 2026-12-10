@@ -88,15 +88,19 @@ void _OSIOHandler(void);
            __asm volatile ("MRS %0,PRIMASK\n\tCPSID i" : "=r"(primask) :: "memory"); primask; })
 #define _OSRestoreInterrupts(primask) __asm volatile ("MSR PRIMASK,%0" :: "r"(primask) : "memory")
 
-/* Peripheral interrupts in the NVIC. The drivers the RP2350 port shares between its Arm
-** and its RISC-V cores reach the interrupt controller through these macros only, which
-** the RISC-V layer defines for its own controller (issue #77).
+/* Peripheral interrupts in the NVIC. The ports' drivers reach it through these macros,
+** but for the STM32 ports, which write their priority bytes themselves.
+** Those the RP2350 port shares between its Arm and its RISC-V cores reach the interrupt
+** controller through them only, which the RISC-V layer defines for its own controller
+** (issue #77).
 ** _OSIRQEnable, _OSIRQSetPending and _OSIRQClearPending take a word of the NVIC's bit
 ** arrays, 32 interrupts each, and a mask within it: one store sets several, as the
-** drivers did before. _OS_IRQ_WORD and _OS_IRQ_BIT give them for one interrupt. */
+** drivers did before. _OSIRQDisable takes the same. _OS_IRQ_WORD and _OS_IRQ_BIT give
+** them for one interrupt. */
 #define _OS_IRQ_WORD(irq) ((irq) >> 5)
 #define _OS_IRQ_BIT(irq)  (1u << ((irq) & 0x1F))
 #define _OSIRQEnable(word,bits)       (((volatile UINT32 *)0xE000E100)[word] = (bits))
+#define _OSIRQDisable(word,bits)      (((volatile UINT32 *)0xE000E180)[word] = (bits))
 #define _OSIRQSetPending(word,bits)   (((volatile UINT32 *)0xE000E200)[word] = (bits))
 #define _OSIRQClearPending(word,bits) (((volatile UINT32 *)0xE000E280)[word] = (bits))
 /* _OSIRQSetPriority: Sets the priority level of a peripheral interrupt, 0 the highest.

@@ -125,6 +125,7 @@ volatile BOOL _OSComparatorInterruptFlag = FALSE;
       #define DWT_CYCCNT        *((volatile UINT32 *)0xE0001004)
       #define CYCLES()          DWT_CYCCNT
    #endif
+   #define CYCLES_SINCE(start,end) ((end) - (start))
 #endif
 
 
@@ -179,7 +180,7 @@ static void CloseCostRound(UINT32 round, UINT32 end, UINT32 endCycles)
   BOOL closed = FALSE;
   saved = _OSMaskInterrupts();
   if (CostPending && CostRound == round) {
-     cycles = endCycles - CostStartCycles;
+     cycles = CYCLES_SINCE(CostStartCycles,endCycles);
      cost = end - CostStart;
      CostPending = FALSE;
      closed = TRUE;

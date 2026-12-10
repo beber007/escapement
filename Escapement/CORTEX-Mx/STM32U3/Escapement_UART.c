@@ -123,11 +123,6 @@
 ** from Stop (table 91, p. 352; p. 449, 458, 465). */
 #define RCC_APB3_LPUART1     (1u << 6)
 
-/* One bit per interrupt, 32 to a word. */
-#define NVIC_ISER(irq)       ((volatile UINT32 *)0xE000E100)[(irq) >> 5]
-#define NVIC_ISPR(irq)       ((volatile UINT32 *)0xE000E200)[(irq) >> 5]
-#define NVIC_BIT(irq)        (1u << ((irq) & 0x1F))
-
 /* USART1 is clocked by PCLK2 (USART1SEL left at its reset value), or by HSI16 under the
 ** power-aware kernel; LPUART1 by HSI16. */
 #define BAUD_RATE            115200u
@@ -243,7 +238,7 @@ BOOL OSInitUART(UINT8 maxNodes, UINT8 maxNodeSize, void (*ReceiveHandler)(UINT8)
   ** something to send. */
   REG(descriptor,USART_CR1) |= CR1_UE | CR1_RE | CR1_TE | CR1_RXNEIE;
   OSSetISRDescriptor(interruptIndex,descriptor);
-  NVIC_ISER(interruptIndex) = NVIC_BIT(interruptIndex);
+  _OSIRQEnable(_OS_IRQ_WORD(interruptIndex), _OS_IRQ_BIT(interruptIndex));
   return TRUE;
 } /* end of OSInitUART */
 
@@ -333,7 +328,7 @@ void OSEnqueueUART(void *buffer, UINT8 dataSize, UINT8 interruptIndex)
                           (UART_INTERRUPT_DESCRIPTOR *)OSGetISRDescriptor(interruptIndex);
   OSEnqueueFIFO(descriptor->FifoArray,buffer,dataSize);
   descriptor->Prime = TRUE;
-  NVIC_ISPR(interruptIndex) = NVIC_BIT(interruptIndex);
+  _OSIRQSetPending(_OS_IRQ_WORD(interruptIndex), _OS_IRQ_BIT(interruptIndex));
 } /* end of OSEnqueueUART */
 
 
