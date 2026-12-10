@@ -226,7 +226,11 @@ class Pico:
         return None
 
     def start(self, reload=False):
-        self.load()
+        # A load that failed shows only as readings that never come: say why, as the
+        # UNO Q's start does.
+        failed = self.load()
+        if failed:
+            print(f"LOAD FAILED: {failed}", flush=True)
 
     def take_over(self, seconds):
         """Whether the image runs on, without stopping it: the marker, at least seconds
