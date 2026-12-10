@@ -125,21 +125,59 @@ set:
 
 ## The bench
 
-Since 2026-09-28, everything hangs on the Arduino UNO Q, through its powered hub. The
-UNO Q is reached by `ssh arduino@192.168.20.220` (`unoq.local` does not resolve from the
-Mac). This table is the reference. `~/.config/escapement-probes` and the units under
-`~/.config/systemd/user` must agree with it.
+Since 2026-09-28, everything hangs on the Arduino UNO Q, through its powered hub, but
+the two probes home has had since 2026-12-10 (below). The UNO Q is reached by `ssh
+arduino@192.168.20.220` (`unoq.local` does not resolve from the Mac). This table is the
+reference. `~/.config/escapement-probes`, and on the UNO Q the units under
+`~/.config/systemd/user`, must agree with it.
 
 | Probe or port | Board | Role | Held by |
 |---|---|---|---|
 | probe1 | Pico W | the checks of each commit, `board/pico` | `board_ci.sh`, a minute of a check's 16, side by side with the others (2026-10-18) |
-| probe2 | Pico, off the bench since 2026-11-21 | the endurance test, `board/soak`; the PPK2 since 2026-10-10 (roadmap, task 9) | `escapement-soak-pico`. Its last run, 14 days of `v0.1.0` from 2026-10-18 to 2026-11-01, counted one restart: the hub was unplugged on 2026-10-31 (#4, and the status `board/soak` of the tag `soak-pico`) |
+| probe2 | Pico, off the bench since 2026-11-21, on home since 2026-12-10 (below) | the endurance test, `board/soak` on the UNO Q, its log alone on home; the PPK2 since 2026-10-10 (roadmap, task 9) | on home, `tools/soak.py` by hand or through `tools/endurance.sh`, under its lock; on the UNO Q, it was `escapement-soak-pico`. Its last run there, 14 days of `v0.1.0` from 2026-10-18 to 2026-11-01, counted one restart: the hub was unplugged on 2026-10-31 (#4, and the status `board/soak` of the tag `soak-pico`) |
 | probe3 | Pico 2, the probe's UART on GP0 and GP1 | the checks of each commit, `board/pico2` | `board_ci.sh` |
+| probe4 | Pico 2, on home since 2026-12-10 (below) | the work by hand, and the endurance runs of a release | `tools/soak.py`, by hand or through `tools/endurance.sh`, under its lock |
 | STLINK-V3 | NUCLEO-U575ZI-Q | a run until stopped, `board/soak-nucleo` | `escapement-soak-nucleo` |
 | the UNO Q's own SWD | STM32U585 | the checks of each commit, `board/u5`, then a run until the next | `board_ci.sh`, then `escapement-soak-u5` |
 | Bus Pirate v4 | — | the frequency counter, read by hand | — |
 | FTDI TTL-232R-3V3 | NUCLEO-U385RG-Q, LPUART1 on D0 and D1 | `SleepU3`'s link (`LINK_TTY` of `tools/unoq_sleep.py`) | by hand |
 | PPK2 | NUCLEO-U575ZI-Q, or a Pico 2 it powers | current, measured by hand (`tools/ppk2_nucleo.py`) | — |
+
+### Home, a second bench
+
+Since 2026-12-10, home, an Apple M1, has two Debug Probes of its own on its USB: probe2
+with the plain Pico, and probe4 with a Pico 2. They serve the work by hand and the
+endurance runs of a release (`tools/endurance.sh`), not the board CI, which stays on the
+UNO Q: its timer, its token and its statuses are there.
+`~/.config/escapement-probes` on home names the two; the names are the bench's own, a
+probe being one probe wherever it hangs.
+
+Homebrew's OpenOCD (0.12.0+dev, fcade5f) cannot drive the Pico 2's Hazard3 cores: its
+`target/rp2350.cfg` creates no target `rv0` ("Unknown param: -dap"). Home runs Raspberry
+Pi's fork instead, the commit the UNO Q runs (acff23f), built into `~/opt/openocd-rpi`
+with the jimtcl the fork carries (`--enable-internal-jimtcl`): Homebrew's jimtcl 0.84 is
+too recent for it. Pass it as `OPENOCD=~/opt/openocd-rpi/bin/openocd`. The tools of the
+Pico 2 read it, as `tools/pico_flash.sh` does for an image in the plain Pico's flash;
+`tools/soak.py` loads one in its SRAM with the `openocd` of the PATH, Homebrew's.
+
+`tools/soak.py` takes the lock of its probe under `~/escapement-rp2040/board-ci` on home
+as on the UNO Q. Without a token (`~/.config/escapement-board-ci/token`), it posts no
+status: its log is the record. An endurance run of `tools/endurance.sh` on home thus
+leaves no status `endurance/*` on the commit: its logs, in the DIR it is given, are kept
+as the release's record. No endurance run starts on home while the mutants
+(`tools/mutants.py`) run there, nor the mutants during one (`CLAUDE.md`, "Rules that do
+not change").
+
+`tools/bench_status.sh` reads a Linux bench, the UNO Q; it does not read home. It goes
+over SSH only when that lock directory is missing, and on home a run has made it: there,
+even given a HOST, it reads home and shows nothing true. Run it on home as `ssh
+arduino@192.168.20.220 sh -s < tools/bench_status.sh`. The rules below are the UNO Q's,
+whose boards serve the CI; home's boards serve the work by hand.
+
+On 2026-12-11 both boards of home failed (#179): the Pico 2 passed the Arm IPCPico2 of
+`tools/pico2_check.py`, but no longer ran its Hazard3 build, which the UNO Q's Pico 2
+ran the day before; the Pico, under `tools/soak.py`, restarted SoakPico every minute
+through its watchdog.
 
 Which board is a Pico W was recorded the wrong way round until 2026-10-10. On that day
 the user read the boards: probe1's board is the Pico W, and probe2's board is the plain
@@ -453,12 +491,14 @@ cd ~/src/openocd-upstream && ./bootstrap && ./configure --prefix=$HOME/opt/openo
 
 ### Several probes
 
-The bench has three Debug Probes. All three have been on the hub since 2026-09-28, wired
-as "The bench" says. probe2's Pico is off the bench since 2026-11-21.
-`~/.config/escapement-probes` names them after their USB serials, one `name serial` per
-line. Every tool that drives a probe takes `PROBE=name`, or a serial as is. The default
-is probe1, the probe wired to the Pico, since OpenOCD left to itself takes the first
-probe it finds (`tools/probe.sh`). To read a probe's serial once it is plugged in:
+The bench has four Debug Probes. probe1 and probe3 have been on the UNO Q's hub since
+2026-09-28, wired as "The bench" says. probe2 left it on 2026-11-21; since 2026-12-10,
+it and probe4 hang on home (above). `~/.config/escapement-probes` names them after their
+USB serials, one `name serial` per line. Every tool that drives a probe takes
+`PROBE=name`, or a serial as is. The default is probe1, the probe wired to the Pico W
+(on home, which has no probe1, give `PROBE=probe2` or `probe4`), since OpenOCD left to
+itself takes the first probe it finds (`tools/probe.sh`). To read a probe's serial once
+it is plugged in:
 
 ```sh
 for d in /sys/bus/usb/devices/*; do

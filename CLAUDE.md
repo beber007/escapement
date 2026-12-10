@@ -324,12 +324,16 @@ them as below. `docs/roadmap.md`, "Release 0.1", applies this list to the first 
 
 ## The bench
 
-The boards hang on the UNO Q, not on this Mac: `tools/board_ci.md`, "The bench", says
-which probe drives which board and holds the rules. Run `tools/bench_status.sh` before
-any work there. probe1 drives the Pico W, probe2 the plain Pico; while an endurance run
-holds a probe, never load anything on it. Work by hand on a probe takes its lock as
-`board_ci.sh` does, a directory with a pid in it (`mkdir lock-probe1`), not `flock`.
-Rebooting the UNO Q or unbinding its drivers interrupts every run: ask first.
+Most boards hang on the UNO Q: `tools/board_ci.md`, "The bench", says which probe drives
+which board and holds the rules. Run `tools/bench_status.sh` before any work there.
+probe1 drives the Pico W, probe3 the Pico 2; since 2026-12-10, probe2 and its plain
+Pico, and probe4 with a second Pico 2, hang on home, which runs them with Raspberry Pi's
+OpenOCD in `~/opt/openocd-rpi` for the Pico 2 (`tools/board_ci.md`, "Home, a second
+bench"); there, `ssh arduino@192.168.20.220 sh -s < tools/bench_status.sh` shows the UNO
+Q. While an endurance run holds a probe, never load anything on it. Work by hand on a
+probe takes its lock as `board_ci.sh` does, a directory with a pid in it (`mkdir
+lock-probe1`), not `flock`. Rebooting the UNO Q or unbinding its drivers interrupts
+every run: ask first.
 
 ## Pitfalls met here
 
@@ -373,7 +377,8 @@ Rebooting the UNO Q or unbinding its drivers interrupts every run: ask first.
   Pico's own USB, once a flash firmware has enumerated it, may not answer: 3.3 s lost
   per connection, which failed the cost check. The tools select the Debug Probe by its
   ids and serial, `tools/probe.sh` (`PROBE=probe2`, probe1 by default): the bench has
-  three; pass `-c "$(tools/probe.sh)"` in a command typed by hand.
+  four, two on the UNO Q and two on home; pass `-c "$(tools/probe.sh)"` in a command
+  typed by hand.
 - A Pico 2 just powered runs its flash, which may keep the debugger from examining core
   0: `rescue_reset` (Raspberry Pi's target/rp2350.cfg) gets it back, as the tool does.
 - On the RP2350 a debugger's reset stops core 0 before the bootrom seeds the RCP, and
