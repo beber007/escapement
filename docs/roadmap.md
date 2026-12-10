@@ -501,6 +501,14 @@ and, from "Not in 0.1", #18, #19 and #20. The items done are kept below, under D
 
 ### Issues closed
 
+- **OpenSSF Scorecard on the repository, 2026-12-10.** `scorecard.yml` runs
+  `ossf/scorecard-action` on each push to `main`, each week and by hand; a change of the
+  ruleset of `main` fires no event, and the next run scores it. Its alerts land in the
+  Security tab, and its results are published (`publish_results: true`) to the OpenSSF's
+  API, which the README's badge and
+  https://scorecard.dev/viewer/?uri=github.com/beber007/escapement read. The publication
+  is confirmed, and a score stated, only once a run on `main` has given one.
+
 - **The RP2350's sleep gate releases TIMER0 through its own RESETS (#165), 2026-12-10.**
   `OSInitSleepGate` wrote and waited on `0x4000C000`, the RP2040's base of RESETS, where
   the rest of the RP2350's port has `0x40020000`: it never released the timer a power-on

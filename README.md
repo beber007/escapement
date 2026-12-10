@@ -7,6 +7,7 @@
 
 <p align="center">
   <a href="https://github.com/beber007/escapement/actions/workflows/build.yml"><img src="https://github.com/beber007/escapement/actions/workflows/build.yml/badge.svg" alt="build"></a>
+  <a href="https://scorecard.dev/viewer/?uri=github.com/beber007/escapement"><img src="https://api.scorecard.dev/projects/github.com/beber007/escapement/badge" alt="OpenSSF Scorecard"></a>
   <img src="https://img.shields.io/badge/language-C-555555" alt="C">
   <img src="https://img.shields.io/badge/RP2040-Cortex--M0%2B-c51a4a?logo=raspberrypi&logoColor=white" alt="RP2040">
   <img src="https://img.shields.io/badge/RP2350-Cortex--M33-c51a4a?logo=raspberrypi&logoColor=white" alt="RP2350">
