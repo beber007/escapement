@@ -48,7 +48,7 @@ jobs:
       DIR: ${{ matrix.dir }}
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
       - name: Build
         working-directory: ${{ env.DIR }}
@@ -77,7 +77,7 @@ jobs:
           make
           sha256sum -c --quiet "$RUNNER_TEMP/first.sha256"
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: ${{ matrix.example }}-elf
           path: ${{ env.DIR }}/build/*.elf
@@ -100,7 +100,7 @@ jobs:
       RISCV_CROSS_COMPILE: riscv64-unknown-elf-
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
       - name: Build every variant, check the binaries and that a rebuild is the same
         working-directory: ${{ env.DIR }}
@@ -154,9 +154,9 @@ jobs:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - run: sh tools/board_images.sh board-images
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: board-images
           path: board-images
@@ -179,7 +179,7 @@ jobs:
     env:
       CROSS_COMPILE: /usr/bin/arm-none-eabi-
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - name: The compiler
         run: ${CROSS_COMPILE}gcc --version | head -1
       - name: Every variant of the Pico, the Pico 2, the STM32U5 and the STM32U3
@@ -234,7 +234,7 @@ jobs:
     env:
       CROSS_COMPILE: /usr/bin/arm-none-eabi-
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - name: Build the Pico 2 examples
         run: make -s -C Escapement/CORTEX-Mx/RP2350/Examples/pico2 clean all
       - name: Use Renode 1.17.0
@@ -242,7 +242,7 @@ jobs:
       - name: Run the kernel
         run: renode-test emulation/renode/escapement_pico2.robot
       - if: failure()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: renode-report-gcc14
           path: |
@@ -258,7 +258,7 @@ jobs:
     name: Scripts of the tools and the models
     runs-on: ubuntu-26.04
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - name: Python
         run: python3 -m py_compile tools/*.py test/model/*.py emulation/renode/*.py
       - name: Self-tests of the tools
@@ -279,7 +279,7 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - run: sh tools/check_encoding.sh
 
   analysis:
@@ -295,7 +295,7 @@ jobs:
         password: ${{ secrets.GITHUB_TOKEN }}
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - name: cppcheck
         run: cppcheck --version && sh tools/cppcheck.sh
       - name: The analyser of GCC
@@ -308,7 +308,7 @@ jobs:
     # added 6 more (#142).
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - name: Run the three kernels under every algorithm and policy
         run: make -C test/host run
       - name: A scheduler or a policy the kernels do not name, refused when compiled
@@ -345,7 +345,7 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - name: clang
         run: sudo apt-get update -q && sudo apt-get install -y -q clang
       - name: Every kernel, algorithm and port, with -Wall
@@ -359,7 +359,7 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - name: clang and the LLVM tools
         run: sudo apt-get update -q && sudo apt-get install -y -q clang llvm
       - name: Every line covered or excluded with its reason, branches above the floor
@@ -377,7 +377,7 @@ jobs:
       matrix:
         model: [fourslot, threeslot, fifo, fifo_mp, suspend, dmslack]
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - name: Every interleaving
         # The two longest take their explorations four at a time, one per core of the
         # runner.
@@ -429,7 +429,7 @@ jobs:
             robot: --variable SLEEP_GATE:1
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
       - name: Build the examples
         run: make -C Escapement/CORTEX-Mx/RP2350/Examples/pico2 ${{ matrix.make }}
@@ -450,7 +450,7 @@ jobs:
       - name: Run the kernel
         run: renode-test ${{ matrix.robot }} emulation/renode/escapement_pico2.robot
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         if: always()
         with:
           name: renode-report-rp2350-${{ strategy.job-index }}
@@ -485,7 +485,7 @@ jobs:
             make: KERNEL=SOFT SCHEDULER=DEADLINE_MONOTONIC_SCHEDULING
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
       - name: Build the examples
         run: make -C Escapement/CORTEX-Mx/STM32U5/Examples/uno-q ${{ matrix.make }}
@@ -506,7 +506,7 @@ jobs:
       - name: Run the kernel
         run: renode-test emulation/renode/escapement_u5.robot
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         if: always()
         with:
           name: renode-report-stm32u5-${{ strategy.job-index }}
@@ -549,7 +549,7 @@ jobs:
             robot: --variable KERNEL:PA
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
       - name: Build the examples
         run: make -C Escapement/CORTEX-Mx/STM32U3/Examples/nucleo-u385 ${{ matrix.make }}
@@ -598,7 +598,7 @@ jobs:
             if grep 'warning:' build.log | grep -v 'RWX permissions'; then exit 1; fi
           done
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         if: always()
         with:
           name: renode-report-stm32u3-${{ strategy.job-index }}
@@ -668,7 +668,7 @@ jobs:
             make: LIVE=4 WCET=1
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
       - name: Build the examples
         run: make -C Escapement/CORTEX-Mx/RP2040/Examples/pico ${{ matrix.make }}
@@ -694,7 +694,7 @@ jobs:
       - name: Run the kernel
         run: renode-test ${{ matrix.robot }} emulation/renode/escapement_pico.robot
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         if: always()
         with:
           name: renode-report-rp2040-${{ strategy.job-index }}
