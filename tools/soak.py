@@ -6,7 +6,8 @@ interval without stopping it, for as long as asked.
 
     tools/soak.py pico DURATION INTERVAL [ELF]      SoakPico, through the Debug Probe $PROBE
     tools/soak.py pico2 DURATION INTERVAL [ELF]     SoakPico2, the same on a Pico 2, with
-                                                    $OPENOCD, Raspberry Pi's
+                                                    $OPENOCD, Raspberry Pi's; on its
+                                                    Arm or Hazard3 cores (ARCH=riscv)
     tools/soak.py uno-q DURATION INTERVAL [ELF]     SoakU5, on the board's own Linux
     tools/soak.py nucleo DURATION INTERVAL [ELF]    SoakU5 on a NUCLEO-U575ZI-Q, through
                                                     its ST-LINK, beside the UNO Q
@@ -101,6 +102,25 @@ def elapsed(d):
     return f"{d // 86400}d{d % 86400 // 3600:02d}h{d % 3600 // 60:02d}m"
 
 
+def first_words(elf, n):
+    """The first n words of what elf loads, from its lowest segment in the file, as
+    objcopy -O binary gives them; read here, since the Arm binutils do not read an ELF
+    of the Hazard3 cores."""
+    with open(elf, "rb") as f:
+        data = f.read()
+    phoff = int.from_bytes(data[28:32], "little")
+    size, count = (int.from_bytes(data[i:i + 2], "little") for i in (42, 44))
+    loads = []
+    for i in range(count):
+        at = phoff + i * size
+        h = [int.from_bytes(data[at + j:at + j + 4], "little") for j in range(0, 32, 4)]
+        if h[0] == 1 and h[4]:              # PT_LOAD, p_filesz
+            loads.append((h[3], h[1], h[4]))  # p_paddr, p_offset, p_filesz
+    paddr, offset, filesz = min(loads)
+    image = data[offset:offset + min(filesz, 4 * n)]
+    return [int.from_bytes(image[i:i + 4], "little") for i in range(0, len(image), 4)]
+
+
 def symbol(elf, name, needed=True):
     out = subprocess.run(["arm-none-eabi-nm", elf], capture_output=True, text=True,
                          check=True).stdout
@@ -163,6 +183,7 @@ class Pico:
         signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))
 
     target, openocd, flasher = "target/rp2040.cfg", "openocd", "pico_flash.sh"
+    core = "0"     # the core OpenOCD debugs: core 1 left to run
 
     def in_flash(self):
         """Whether the image's entry point lies in the flash (make FLASH=1), as
@@ -174,7 +195,7 @@ class Pico:
     def ocd(self, *commands):
         """OpenOCD with the Debug Probe and the chip, core 0 only; its output."""
         args = [self.openocd, "-f", "interface/cmsis-dap.cfg", "-c", self.probe,
-                "-c", "adapter speed 5000", "-c", "set USE_CORE 0",
+                "-c", "adapter speed 5000", "-c", f"set USE_CORE {self.core}",
                 "-f", self.target, "-c", "init"]
         for command in commands:
             args += ["-c", command]
@@ -218,11 +239,7 @@ class Pico:
         later = self.read()
         if later is None or later["marker"] != MARKER or later["seconds"] <= r["seconds"]:
             return False
-        with tempfile.NamedTemporaryFile() as binary:
-            subprocess.run(["arm-none-eabi-objcopy", "-O", "binary", self.elf, binary.name],
-                           check=True)
-            image = binary.read()
-        words = [int.from_bytes(image[i:i + 4], "little") for i in range(0, 256, 4)]
+        words = first_words(self.elf, 64)
         return self.words_at(0x10000000 if self.in_flash() else 0x20000000, 64) == words
 
     def read(self):
@@ -245,18 +262,33 @@ class Pico2(Pico):
     """SoakPico2 on a Pico 2 over SWD: the Results of SoakPico, and SoakFirmPico2's Firm,
     through Raspberry Pi's OpenOCD ($OPENOCD), the probe $PROBE (probe3 on the bench).
     Loaded into SRAM as tools/pico2_check.py loads it, the RCP seeded first and core 1
-    held off, which a debugger's reset would leave running the image before."""
+    held off, which a debugger's reset would leave running the image before. An image of
+    the Hazard3 cores (make ARCH=riscv) is loaded as that tool loads one, booted by the
+    bootrom from SRAM, and read through the Hazard3's core 0 (rv0)."""
     name, context = "SoakPico2", "board/soak-pico2"
     elf = os.path.join(ROOT, "Escapement/CORTEX-Mx/RP2350/Examples/pico2/build/SoakPico2.elf")
     watchdog_reason = 0x400D8008       # WATCHDOG_REASON, RP2350 datasheet
     target, flasher = "target/rp2350.cfg", "pico2_flash.sh"
     openocd = os.environ.get("OPENOCD", "openocd")
 
-    def load(self):
-        if self.in_flash():
-            return super().load()
+    def __init__(self, elf):
+        super().__init__(elf)
         sys.path.insert(0, os.path.join(ROOT, "tools"))
         import pico2_check
+        self.check = pico2_check
+        self.core = pico2_check.core_of(elf)
+
+    def load(self):
+        if self.core != "0":
+            # pico2_check.load exits on a failure: here it is a failure of this reading.
+            try:
+                self.check.load(self.elf, None)
+            except SystemExit as failed:
+                return str(failed)[-400:]
+            return None
+        if self.in_flash():
+            return super().load()
+        pico2_check = self.check
         with tempfile.TemporaryDirectory() as directory:
             seed = pico2_check.build_seed(directory)
             out = self.ocd("reset halt",

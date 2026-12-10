@@ -10,7 +10,8 @@
 #
 #   tools/endurance.sh PLATFORM SHA DIR [DURATION]     8h by default
 #
-# PLATFORM is pico, pico2, u5 or u3, its kernels hard, soft and pa as DIR holds them; the
+# PLATFORM is pico, pico2, u5 or u3, its kernels hard, soft and pa as DIR holds them,
+# and for the pico2 riscv-hard and riscv-soft, on its Hazard3 cores (ARCH=riscv); the
 # probe, the ST-LINK and the OpenOCD come from the environment as tools/soak.py takes them
 # (PROBE, OPENOCD, NUCLEO_SERIAL, NUCLEO_TTY). The run of a board the board CI also checks
 # must not overlap its checks, which come with every commit of main and of a pull request:
@@ -38,7 +39,7 @@ case $PLATFORM in
     *) echo "PLATFORM is pico, pico2, u5 or u3" >&2; exit 2 ;;
 esac
 failed=""
-for kernel in hard soft pa; do
+for kernel in hard soft pa riscv-hard riscv-soft; do
     elf=$DIR/$PLATFORM-$kernel.elf
     [ -f "$elf" ] || continue
     echo "$(date -u '+%Y-%m-%d %H:%M:%S') $PLATFORM $kernel: $elf"
