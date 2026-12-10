@@ -92,11 +92,6 @@
 #define DBGMCU_CR_DBG_STOP   (1u << 1)
 #define DBGMCU_CR_DBG_STANDBY (1u << 2)
 
-#define NVIC_ISER(irq)       ((volatile UINT32 *)0xE000E100)[(irq) >> 5]
-#define NVIC_ICER(irq)       ((volatile UINT32 *)0xE000E180)[(irq) >> 5]
-#define NVIC_ICPR(irq)       ((volatile UINT32 *)0xE000E280)[(irq) >> 5]
-#define NVIC_BIT(irq)        (1u << ((irq) & 0x1F))
-
 /* The longest sleep, in ticks, short of the 2^16 of the counter of LPTIM1: 1.83 s. */
 #define MAX_TICKS            60000u
 
@@ -197,10 +192,9 @@ BOOL OSInitStop2(void)
 void OSGetStop2Counts(OS_STOP2_COUNTS *counts)
 {
   UINT32 primask;
-  __asm volatile ("MRS %0, PRIMASK" : "=r" (primask) :: "memory");
-  _OSDisableInterrupts();
+  primask = _OSMaskInterrupts();
   *counts = Counts;
-  __asm volatile ("MSR PRIMASK, %0" :: "r" (primask) : "memory");
+  _OSRestoreInterrupts(primask);
 } /* end of OSGetStop2Counts */
 
 
@@ -242,12 +236,12 @@ static UINT16 SlowSleep(UINT16 until)
   OSSetLPTimerCompare(until);
   if ((UINT16)(until - OSGetLPTimer()) < 2u || (UINT16)(until - OSGetLPTimer()) > MAX_TICKS)
      return (UINT16)(OSGetLPTimer() - from);
-  NVIC_ICPR(OS_IO_LPTIM1) = NVIC_BIT(OS_IO_LPTIM1);
-  NVIC_ISER(OS_IO_LPTIM1) = NVIC_BIT(OS_IO_LPTIM1);
+  _OSIRQClearPending(_OS_IRQ_WORD(OS_IO_LPTIM1), _OS_IRQ_BIT(OS_IO_LPTIM1));
+  _OSIRQEnable(_OS_IRQ_WORD(OS_IO_LPTIM1), _OS_IRQ_BIT(OS_IO_LPTIM1));
   __asm volatile ("DSB\n\tWFI\n\tISB" ::: "memory");
-  NVIC_ICER(OS_IO_LPTIM1) = NVIC_BIT(OS_IO_LPTIM1);
+  _OSIRQDisable(_OS_IRQ_WORD(OS_IO_LPTIM1), _OS_IRQ_BIT(OS_IO_LPTIM1));
   (void)OSLPTimerCompared();
-  NVIC_ICPR(OS_IO_LPTIM1) = NVIC_BIT(OS_IO_LPTIM1);
+  _OSIRQClearPending(_OS_IRQ_WORD(OS_IO_LPTIM1), _OS_IRQ_BIT(OS_IO_LPTIM1));
   return (UINT16)(OSGetLPTimer() - from);
 } /* end of SlowSleep */
 
@@ -299,13 +293,13 @@ static void WindowSleep(void)
         return;
      }
   }
-  NVIC_ICPR(OS_IO_LPTIM1) = NVIC_BIT(OS_IO_LPTIM1);
-  NVIC_ISER(OS_IO_LPTIM1) = NVIC_BIT(OS_IO_LPTIM1);
+  _OSIRQClearPending(_OS_IRQ_WORD(OS_IO_LPTIM1), _OS_IRQ_BIT(OS_IO_LPTIM1));
+  _OSIRQEnable(_OS_IRQ_WORD(OS_IO_LPTIM1), _OS_IRQ_BIT(OS_IO_LPTIM1));
   __asm volatile ("DSB\n\tWFI\n\tISB" ::: "memory");
-  NVIC_ICER(OS_IO_LPTIM1) = NVIC_BIT(OS_IO_LPTIM1);
+  _OSIRQDisable(_OS_IRQ_WORD(OS_IO_LPTIM1), _OS_IRQ_BIT(OS_IO_LPTIM1));
   if (OSLPTimerCompared())
      WindowArmed = FALSE;                // ended, or a window opened since: armed anew
-  NVIC_ICPR(OS_IO_LPTIM1) = NVIC_BIT(OS_IO_LPTIM1);
+  _OSIRQClearPending(_OS_IRQ_WORD(OS_IO_LPTIM1), _OS_IRQ_BIT(OS_IO_LPTIM1));
   Counts.LinkHeld += 1;
 } /* end of WindowSleep */
 
@@ -354,8 +348,8 @@ static void Stop2Idle(void)
   /* A compare the write above may have met on its way clears, and the interrupt with it:
   ** only the one to come is to wake the chip. */
   (void)OSLPTimerCompared();
-  NVIC_ICPR(OS_IO_LPTIM1) = NVIC_BIT(OS_IO_LPTIM1);
-  NVIC_ISER(OS_IO_LPTIM1) = NVIC_BIT(OS_IO_LPTIM1);
+  _OSIRQClearPending(_OS_IRQ_WORD(OS_IO_LPTIM1), _OS_IRQ_BIT(OS_IO_LPTIM1));
+  _OSIRQEnable(_OS_IRQ_WORD(OS_IO_LPTIM1), _OS_IRQ_BIT(OS_IO_LPTIM1));
   /* HSI16 is cleared entering Stop (RCC_CR, p. 418) and set again after it for LPUART1
   ** (Escapement_UART.c): read before Stop 2, not after. */
   hsi = RCC_CR & RCC_CR_HSION;
@@ -364,9 +358,9 @@ static void Stop2Idle(void)
   SCB_SCR |= SCB_SCR_SLEEPDEEP;
   __asm volatile ("DSB\n\tWFI\n\tISB" ::: "memory");
   SCB_SCR &= ~SCB_SCR_SLEEPDEEP;
-  NVIC_ICER(OS_IO_LPTIM1) = NVIC_BIT(OS_IO_LPTIM1);
+  _OSIRQDisable(_OS_IRQ_WORD(OS_IO_LPTIM1), _OS_IRQ_BIT(OS_IO_LPTIM1));
   woken = !OSLPTimerCompared();
-  NVIC_ICPR(OS_IO_LPTIM1) = NVIC_BIT(OS_IO_LPTIM1);
+  _OSIRQClearPending(_OS_IRQ_WORD(OS_IO_LPTIM1), _OS_IRQ_BIT(OS_IO_LPTIM1));
   /* An interrupt already pending leaves the WFI at once, the chip still at its clock. */
   if (PWR_SR & PWR_SR_STOPF) {
      wake = OSGetLPTimer();

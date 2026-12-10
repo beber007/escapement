@@ -47,22 +47,9 @@
    ** The bit is one for the whole chip and PRIMASK masks one core only: the emulation
    ** holds on one core, not between the two cores of the RP2040. */
    volatile BOOL _OSLLReserveBit;   /* cleared from interrupt context, so never cached */
-
-   /* Return PRIMASK bit. */
-   static inline UINT32 GetPriMask(void)
-   {
-     UINT32 priMask;
-     asm volatile ("MRS %0,PRIMASK":"=r"(priMask)::"memory");
-     return priMask;
-   } /* end of GetPriMask */
-
-   /* Restore PRIMASK bit. The "memory" clobber keeps the store of an SC before it: moved
-   ** after, it would be made with interrupts unmasked, over what an interrupt wrote. */
-   static inline void RestorePriMask(UINT32 priMask)
-   {
-      asm volatile ("MSR PRIMASK,%0"::"r"(priMask):"memory");
-   } /* end of RestorePriMask */
-
+   /* An SC masks the interrupts with _OSMaskInterrupts. The "memory" clobber of
+   ** _OSRestoreInterrupts keeps its store before it: moved after, it would be made with
+   ** interrupts unmasked, over what an interrupt wrote. */
 #endif
 
 
@@ -98,16 +85,15 @@ inline BOOL OSUINT8_SC(UINT8 *memAddr, register UINT8 newVal)
                    "SUB %0,#1" : "=&l"(tmp) : "r"(memAddr),"r"(newVal));
      return tmp;
   #elif defined(CORTEX_M0)
-     UINT32 priMask = GetPriMask();
-     _OSDisableInterrupts();
+     UINT32 priMask = _OSMaskInterrupts();
      if (_OSLLReserveBit) {      // Is the reservation still on?
         _OSLLReserveBit = FALSE;
         *memAddr = newVal;
-        RestorePriMask(priMask);
+        _OSRestoreInterrupts(priMask);
         return TRUE;
      }
      else {
-        RestorePriMask(priMask);
+        _OSRestoreInterrupts(priMask);
         return FALSE;
      }
   #endif
@@ -138,16 +124,15 @@ inline BOOL OSUINT16_SC(UINT16 *memAddr, register UINT16 newVal)
                    "SUB %0,#1" : "=&l"(tmp) : "r"(memAddr),"r"(newVal));
      return tmp;
   #elif defined(CORTEX_M0)
-     UINT32 priMask = GetPriMask();
-     _OSDisableInterrupts();
+     UINT32 priMask = _OSMaskInterrupts();
      if (_OSLLReserveBit) {      // Is the reservation still on?
         _OSLLReserveBit = FALSE;
         *memAddr = newVal;
-        RestorePriMask(priMask);
+        _OSRestoreInterrupts(priMask);
         return TRUE;
      }
      else {
-        RestorePriMask(priMask);
+        _OSRestoreInterrupts(priMask);
         return FALSE;
      }
   #endif
@@ -178,16 +163,15 @@ inline BOOL OSINT16_SC(INT16 *memAddr, register INT16 newVal)
                    "SUB %0,#1" : "=&l"(tmp) : "r"(memAddr),"r"(newVal));
      return tmp;
   #elif defined(CORTEX_M0)
-     UINT32 priMask = GetPriMask();
-     _OSDisableInterrupts();
+     UINT32 priMask = _OSMaskInterrupts();
      if (_OSLLReserveBit) {      // Is the reservation still on?
         _OSLLReserveBit = FALSE;
         *memAddr = newVal;
-        RestorePriMask(priMask);
+        _OSRestoreInterrupts(priMask);
         return TRUE;
      }
      else {
-        RestorePriMask(priMask);
+        _OSRestoreInterrupts(priMask);
         return FALSE;
      }
   #endif
@@ -218,16 +202,15 @@ inline BOOL OSUINT32_SC(UINT32 *memAddr, register UINT32 newVal)
                    "SUB %0,#1" : "=&l"(tmp) : "r"(memAddr),"r"(newVal));
      return tmp;
   #elif defined(CORTEX_M0)
-     UINT32 priMask = GetPriMask();
-     _OSDisableInterrupts();
+     UINT32 priMask = _OSMaskInterrupts();
      if (_OSLLReserveBit) {      // Is the reservation still on?
         _OSLLReserveBit = FALSE;
         *memAddr = newVal;
-        RestorePriMask(priMask);
+        _OSRestoreInterrupts(priMask);
         return TRUE;
      }
      else {
-        RestorePriMask(priMask);
+        _OSRestoreInterrupts(priMask);
         return FALSE;
      }
   #endif
@@ -258,16 +241,15 @@ inline BOOL OSINT32_SC(INT32 *memAddr, register INT32 newVal)
                    "SUB %0,#1" : "=&l"(tmp) : "r"(memAddr),"r"(newVal));
      return tmp;
   #elif defined(CORTEX_M0)
-     UINT32 priMask = GetPriMask();
-     _OSDisableInterrupts();
+     UINT32 priMask = _OSMaskInterrupts();
      if (_OSLLReserveBit) {      // Is the reservation still on?
         _OSLLReserveBit = FALSE;
         *memAddr = newVal;
-        RestorePriMask(priMask);
+        _OSRestoreInterrupts(priMask);
         return TRUE;
      }
      else {
-        RestorePriMask(priMask);
+        _OSRestoreInterrupts(priMask);
         return FALSE;
      }
   #endif

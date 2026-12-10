@@ -58,9 +58,6 @@
 #define RESETS_CLR           *((volatile UINT32 *)(0x4000C000 + 0x3000))   /* atomic clear alias */
 #define RESETS_RESET_DONE    *((volatile UINT32 *)(0x4000C000 + 0x08))
 #define RESETS_TIMER_BIT     (1u << 21)
-#define NVIC_ISER            *((volatile UINT32 *)0xE000E100)
-#define NVIC_ICER            *((volatile UINT32 *)0xE000E180)
-#define NVIC_ICPR            *((volatile UINT32 *)0xE000E280)
 
 #define WAKE_US              150u          /* the lock's 55 us measured, and more */
 #define STOP_MIN_US          (2u * WAKE_US)
@@ -134,15 +131,15 @@ static void GatedSleep(void)
      return;
   }
   TIMER_ALARM3 = now + (UINT32)first - WAKE_US;
-  NVIC_ICPR = 1u << OS_IO_TIMER_3;
-  NVIC_ISER = 1u << OS_IO_TIMER_3;
+  _OSIRQClearPending(0, 1u << OS_IO_TIMER_3);
+  _OSIRQEnable(0, 1u << OS_IO_TIMER_3);
   _OSLowerSystemClock();
   __asm volatile ("DSB\n\tWFI\n\tISB" ::: "memory");
   _OSRaiseSystemClock();
   TIMER_ARMED = ALARM3_BIT;              // woken by another interrupt, it is not wanted
   TIMER_INTR = ALARM3_BIT;
-  NVIC_ICER = 1u << OS_IO_TIMER_3;
-  NVIC_ICPR = 1u << OS_IO_TIMER_3;
+  _OSIRQDisable(0, 1u << OS_IO_TIMER_3);
+  _OSIRQClearPending(0, 1u << OS_IO_TIMER_3);
   __asm volatile ("DSB\n\tWFI\n\tISB" ::: "memory");   // up to the alarm, at once if due
   _OSEnableInterrupts();
 } /* end of GatedSleep */

@@ -56,9 +56,6 @@
 #define RCC_APB1ENR1         *((volatile UINT32 *)(0x46020C00 + 0x9C))
 #define RCC_APB1ENR1_TIM5EN  (1u << 3)
 
-#define NVIC_ISER(irq)       ((volatile UINT32 *)0xE000E100)[(irq) >> 5]
-#define NVIC_ICPR(irq)       ((volatile UINT32 *)0xE000E280)[(irq) >> 5]
-#define NVIC_BIT(irq)        (1u << ((irq) & 0x1F))
 #define NVIC_IPR             ((volatile UINT8 *)0xE000E400)
 
 
@@ -83,15 +80,12 @@ static void ArmComparator(TIMER_ISR_DATA *device);
 ** had, since the entry points may be called with interrupts already masked. */
 static UINT32 EnterCritical(void)
 {
-  UINT32 primask;
-  __asm volatile ("MRS %0, PRIMASK" : "=r" (primask) :: "memory");
-  _OSDisableInterrupts();
-  return primask;
+  return _OSMaskInterrupts();
 } /* end of EnterCritical */
 
 static void LeaveCritical(UINT32 primask)
 {
-  __asm volatile ("MSR PRIMASK, %0" :: "r" (primask) : "memory");
+  _OSRestoreInterrupts(primask);
 } /* end of LeaveCritical */
 
 
@@ -130,8 +124,8 @@ BOOL OSInitTimerEvent(UINT8 nbNode, UINT8 priority, UINT16 interruptIndex)
   TIM_CR1 = TIM_CR1_CEN;
   /* Priority in the 4 most significant bits of the byte of the interrupt. */
   NVIC_IPR[interruptIndex] = (UINT8)(priority << 4);
-  NVIC_ICPR(interruptIndex) = NVIC_BIT(interruptIndex);
-  NVIC_ISER(interruptIndex) = NVIC_BIT(interruptIndex);
+  _OSIRQClearPending(_OS_IRQ_WORD(interruptIndex), _OS_IRQ_BIT(interruptIndex));
+  _OSIRQEnable(_OS_IRQ_WORD(interruptIndex), _OS_IRQ_BIT(interruptIndex));
   return TRUE;
 } /* end of OSInitTimerEvent */
 

@@ -111,6 +111,7 @@ void _OSIOHandler(UINT32 irq);
 #define _OS_IRQ_WORD(irq) ((irq) >> 5)
 #define _OS_IRQ_BIT(irq)  (1u << ((irq) & 0x1F))
 #define _OSIRQEnable(word,bits)       OS_XH3IRQ_SET(OS_CSR_MEIEA,word,bits)
+#define _OSIRQDisable(word,bits)      OS_XH3IRQ_CLEAR(OS_CSR_MEIEA,word,bits)
 #define _OSIRQSetPending(word,bits)   OS_XH3IRQ_SET(OS_CSR_MEIFA,word,bits)
 #define _OSIRQClearPending(word,bits) OS_XH3IRQ_CLEAR(OS_CSR_MEIFA,word,bits)
 /* _OSIRQSetPriority: Level 0 is the highest, as on the Cortex-M. The Xh3irq counts the

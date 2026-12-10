@@ -118,9 +118,6 @@
 #define ICACHE_CR            *((volatile UINT32 *)(0x40030400 + 0x00))
 #define ICACHE_CR_EN         (1u << 0)
 
-#define NVIC_ISER(irq)       ((volatile UINT32 *)0xE000E100)[(irq) >> 5]
-#define NVIC_BIT(irq)        (1u << ((irq) & 0x1F))
-
 /* Some seconds at 12 MHz, a few cycles a turn, for the LSE to start; then for the MSI to
 ** lock on it, tSTAB, some 0.8 ms in the datasheet (DS14830), which no board has measured
 ** yet: the image goes on unlocked past it rather than hang. */
@@ -269,7 +266,7 @@ static void LockMSI(void)
      OSSetISRDescriptor(OS_IO_RCC,&UnlockDescriptor);
      RCC_CICR = RCC_CICR_MSIPLLUC;
      RCC_CIER |= RCC_CIER_MSIPLLUIE;
-     NVIC_ISER(OS_IO_RCC) = NVIC_BIT(OS_IO_RCC);
+     _OSIRQEnable(_OS_IRQ_WORD(OS_IO_RCC), _OS_IRQ_BIT(OS_IO_RCC));
   }
   PWR_DBPR &= ~PWR_DBPR_DBP;
 } /* end of LockMSI */
@@ -441,8 +438,7 @@ static void SetPoint48(void)
 void OSSetProcessorSpeed(UINT8 speed)
 {
   UINT32 primask;
-  __asm volatile ("MRS %0, PRIMASK" : "=r" (primask) :: "memory");
-  _OSDisableInterrupts();
+  primask = _OSMaskInterrupts();
   if (speed != CurrentSpeed && speed <= OS_MAX_SPEED) {
      OSTrace(OS_TRACE_SPEED,speed,CurrentSpeed);
      if (speed == OS_96MHZ_SPEED)
@@ -451,7 +447,7 @@ void OSSetProcessorSpeed(UINT8 speed)
         SetPoint48();
      CurrentSpeed = speed;
   }
-  __asm volatile ("MSR PRIMASK, %0" :: "r" (primask) : "memory");
+  _OSRestoreInterrupts(primask);
 } /* end of OSSetProcessorSpeed */
 
 
@@ -462,8 +458,7 @@ void OSSetProcessorSpeed(UINT8 speed)
 void _OSRaiseSpeedOnWake(void)
 {
   UINT32 primask;
-  __asm volatile ("MRS %0, PRIMASK" : "=r" (primask) :: "memory");
-  _OSDisableInterrupts();
+  primask = _OSMaskInterrupts();
   if (_OSIdleAsleep) {
      _OSIdleAsleep = FALSE;
      if (CurrentSpeed != OS_MAX_SPEED) {
@@ -472,7 +467,7 @@ void _OSRaiseSpeedOnWake(void)
         CurrentSpeed = OS_MAX_SPEED;
      }
   }
-  __asm volatile ("MSR PRIMASK, %0" :: "r" (primask) : "memory");
+  _OSRestoreInterrupts(primask);
 } /* end of _OSRaiseSpeedOnWake */
 
 #endif /* ESCAPEMENT_VERSION_HARD_PA */
