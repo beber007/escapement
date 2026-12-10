@@ -503,6 +503,20 @@ The items done are kept below, under Done.
 
 ### Issues closed
 
+- **The CI's image taken by its digest (#173), 2026-12-10.** `build.yml` took
+  `ghcr.io/beber007/escapement-ci:4` by its tag, which a push under the same name
+  replaces, and `ci-image.yml` pushed under the tag it names whether it existed or not.
+  The jobs now take the image by its digest, the tag beside it, as the actions are taken
+  by commit; `ci-image.yml` refuses a tag that exists, or one it cannot tell exists,
+  before the build, and prints the digest to write into `build.yml`. It has no
+  permission above its job's, and a second run waits for the first. The
+  `actions/checkout` of the job `host-exhaustive` (#19), merged after #170 pinned the
+  others, is pinned too: Scorecard found it on 2026-12-10, when it scored the repository
+  6.6, Pinned-Dependencies 7. What `ci/Dockerfile` builds from is still taken mostly by
+  name: the base image, the apt and Homebrew packages, .NET, and three of its four
+  Python packages take the versions of the day the image is built (#177). The digest
+  covers the CI's jobs; `tools/soak_emulated.sh` still pulls the image by its tag 3.
+
 - **A security policy, and the workflows' actions pinned by commit (#170), 2026-12-10.**
   The first run of Scorecard on `main`, 2026-12-10, scored 5.8, Security-Policy 0 and
   Pinned-Dependencies 1. `SECURITY.md` says how to report a vulnerability privately,

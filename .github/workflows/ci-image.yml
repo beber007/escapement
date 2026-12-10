@@ -3,13 +3,22 @@ name: ci-image
 # Builds the image the CI runs in (ci/Dockerfile) and publishes it to ghcr.io under the
 # tag build.yml names. Run by hand only: a build takes the packages of the day, and the
 # image must not change under a tag the CI already trusts. Change the Dockerfile, raise
-# the tag here and in build.yml, run this, then let build.yml run on the new image.
+# the tag here, run this, then write the tag and the digest it prints into build.yml,
+# which takes the image by its digest (#173). It refuses a tag that exists already.
 
 on:
   workflow_dispatch:
 
 env:
   IMAGE: ghcr.io/beber007/escapement-ci:4
+
+permissions: {}
+
+# A second run waits for the first, then finds its tag taken: two runs cannot both push
+# under the same tag, which the check below, made before the build, would not stop.
+concurrency:
+  group: ci-image
+  cancel-in-progress: false
 
 jobs:
   image:
@@ -21,6 +30,21 @@ jobs:
       packages: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      # Before the build, which takes some 30 minutes: an image the CI may already trust
+      # is not replaced.
+      - name: Refuse a tag that exists
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          # Only a registry that answers it does not know the tag (no such manifest)
+          # lets the build go on; any other failure stops it, which could not tell.
+          if out=$(docker manifest inspect "$IMAGE" 2>&1); then
+            echo "::error::$IMAGE exists already: raise the tag"
+            exit 1
+          elif ! echo "$out" | grep -qiE "no such manifest|manifest unknown"; then
+            echo "::error::could not tell whether $IMAGE exists: $out"
+            exit 1
+          fi
 
       - name: Build
         run: docker build --tag "$IMAGE" ci
@@ -47,5 +71,8 @@ jobs:
 
       - name: Publish
         run: |
-          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
           docker push "$IMAGE"
+          # The digest the registry serves for the tag, the one build.yml must name;
+          # docker inspect's RepoDigests may be empty under the containerd image store.
+          digest=$(docker buildx imagetools inspect "$IMAGE" --format '{{.Manifest.Digest}}')
+          echo "build.yml takes it as ${IMAGE}@${digest}" | tee -a "$GITHUB_STEP_SUMMARY"
