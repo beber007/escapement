@@ -5,9 +5,12 @@
 ** #77), transposed from CORTEX-Mx/RP2350/RP2350_SRAM.ld.
 **
 ** The entry code comes first, then the IMAGE_DEF the bootrom looks for, then the vector
-** table, which aligns itself on 64 bytes (Escapement_RISCV_a.S). After the globals, 1 KB
-** aligned on its size, _OSStackGuard, which the PMP keeps from any access
-** (_OSResetHandler): a stack run past its end faults there rather than write over them.
+** table, which aligns itself on 64 bytes (Escapement_RISCV_a.S). After the globals,
+** 1 KB aligned on its size, _OSStackGuard, which the PMP keeps from any access
+** (_OSResetHandler): a store there faults, so that a stack run past its end should
+** fault rather than write over them, unless it writes below the 1 KB without touching
+** it; no stack had been run past its end on these cores by 2026-12-10
+** (Escapement_RISCV.c).
 */
 
 ENTRY(_OSRamEntry)

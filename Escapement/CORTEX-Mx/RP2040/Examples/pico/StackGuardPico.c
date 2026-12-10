@@ -2,7 +2,7 @@
 ** Escapement - Lightweight Power-Aware Real-Time OS.
 ** Distributed under the terms of LICENSE at the root of this repository.
 */
-/* File StackGuardPico.c: A task that overflows the one stack, on purpose.
+/* File StackGuardPico.c: A task that overflows core 0's stack, on purpose.
 **
 ** The stack grows down toward the globals. _OSResetHandler puts a region of the MPU, no
 ** access, over the 1 KB the linker script keeps between them (Escapement_CortexMx.c), so
@@ -47,9 +47,9 @@ int main(void)
 
 /* Recurse: Takes 512 bytes of stack a level, every byte of it written, so that a stack run
 ** past its end writes over whatever lies below, Sentinel included; and never returns. A
-** frame under the guard's 1 KB cannot step over it. Not inlined: GCC put two levels in
-** one frame of 1,536 bytes, which stepped over the guard and wrote over Sentinel in the
-** deadline-monotonic build (2026-10-05). */
+** frame well under the guard's 1 KB does not step over it. Not inlined: GCC put two
+** levels in one frame of 1,536 bytes, which stepped over the guard and wrote over
+** Sentinel in the deadline-monotonic build (2026-10-05). */
 static UINT32 Recurse(UINT32 level)
 {
   volatile UINT8 frame[512];

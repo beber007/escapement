@@ -2,7 +2,7 @@
 ** Escapement - Lightweight Power-Aware Real-Time OS.
 ** Distributed under the terms of LICENSE at the root of this repository.
 */
-/* File StackGuardPico2.c: A task that overflows the one stack, on purpose.
+/* File StackGuardPico2.c: A task that overflows core 0's stack, on purpose.
 **
 ** The stack grows down toward the globals. _OSResetHandler sets MSPLIM at their end
 ** (Escapement_CortexMx.c), so the overflow must fault there, a HardFault with STKOF set

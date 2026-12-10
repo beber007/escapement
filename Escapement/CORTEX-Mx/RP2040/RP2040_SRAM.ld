@@ -61,10 +61,11 @@ SECTIONS
         _ebss = .;
     } > SRAM
 
-    /* No access to this, through a region of the MPU (Escapement_CortexMx.c): the one
+    /* No access to this, through a region of the MPU (Escapement_CortexMx.c): core 0's
     ** stack runs down onto it before the globals. The MPU of the Cortex-M0+ wants a
-    ** region aligned on its size; 1 KB stops any frame smaller than that, at the cost of
-    ** up to 2 KB of the 264. */
+    ** region aligned on its size: 1 KB, at the cost of up to 2 KB of the 264. It stops
+    ** a stack run past its end, unless a frame of about that size or more writes below
+    ** it without touching it. */
     .stack_guard (NOLOAD) :
     {
         . = ALIGN(1024);
