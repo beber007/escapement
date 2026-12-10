@@ -1,0 +1,54 @@
+name: scorecard
+
+# OpenSSF Scorecard: checks of the repository's supply chain, among them branch
+# protection, as far as the job's own token can read it, the pinning of dependencies
+# and the tokens' permissions. Its alerts land in the Security tab. With
+# publish_results, the results go to the OpenSSF's REST API, which the README's badge
+# and the viewer read:
+# https://scorecard.dev/viewer/?uri=github.com/beber007/escapement
+# Publishing requires the run to be on the default branch, with no top-level env or
+# defaults, write permissions on the job only, no run step, only the actions and a
+# runner the API lists; a run by hand publishes from main only. Its job holds an OIDC
+# token, so its actions are pinned by commit, the tag beside each. The rule of main does
+# not require this check.
+
+# main is protected by a ruleset, whose changes fire no event (branch_protection_rule
+# covers the classic rules only): the weekly run, or one by hand, scores them again.
+on:
+  schedule:
+    - cron: '17 4 * * 1'
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: read-all
+
+jobs:
+  analysis:
+    name: Scorecard analysis
+    # The Scorecard API accepts results only from the runners it lists, ubuntu-latest
+    # among them.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      # The SARIF goes to the Security tab.
+      security-events: write
+      # The results are published under an OIDC token.
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ossf/scorecard-action@23f22cd43608bae7a1f1fa2603d7314dee9538a5  # v2.6.0
+        with:
+          results_file: results.sarif
+          results_format: sarif
+          publish_results: true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: scorecard
+          path: results.sarif
+          retention-days: 5
+      - uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3  # v4.39.6
+        with:
+          sarif_file: results.sarif

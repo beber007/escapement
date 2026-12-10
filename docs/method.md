@@ -26,6 +26,8 @@ the fifth still goes through a debugger, and that turned out to matter: see the
 - static analysis: cppcheck on each port, GCC's `-fanalyzer` and clang
   (`tools/clang_check.sh`). Since 2026-10-13, CodeQL also reads what clang compiles
   there (`codeql.yml`);
+- since 2026-12-10, the repository's supply chain, not the code: OpenSSF Scorecard
+  (`scorecard.yml`), on `main` and each week, which fails no commit;
 - the compiled order of the memory accesses that the lock-free code depends on (see
   below);
 - coverage, since 2026-10-04 (`tools/coverage.py`). A commit fails if the host test
