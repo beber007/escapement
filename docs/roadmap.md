@@ -501,6 +501,15 @@ and, from "Not in 0.1", #18, #19 and #20. The items done are kept below, under D
 
 ### Issues closed
 
+- **The dates of history taken out of the code's comments (#160), 2026-12-10.** The
+  comments of the kernels, the ports and the examples had grown into a log of reviews,
+  audits and code gone. The dates of the reviews and audits, and of code since changed,
+  are gone; each comment keeps its invariant, its reason and the test that guards it.
+  Each figure measured or counted that a comment keeps has the date it had; where a
+  figure went, the comment points to docs/, which records it with its date. Of 173
+  dates, 85 remain. Only comments changed: the 395 images are byte for byte those of
+  `main` at d988e60.
+
 - **The README's claims checked again (#156), 2026-12-08.** `docs/method.md` sets each
   claim the README gained since 2026-10-10 against what reads it, at a174639. The
   figure's speeds were false: in its trace the 10 ms task also runs at 50 MHz, and the
