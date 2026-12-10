@@ -32,7 +32,9 @@ compiled order of every variant. The other job runs the Pico 2 suite on its imag
 image also holds both versions of Renode and the RP2040 models, all pinned. The jobs
 install nothing, so the runners' apt mirrors no longer hold them up. Those mirrors once
 took 19 minutes over the toolchain alone. `.github/workflows/ci-image.yml` builds the
-image, by hand only, under a tag that both workflows name.
+image, by hand only, under a tag that both workflows name and that it refuses if it
+exists already. Since 2026-12-10, `build.yml` takes the image by its digest, the tag
+beside it (#173).
 
 ## The STM32F4, the first target
 

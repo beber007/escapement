@@ -8,7 +8,9 @@ on:
 
 # The jobs that build or emulate run in the image of ci/Dockerfile, which holds the ARM
 # toolchain, Renode and the RP2040 models: they install nothing, and the apt mirrors of
-# the runners, which once took 19 minutes over the toolchain, are out of the way.
+# the runners, which once took 19 minutes over the toolchain, are out of the way. The
+# image is taken by its digest (#173), the tag beside it for the reader: a push under
+# the same tag cannot change what the CI runs, as a pin by commit keeps each action.
 permissions:
   contents: read
   packages: read
@@ -24,7 +26,7 @@ jobs:
     name: ${{ matrix.example }} (${{ matrix.cpu }})
     runs-on: ubuntu-26.04
     container:
-      image: ghcr.io/beber007/escapement-ci:4
+      image: ghcr.io/beber007/escapement-ci:4@sha256:66e53a4bcf3f012db58ee72783e4471a42325e11b3e5bba5bc6119972327cfdd
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
@@ -91,7 +93,7 @@ jobs:
     name: rp2350-pico2 (Hazard3)
     runs-on: ubuntu-26.04
     container:
-      image: ghcr.io/beber007/escapement-ci:4
+      image: ghcr.io/beber007/escapement-ci:4@sha256:66e53a4bcf3f012db58ee72783e4471a42325e11b3e5bba5bc6119972327cfdd
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
@@ -149,7 +151,7 @@ jobs:
     env:
       RISCV_CROSS_COMPILE: riscv64-unknown-elf-
     container:
-      image: ghcr.io/beber007/escapement-ci:4
+      image: ghcr.io/beber007/escapement-ci:4@sha256:66e53a4bcf3f012db58ee72783e4471a42325e11b3e5bba5bc6119972327cfdd
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
@@ -172,7 +174,7 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     container:
-      image: ghcr.io/beber007/escapement-ci:4
+      image: ghcr.io/beber007/escapement-ci:4@sha256:66e53a4bcf3f012db58ee72783e4471a42325e11b3e5bba5bc6119972327cfdd
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
@@ -227,7 +229,7 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     container:
-      image: ghcr.io/beber007/escapement-ci:4
+      image: ghcr.io/beber007/escapement-ci:4@sha256:66e53a4bcf3f012db58ee72783e4471a42325e11b3e5bba5bc6119972327cfdd
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
@@ -289,7 +291,7 @@ jobs:
     name: Static analysis
     runs-on: ubuntu-26.04
     container:
-      image: ghcr.io/beber007/escapement-ci:4
+      image: ghcr.io/beber007/escapement-ci:4@sha256:66e53a4bcf3f012db58ee72783e4471a42325e11b3e5bba5bc6119972327cfdd
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
@@ -394,7 +396,7 @@ jobs:
     name: Execution under Renode (RP2350, ${{ matrix.variant }})
     runs-on: ubuntu-26.04
     container:
-      image: ghcr.io/beber007/escapement-ci:4
+      image: ghcr.io/beber007/escapement-ci:4@sha256:66e53a4bcf3f012db58ee72783e4471a42325e11b3e5bba5bc6119972327cfdd
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
@@ -466,7 +468,7 @@ jobs:
     name: Execution under Renode (STM32U5, ${{ matrix.variant }})
     runs-on: ubuntu-26.04
     container:
-      image: ghcr.io/beber007/escapement-ci:4
+      image: ghcr.io/beber007/escapement-ci:4@sha256:66e53a4bcf3f012db58ee72783e4471a42325e11b3e5bba5bc6119972327cfdd
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
@@ -524,7 +526,7 @@ jobs:
     name: Execution under Renode (STM32U3, ${{ matrix.variant }})
     runs-on: ubuntu-26.04
     container:
-      image: ghcr.io/beber007/escapement-ci:4
+      image: ghcr.io/beber007/escapement-ci:4@sha256:66e53a4bcf3f012db58ee72783e4471a42325e11b3e5bba5bc6119972327cfdd
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
@@ -617,7 +619,7 @@ jobs:
     name: Execution under Renode (RP2040, ${{ matrix.variant }})
     runs-on: ubuntu-26.04
     container:
-      image: ghcr.io/beber007/escapement-ci:4
+      image: ghcr.io/beber007/escapement-ci:4@sha256:66e53a4bcf3f012db58ee72783e4471a42325e11b3e5bba5bc6119972327cfdd
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}

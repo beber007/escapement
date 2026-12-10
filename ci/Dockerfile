@@ -8,17 +8,20 @@
 # jobs then each installed it on every run. The image is built by
 # .github/workflows/ci-image.yml and pulled from ghcr.io, which the mirrors do not serve.
 #
-# Every version is pinned here; changing one is a commit, a new tag of the image in both
-# workflows, and a run of ci-image.yml by hand. Two toolchains since the third tag
-# (2026-09-26): GCC 16.2 from Homebrew, the one the Mac and the board bench build with,
-# first on the PATH, which every job uses unless it asks for the other; and Ubuntu's
-# package, 15:14.2.rel1-1 when the first image was built on 2026-09-24, the toolchain of
-# the stable distributions, which one job builds with to check the compiled order under
-# a second compiler. Since the fourth tag (2026-11-06), Ubuntu's
-# riscv64-unknown-elf-gcc, 14.2.0+19 when it was built, for the Pico 2's Hazard3 cores
-# (issue #77): Homebrew publishes no bottle of its riscv64-elf-gcc for Linux, and
-# building GCC here would take longer than the image's 30 minutes. Its multilib has the
-# rv32imac/ilp32 of the port.
+# Renode, the RP2040 models and robotframework are pinned here; the base image, the apt
+# and Homebrew packages, .NET and the other Python packages take the versions of the day
+# the image is built (#177). Changing a version is a commit, a new tag of the image in
+# both workflows, a run of ci-image.yml by hand, which refuses a tag that exists, and
+# the digest it prints written into build.yml, which takes the image by it (#173). Two
+# toolchains since the third tag (2026-09-26): GCC 16.2 from Homebrew, the one the Mac
+# and the board bench build with, first on the PATH, which every job uses unless it asks
+# for the other; and Ubuntu's package, 15:14.2.rel1-1 when the first image was built on
+# 2026-09-24, the toolchain of the stable distributions, which one job builds with to
+# check the compiled order under a second compiler. Since the fourth tag (2026-11-06),
+# Ubuntu's riscv64-unknown-elf-gcc, 14.2.0+19 when it was built, for the Pico 2's
+# Hazard3 cores (issue #77): Homebrew publishes no bottle of its riscv64-elf-gcc for
+# Linux, and building GCC here would take longer than the image's 30 minutes. Its
+# multilib has the rv32imac/ilp32 of the port.
 
 FROM ubuntu:26.04
 

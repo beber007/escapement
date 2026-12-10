@@ -2,7 +2,7 @@
 # Dependabot would read only its base image, while the toolchains, Renode, .NET and the
 # Python packages are installed by commands it does not read, and a change to the
 # Dockerfile reaches the CI only once ci-image.yml rebuilds the image by hand under a new
-# tag that build.yml names.
+# tag, which build.yml names with its digest (#173).
 version: 2
 updates:
   - package-ecosystem: github-actions
