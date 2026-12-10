@@ -24,13 +24,13 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - name: clang
         run: sudo apt-get update -q && sudo apt-get install -y -q clang
       # init downloads CodeQL from GitHub. That download sometimes fails with a 504.
       # The fault is on GitHub's side, so we wait and try once more.
       - id: init
-        uses: github/codeql-action/init@v4
+        uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3  # v4.39.6
         continue-on-error: true
         with:
           languages: c-cpp
@@ -41,13 +41,13 @@ jobs:
         run: sleep 120
       - name: init, second try
         if: steps.init.outcome == 'failure'
-        uses: github/codeql-action/init@v4
+        uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3  # v4.39.6
         with:
           languages: c-cpp
           build-mode: manual
           queries: security-and-quality
       - name: Every kernel, algorithm and port
         run: sh tools/clang_check.sh
-      - uses: github/codeql-action/analyze@v4
+      - uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3  # v4.39.6
         with:
           category: /language:c-cpp
