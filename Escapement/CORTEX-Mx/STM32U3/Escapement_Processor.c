@@ -236,7 +236,7 @@ static void LockMSI(void)
      ** medium-high, as on the U5, where the two lowest failed (ES0499 2.2.3, 2.2.16);
      ** ES0626 has no such erratum, and the crystal of the board decides. LSERDY outlives
      ** LSEON by six cycles of the LSE (p. 473): an LSE cleared just before keeps its drive
-     ** but is started again, where it was left off (a review, 2026-10-11). */
+     ** but is started again, where it was left off. */
      if ((RCC_BDCR & RCC_BDCR_LSERDY) == 0)
         RCC_BDCR = (RCC_BDCR & ~RCC_BDCR_LSEDRV_MASK) | RCC_BDCR_LSEDRV_MEDHIGH;
      RCC_BDCR |= RCC_BDCR_LSEON;
@@ -353,8 +353,7 @@ void _OSRaiseSystemClock(void)
 ** MSIPLL0RDY, or ticks of the caller's clock, LPTIM1, have passed; TRUE if they did, the
 ** MSIS then running free, within about 1 %, until it locks. Nothing to wait for if the
 ** PLL mode is off: the LSE never started, or has stopped since, the hardware refusing
-** MSIPLL0EN without it (p. 419); the latter, after a lock, counts as missed (a review,
-** 2026-10-11). */
+** MSIPLL0EN without it (p. 419); the latter, after a lock, counts as missed. */
 BOOL _OSWaitMSILock(UINT16 (*clock)(void), UINT16 ticks)
 {
   UINT16 start;

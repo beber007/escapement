@@ -340,18 +340,18 @@ void _OSRaiseSystemClock(void)
      n = 80;
   }
   else {
-     /* The MSIS of its range 4, 3.998 MHz locked on the LSE, is under both 4 MHz; PLL1
-     ** took it until 2026-09-30. Its range 3 divided by 3, 4.0004, would be under them too
-     ** after each wake-up, before the MSI is locked again: it takes up to 0.8 ms to come
-     ** within 1 % of its frequency, and runs meanwhile as in MSI mode, within some 1.4 %
-     ** at 30 degrees and 3 V and a further -4 to +2 % over temperature (DS13086 rev. 10,
-     ** table 83). Range 2, 16.0017 MHz locked (48.00512 / 3, 48.00512 being 1,465 periods
-     ** of the LSE), gives the booster 8.0009 through its prescaler of 2 and the VCO 5.3339
+     /* The MSIS of its range 4, 3.998 MHz locked on the LSE, is under both 4 MHz. Its
+     ** range 3 divided by 3, 4.0004, would be under them too after each wake-up, before
+     ** the MSI is locked again: it takes up to 0.8 ms to come within 1 % of its
+     ** frequency, and runs meanwhile as in MSI mode, within some 1.4 % at 30 degrees and
+     ** 3 V and a further -4 to +2 % over temperature (DS13086 rev. 10, table 83).
+     ** Range 2, 16.0017 MHz locked (48.00512 / 3, 48.00512 being 1,465 periods of the
+     ** LSE), gives the booster 8.0009 through its prescaler of 2 and the VCO 5.3339
      ** through M = 3, still 7.6 and 5.05 at 5.4 % slow; then x 60 / 2 = 160.017 MHz,
-     ** 107 ppm fast, where the MSIS of range 4 gave 576 ppm slow. Voltage range 4 runs
-     ** 16 MHz from one wait state on the flash (RM0456, table 54), the 4 of range 1 set
-     ** first, and above 16 MHz from one on the SRAM (table 47), set until range 1. Stop
-     ** keeps the MSIS's range (RM0456, RCC_ICSCR1), so it is changed once;
+     ** 107 ppm fast, where the MSIS of range 4 would give 576 ppm slow. Voltage range 4
+     ** runs 16 MHz from one wait state on the flash (RM0456, table 54), the 4 of range 1
+     ** set first, and above 16 MHz from one on the SRAM (table 47), set until range 1.
+     ** Stop keeps the MSIS's range (RM0456, RCC_ICSCR1), so it is changed once;
      ** _OSSRAMBeforeStop2 sets the SRAM's wait state again before each Stop 2. */
      RCC_CR &= ~RCC_CR_HSEON;
      if ((RCC_ICSCR1 & (RCC_ICSCR1_MSIRGSEL | RCC_ICSCR1_MSISRANGE_MASK)) !=
@@ -393,8 +393,8 @@ void _OSRaiseSystemClock(void)
   SRAMWaitStates(0);
   /* Wait states before the clock rises; read back until they hold. The prefetch stays
   ** off: the images run from SRAM and never fetch from the flash, and it is the condition
-  ** of erratum 2.2.26, a hang entering Stop with 4 wait states (ES0499), which an audit
-  ** of the port read on 2026-09-29 as holding whatever the code runs from. */
+  ** of erratum 2.2.26, a hang entering Stop with 4 wait states (ES0499), which holds
+  ** whatever the code runs from. */
   FLASH_ACR = (FLASH_ACR & ~(FLASH_ACR_LATENCY_MASK | FLASH_ACR_PRFTEN)) | FLASH_WAIT_STATES;
   while ((FLASH_ACR & FLASH_ACR_LATENCY_MASK) != FLASH_WAIT_STATES);
   /* 4 MHz x 80 = 320 MHz from the HSE, divided by R. */

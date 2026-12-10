@@ -105,8 +105,8 @@ BOOL OSInitTimerEvent(UINT8 nbNode, UINT8 priority, UINT16 interruptIndex)
      if (interruptIndex != OS_IO_TIM5)
         while (TRUE);                  // only TIM5 is an event manager on this port
   #endif
-  /* No node, the loop below wrote the first beyond an empty block, over the descriptor
-  ** just allocated (an audit of the ports, 2026-09-29). */
+  /* No node, the loop below would write the first beyond an empty block, over the
+  ** descriptor just allocated. */
   if (nbNode == 0 ||
       (device = (TIMER_ISR_DATA *)OSMalloc(sizeof(TIMER_ISR_DATA))) == NULL)
      return FALSE;

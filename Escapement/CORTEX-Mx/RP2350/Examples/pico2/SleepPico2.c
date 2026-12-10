@@ -296,8 +296,9 @@ static void TimerSleep(UINT32 *due)
 /* DormantSleep: DORMANT until the next falling edge on GP1. The system clock goes to
 ** clk_ref, the crystal, PLL_SYS is stopped (6.5.3, "DORMANT does not halt PLLs"), the
 ** edge flags cleared, and the crystal put dormant, which stops the core. The edge
-** restarts the crystal, and PLL_SYS is locked again (Escapement_Processor.c). Until
-** 2026-10-04 OSInitializeSystemClocks did that, which now sets SLEEP_EN back too. */
+** restarts the crystal, and _OSRaiseSystemClock locks PLL_SYS again
+** (Escapement_Processor.c); OSInitializeSystemClocks is not called, since it sets
+** SLEEP_EN back too. */
 static void DormantSleep(void)
 {
   _OSLowerSystemClock();

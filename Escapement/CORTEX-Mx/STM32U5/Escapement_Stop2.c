@@ -31,10 +31,11 @@
 ** has no handler. DBG_STOP and DBG_STANDBY are cleared, which a debugger may have set:
 ** Debian's OpenOCD 0.12.0 sets both at each connection (stm32x5x_common.cfg), and a
 ** system reset leaves them (RM0456, 75.12.4). With DBG_STANDBY set and DBG_STOP clear the
-** NUCLEO-U575ZI-Q entered Stop 2 and never woke, nor did NRST reach it, until powered off
-** (2026-10-02); with DBG_STOP set the clocks never stop, and a wake-up from an SRD
-** peripheral may end in a HardFault (errata 2.2.19). PLL2, PLL3,
-** HSI48 and SHSI are not started by the port (2.2.5), nor any SRAM powered down (2.2.22).
+** NUCLEO-U575ZI-Q entered Stop 2 and never woke, nor did NRST reach it, until powered
+** off (docs/stm32u5.md, "SleepU5 on the NUCLEO-U575ZI-Q"); with DBG_STOP set the clocks
+** never stop, and a wake-up from an SRD peripheral may end in a HardFault (errata
+** 2.2.19). PLL2, PLL3, HSI48 and SHSI are not started by the port (2.2.5), nor any SRAM
+** powered down (2.2.22).
 ** ICACHE is disabled across the WFI and enabled again after it (2.2.11, revision X: the
 ** first fetch from the cache line last used before Stop 2 may read wrong after it), which
 ** an image run from SRAM through the S-bus, uncached, does not need and one run from the
@@ -162,9 +163,9 @@ BOOL OSInitStop2(void)
 } /* end of OSInitStop2 */
 
 
-/* OSGetStop2Counts: The counts at one instant, interrupts masked meanwhile and then left
-** as the caller had them: from main before the kernel starts, or from an interrupt, they
-** were unmasked on the way out before 2026-09-29. */
+/* OSGetStop2Counts: The counts at one instant, interrupts masked meanwhile and then
+** left as the caller had them, so that it may be called from main before the kernel
+** starts or from an interrupt. */
 void OSGetStop2Counts(OS_STOP2_COUNTS *counts)
 {
   UINT32 primask;
@@ -184,7 +185,7 @@ void OSAllowStop2(BOOL allowed)
 void OSSetStop2Wake(UINT32 micros)
 {
   /* Under OS_STOP2_MIN_US: a margin as long as the shortest sleep would wrap the length of
-  ** the sleep and wake the chip 1.83 s past its event (a review, 2026-10-11). */
+  ** the sleep and wake the chip 1.83 s past its event. */
   WakeUs = micros < OS_STOP2_MIN_US ? micros : OS_STOP2_MIN_US - 1u;
 } /* end of OSSetStop2Wake */
 
@@ -293,8 +294,8 @@ static void Stop2Idle(void)
   compare = TIM_CCR1;                      // 0 when disarmed (Escapement_Timer.c)
   /* The kernel arms the compare with an event-driven task's arrival even beyond the wrap,
   ** where it never matches (ArrivalQueueInsertTestKey, EscapementHard.c): the wrap comes
-  ** first then. Slept past it, TIM2 was set back to just before it and the kernel's clock
-  ** lost the rest (Stop2EventWrapU5, 2026-09-29). */
+  ** first then. Slept past it, TIM2 would be set back to just before it and the kernel's
+  ** clock lose the rest (Stop2EventWrapU5). */
   limit = compare != 0 && compare > now && compare < TIMER_WRAP ? compare : TIMER_WRAP;
   target = limit;
   if (_OSTimerEventNext(&event) && event < target - now)

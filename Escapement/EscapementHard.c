@@ -577,7 +577,7 @@ void OSEndTask(void)
   ** an interrupt in between found a task that was no zombie: it left the task in the
   ** ready queue, then wiped its stack in the task switch it made, and the task, still
   ** running as far as the kernel knew, was resumed later with the context of the one
-  ** it had preempted (SoakPico2 under Renode, 2026-09-25). */
+  ** it had preempted (SoakPico2 under Renode). */
   CompilerBarrier();
   _OSNoSaveContext = TRUE; // Don't save the context of this task
   CompilerBarrier();       // a zombie before it leaves the ready queue
@@ -700,7 +700,7 @@ static void ChargeRunning(void)
 ** zombie. Only the timer handler releases a task again, once it is one, so the soft timer
 ** interrupt looks first, on entry: a task released at the instant it ended is started
 ** again by the context switch that follows, which finds it STATE_RUNNING as before
-** (firmwait, 2026-10-23). */
+** (firmwait). */
 static void EndRunning(void)
 {
   if (RunningTime != NULL && (RunningTask->TaskState & STATE_ZOMBIE)) {
@@ -1088,9 +1088,8 @@ BOOL OSCreateSynchronousTask(void task(void *), INT32 workLoad, void *event, voi
 ** releases a task OSCreateTaskLive asks for. Done by the task, the suspension had a
 ** race. A signal between its enqueue on the event and its leaving the ready queue gave
 ** the handler a task not yet a zombie, still in the ready queue and maybe deep in the
-** stack (SoakPico, 2026-09-25). The steps could not be swapped: out of the ready queue,
-** the task had its stack wiped by the next interrupt, and was never enqueued. Interrupts
-** were masked across them from 2026-09-25 until #102. */
+** stack (SoakPico). The steps could not be swapped: out of the ready queue, the task
+** had its stack wiped by the next interrupt, and was never enqueued. */
 void OSSuspendSynchronousTask(void)
 {
   SuspendRequest = (ETCB *)_OSActiveTask;
@@ -1138,9 +1137,7 @@ void OSScheduleSuspendedTask(void *eq)
 
 
 /* The signaled tasks wait in RescheduleSynchronousTaskList for the timer handler, which
-** a soft interrupt brings in once the timer runs. ZottaOS had another variant, for a
-** port that did not define NonMaskableSoftwareTimer: every port did, and so did the host
-** test, which made it code no build compiled; it went on 2026-10-05, the macro with it. */
+** a soft interrupt brings in once the timer runs. */
 /* EnqueueRescheduleQueueBeforeBoot: Same as EnqueueRescheduleQueue but without gene-
 ** rating an interrupt to schedule the signaled task. This is needed so that the task
 ** is not executed when Escapement's timer has not yet started. This function is only
@@ -1691,7 +1688,7 @@ static BUFFER_DATA *GetReadyBuffer4Slot(BUFFER_DESCRIPTOR *descriptor);
 ** slot is handed over, a reader preempting the writer in between took the slot it had
 ** read as new and the new one then counted as read; set after, it took the new slot
 ** early, the status still saying unread from the slot before, and again once the
-** writer had said it unread (SoakPico, 2026-09-25). */
+** writer had said it unread (SoakPico). */
 #define BUFFER_INIT   0x1
 #define BUFFER_UNREAD 0x2
 

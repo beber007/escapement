@@ -6,10 +6,10 @@
 **
 ** A task of 10 ms sends lines of 15 "a" for 6 ms of each period, one after the other as
 ** fast as buffers come free; a task of 500 us sends a line of 7 "b" at each instance,
-** preempting the first. Every line on the port must come whole, each of its bytes once:
-** an audit of the port found on 2026-09-29 that OSEnqueueUART primed the transmission at
-** task level, with only the UART's own interrupt masked, so that a task preempting
-** another inside it emptied the same buffer from where the other stood.
+** preempting the first. Every line on the port must come whole, each of its bytes once,
+** which fails if OSEnqueueUART primes the transmission at task level, with only the
+** UART's own interrupt masked: a task preempting another inside it empties the same
+** buffer from where the other stood.
 **
 ** Results, in words: 0 marker, 1 lines of "a" queued, 2 lines of "b" queued, 3 instances
 ** of the second task that found no buffer free.

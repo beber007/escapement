@@ -303,7 +303,7 @@ static void ServeSuspendRequest(void);
 ** before the task became a zombie and cleared by the handler, was cleared by an interrupt
 ** that found the task still running: a second one, after it had become a zombie, took the
 ** next task for one that had been running, charged it the time of the task ending and
-** left it at that task's speed (test/host, endinside, 2026-09-25). */
+** left it at that task's speed (test/host, endinside). */
 
 
 /* TASK INSTANCE MANAGEMENT */
@@ -594,7 +594,7 @@ void OSEndTask(void)
   ** an interrupt in between found a task that was no zombie: it left the task in the
   ** ready queue, then wiped its stack in the task switch it made, and the task, still
   ** running as far as the kernel knew, was resumed later with the context of the one
-  ** it had preempted (SoakPico2 under Renode, 2026-09-25). */
+  ** it had preempted (SoakPico2 under Renode). */
   CompilerBarrier();
   _OSNoSaveContext = TRUE; // Don't save the context of this task
   CompilerBarrier();       // a zombie before it leaves the ready queue
@@ -626,16 +626,16 @@ void OSEndTask(void)
            LastRemainingWorkUpdate = GetTaskTime();
            OSSetProcessorSpeed(GetProcessorSpeed(LastRemainingWorkUpdate));
         #else /* POWER_MANAGEMENT == DM_SLACK */
-           /* The slack is dated from its computation, the next task's work from here: the
-           ** time in between is taken from neither. The slack is thus too large by that
-           ** time, at each end a task follows: a known limit. Measured on the NUCLEO-U385
-           ** from SRAM, no interrupt seen, 106 to 114 cycles, 1.1 to 2.4 us if the same
-           ** count holds at 96 and 48 MHz (#106, tools/u3_cycles.tcl, 2026-12-03); not
-           ** measured on the RP2040. Keeping the slack's date here would take that time
-           ** from the slack, but count it as the next task's work too, as each pass of
-           ** the timer's handler does with its own time: neither side is safe. An
-           ** interrupt of the timer meanwhile never resumes the ending task:
-           ** _OSNoSaveContext is set. */
+           /* The slack is dated from its computation, the next task's work from here:
+           ** the time in between is taken from neither. The slack is thus too large by
+           ** that time, at each end a task follows: a known limit. Measured on the
+           ** NUCLEO-U385 from SRAM, no interrupt seen, 106 to 114 cycles, 1.1 to 2.4 us
+           ** if the same count holds at 96 and 48 MHz (#106, tools/u3_cycles.tcl,
+           ** 2026-12-03); not measured on the RP2040. Keeping the slack's date here
+           ** would take that time from the slack, but count it as the next task's work
+           ** too, as each pass of the timer's handler does with its own time:
+           ** neither side is safe. An interrupt of the timer meanwhile never resumes
+           ** the ending task: _OSNoSaveContext is set. */
            LastRemainingWorkUpdate = GetTaskTime();
            OSSetProcessorSpeed(GetProcessorSpeed(LastRemainingWorkUpdate));
         #endif
@@ -817,10 +817,10 @@ void _OSTimerInterruptHandler(void)
            LastRemainingWorkUpdate -= ShiftTimeLimit;
         #endif
         #if POWER_MANAGEMENT == DM_SLACK
-           /* A slack computed by an ending task but not yet installed holds the time of its
-           ** end, which DMSlackUpdateSlack below makes LastRemainingWorkUpdate: unshifted,
-           ** a second turn of the arrival loop would credit the slack and the active task's
-           ** work with 2^30 (a review, 2026-10-06). The flag set, the values are final: an
+           /* A slack computed by an ending task but not yet installed holds the time of
+           ** its end, which DMSlackUpdateSlack below makes LastRemainingWorkUpdate:
+           ** unshifted, a second turn of the arrival loop would credit the slack and
+           ** the active task's work with 2^30. The flag set, the values are final: an
            ** interrupt before the SC makes the task compute them again. */
            if (DMSlackInterrupt)
               DMTmpLastRemainingWorkUpdate -= ShiftTimeLimit;
@@ -995,29 +995,28 @@ void _OSTimerInterruptHandler(void)
      _OSActiveTask = _OSQueueHead->Next[READYQ];
      #if POWER_MANAGEMENT == DRA || POWER_MANAGEMENT == DR_OTE
         /* The simulation brought to the time of the last turn of the loop, which the
-        ** releases of an earlier turn left behind (#108): the speed is chosen on it.
-        ** Idle too, its time and its zombies, shifted at every wrap and refreshed only
-        ** while a task ran, overflowed after two wraps with nothing to run (a review,
-        ** 2026-10-11; TestLongIdle). The simulated instances are drained interval by
-        ** interval, so an update more often leaves their work the same. The server's
-        ** excess is rounded down at each update: an update at the end of a later turn
-        ** splits its interval, and can give it less, which leaves less time to reclaim,
-        ** never more. */
+        ** releases of an earlier turn left behind (#108): the speed is chosen on it. Idle
+        ** too: its time and its zombies are shifted at every wrap, and would overflow
+        ** after two wraps with nothing to run if refreshed only while a task ran
+        ** (TestLongIdle). The simulated instances are drained interval by interval, so an
+        ** update more often leaves their work the same. The server's excess is rounded
+        ** down at each update: an update at the end of a later turn splits its interval,
+        ** and can give it less, which leaves less time to reclaim, never more. */
         DRASimUpdateElapseTime(currentTime);
      #endif
      if (_OSActiveTask != OSQueueTail) {
         /* The speed is chosen again at every timer interrupt, as the ZottaOS manual has it
-        ** (figures 5.10 and 6.7), and not only when the task to run changes, as ZottaOS
-        ** did: a release that does not preempt the running task kept its speed, and
-        ** reclaimed nothing (tools/speed_reference.py, 2026-10-05). */
+        ** (figures 5.10 and 6.7), and not only when the task to run changes: a release
+        ** that does not preempt the running task would keep its speed, and reclaim nothing
+        ** (tools/speed_reference.py). */
         LastRemainingWorkUpdate = currentTime;
         SavedCurrentSpeed = GetProcessorSpeed(currentTime);
         OSSetProcessorSpeed(SavedCurrentSpeed);
      }
      else {
-        /* Idle, LastRemainingWorkUpdate is brought to now as well: shifted at every wrap
-        ** and refreshed only while a task ran, it overflowed after two wraps with nothing
-        ** to run (a review, 2026-10-11; TestLongIdle). */
+        /* Idle, LastRemainingWorkUpdate is brought to now as well: shifted at every wrap,
+        ** it would overflow after two wraps with nothing to run if refreshed only while a
+        ** task ran (TestLongIdle). */
         LastRemainingWorkUpdate = currentTime;
      }
      ResetProcessorSpeed = FALSE;
@@ -1263,11 +1262,10 @@ BOOL _OSCreateSynchronousTask(void task(void *), INT32 wcet, INT32 workLoad,
 ** should suspend itself until the event is signaled by OSScheduleSuspendedTask().
 ** The task only asks: the timer's handler suspends it (ServeSuspendRequest), as in
 ** EscapementHard.c. Done by the task, the suspension had a race. A signal between its
-** enqueue on the event and its leaving the ready queue gave the handler a task not yet a
-** zombie, still in the ready queue and maybe deep in the stack (SoakPico, 2026-09-25).
-** The steps could not be swapped: out of the ready queue, the task had its stack wiped
-** by the next interrupt, and was never enqueued. Interrupts were masked across them
-** from 2026-09-25 until #102. */
+** enqueue on the event and its leaving the ready queue gave the handler a task not yet
+** a zombie, still in the ready queue and maybe deep in the stack (SoakPico). The steps
+** could not be swapped: out of the ready queue, the task had its stack wiped by the
+** next interrupt, and was never enqueued. */
 void OSSuspendSynchronousTask(void)
 {
   #if POWER_MANAGEMENT == DM_SLACK
@@ -1318,9 +1316,7 @@ void OSScheduleSuspendedTask(void *eq)
 
 
 /* The signaled tasks wait in RescheduleSynchronousTaskList for the timer handler, which
-** a soft interrupt brings in once the timer runs. ZottaOS had another variant, for a
-** port that did not define NonMaskableSoftwareTimer: every port did, and so did the host
-** test, which made it code no build compiled; it went on 2026-10-05, the macro with it. */
+** a soft interrupt brings in once the timer runs. */
 /* EnqueueRescheduleQueueBeforeBoot: Same as EnqueueRescheduleQueue but without gene-
 ** rating an interrupt to schedule the signaled task. This is needed so that the task
 ** is not executed when Escapement's timer has not yet started. This function is only
@@ -1449,7 +1445,7 @@ __attribute__((noinline)) void DMSlackCalculateSlack(TCB *task)
   ** speed are read inside it for the same reason as the stores: read before, by the
   ** caller, a time from before a wrap of the counter met the time of the last update
   ** already shifted, and the slack was later credited with the 2^30 of the shift
-  ** (test/host, timewrapidle, 2026-09-25). */
+  ** (test/host, timewrapidle). */
   do {
      OSUINT8_LL(&DMSlackInterrupt);
      DMSlackTemporaries(task,OSGetProcessorSpeed(),GetTaskTime());
@@ -1594,14 +1590,14 @@ void DRASimUpdateElapseTime(INT32 newTime)
 ** step reached are kept in static variables, so that code preempting the caller can
 ** complete a pending pair (check = TRUE) instead of undoing it: the caller, a timer
 ** interrupt or a task in OSEndTask, may never resume. The pair is not indivisible.
-** Code that uses the variables of a pair must first complete any pending one.
-** The operands and the step live in memory in program order, which the variables being
+** Code that uses the variables of a pair must first complete any pending one. The
+** operands and the step live in memory in program order, which the variables being
 ** volatile and a CompilerBarrier() after each store make the compiler keep: at -O2 GCC
 ** kept the step in a register and wrote it only at the end, so that code completing a
-** pair found none pending (a review, 2026-09-30). The step moves on to the one after the
-** step just done, not by one from what it holds: code preempting the caller may have
-** completed the pair meanwhile, and the caller resuming took it past its end. At worst it
-** takes the step back from 2 to the last, whose compare then fails, the pair done. */
+** pair found none pending (2026-09-30). The step moves on to the one after the step just
+** done, not by one from what it holds: code preempting the caller may have completed the
+** pair meanwhile, and the caller resuming took it past its end. At worst it takes the
+** step back from 2 to the last, whose compare then fails, the pair done. */
 void InterruptibleINT32CAS2(INT32 *m1, INT32 e1, INT32 v1, INT32 *m2, INT32 e2, INT32 v2, BOOL check)
 {
   static INT32 * volatile memory[2];
@@ -1697,9 +1693,7 @@ UINT8 GetProcessorSpeed(INT32 time)
         ** release and its own deadline. */
         if (_OSActiveTask->Next[READYQ] == OSQueueTail) {
            /* The active task is periodic, and a periodic task stays in the arrival queue
-           ** from its release on, for its next arrival: the queue is never empty here. The
-           ** branch ZottaOS had for an empty queue was never taken, and bounded the time
-           ** with a length, 2^30 - time, where it needed a time (2026-10-04). */
+           ** from its release on, for its next arrival: the queue is never empty here. */
            completionTime = GetNextArrival();
            if (SynchronousTaskList != NULL && 
                (tmp = GetEarliestAperiodicArrival()) < completionTime) {
@@ -1736,13 +1730,10 @@ UINT8 GetProcessorSpeed(INT32 time)
         completionTime = GetDRASlackTime();
         if (_OSActiveTask->Next[READYQ] == OSQueueTail) {
            /* The active task is periodic, and a periodic task stays in the arrival queue
-           ** from its release on, for its next arrival: the queue is never empty here. The
-           ** branch ZottaOS had for an empty queue was never taken, and bounded the time
-           ** with a length, 2^30 - time, where it needed a time (2026-10-04). */
+           ** from its release on, for its next arrival: the queue is never empty here. */
            oteCompletionTime = GetNextArrival();
            /* An event-driven task that may be released now leaves OTE no time, and DRA
-           ** decides alone: ZottaOS returned the fastest speed there, DRA's time left out
-           ** (tools/speed_reference.py, 2026-10-06). */
+           ** decides alone (tools/speed_reference.py). */
            if (SynchronousTaskList != NULL && (tmp = GetEarliestAperiodicArrival()) < oteCompletionTime)
               oteCompletionTime = tmp > time ? tmp : time;
            if (oteCompletionTime > _OSActiveTask->NextDeadline)
@@ -1761,14 +1752,12 @@ UINT8 GetProcessorSpeed(INT32 time)
         completionTime = GetDRASlackTime();
      #else /* POWER_MANAGEMENT == DM_SLACK */
         /* OTE when the active task is the only one ready, the slack otherwise, and the
-        ** slower of the two when both apply, as DR_OTE does: ZottaOS left the slack out
-        ** of a task alone (tools/speed_reference.py, 2026-10-05). 0 grants no time. */
+        ** slower of the two when both apply, as DR_OTE does (tools/speed_reference.py).
+        ** 0 grants no time. */
         completionTime = 0;
         if (_OSActiveTask->Next[READYQ] == OSQueueTail) {
            /* The active task is periodic, and a periodic task stays in the arrival queue
-           ** from its release on, for its next arrival: the queue is never empty here. The
-           ** branch ZottaOS had for an empty queue was never taken, and bounded the time
-           ** with a length, 2^30 - time, where it needed a time (2026-10-04). */
+           ** from its release on, for its next arrival: the queue is never empty here. */
            tmp = GetNextArrival();
            if (SynchronousTaskList != NULL) {
               INT32 aperiodic = GetEarliestAperiodicArrival();
@@ -1826,10 +1815,10 @@ UINT8 GetProcessorSpeed(INT32 time)
 ** the counter passing 2^30 and the timer's handler shifting those values back, a time read
 ** has already wrapped while they have not: a task ending at that instant read a time
 ** 2^30 short, and DM_SLACK credited the slack it left with 2^30, the handler then taking
-** it from the work of the next task (tools/differential.py across the wraparound,
-** 2026-10-06). LastRemainingWorkUpdate, set at each update of the work, is never far
-** from the time: a time half the range of the counter before it has wrapped, and is
-** taken past 2^30, where the handler shifts it back with the rest. */
+** it from the work of the next task (tools/differential.py across the wraparound).
+** LastRemainingWorkUpdate, set at each update of the work, is never far from the time:
+** a time half the range of the counter before it has wrapped, and is taken past 2^30,
+** where the handler shifts it back with the rest. */
 INT32 GetTaskTime(void)
 {
   INT32 time = _OSGetActualTime();
@@ -1843,11 +1832,11 @@ INT32 GetTaskTime(void)
 #if POWER_MANAGEMENT == OTE || POWER_MANAGEMENT == DR_OTE || POWER_MANAGEMENT == DM_SLACK
 /* GetNextArrival: The time of the next arrival, the head of the arrival queue, beyond the
 ** next wraparound of the clock too: a periodic task counts the wraparounds before its
-** arrival apart, in NextArrivalTimeHigh, and its NextArrivalTimeLow alone, read as a time,
-** put an arrival past the wraparound in the past, which left OTE no time over the last
-** period before each wraparound (tools/differential.py, 2026-10-06). An event-driven
-** task keeps one time, which may lie beyond the wraparound. An arrival beyond the
-** wraparound after is taken at the next one's, which only bounds the stretch sooner. */
+** arrival apart, in NextArrivalTimeHigh, and its NextArrivalTimeLow alone, read as a
+** time, put an arrival past the wraparound in the past, which left OTE no time over the
+** last period before each wraparound (tools/differential.py). An event-driven task keeps
+** one time, which may lie beyond the wraparound. An arrival beyond the wraparound after
+** is taken at the next one's, which only bounds the stretch sooner. */
 INT32 GetNextArrival(void)
 {
   TCB *arrival = _OSQueueHead->Next[ARRIVALQ];
@@ -2387,7 +2376,7 @@ static BUFFER_DATA *GetReadyBuffer4Slot(BUFFER_DESCRIPTOR *descriptor);
 ** slot is handed over, a reader preempting the writer in between took the slot it had
 ** read as new and the new one then counted as read; set after, it took the new slot
 ** early, the status still saying unread from the slot before, and again once the
-** writer had said it unread (SoakPico, 2026-09-25). */
+** writer had said it unread (SoakPico). */
 #define BUFFER_INIT   0x1
 #define BUFFER_UNREAD 0x2
 

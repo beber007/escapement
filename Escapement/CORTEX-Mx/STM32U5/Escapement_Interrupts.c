@@ -38,10 +38,8 @@ extern void _OSIOHandler(void);
 ** Escapement_CortexMx.c. Every interrupt of the chip goes to the dispatcher, so that an
 ** application can take any of them with OSSetISRDescriptor, the port's drivers TIM2,
 ** TIM5 and USART1; the dispatcher traps one without a descriptor under DEBUG_MODE. No
-** entry is reserved on the U585 (stm32u585xx.h): taken from the U575's, the table had
-** SAES, AES, PKA, OTFDEC1 and OTFDEC2, which the U575 lacks, trapped as reserved even
-** with a descriptor installed, until an audit of the port on 2026-09-29. On a U575 those
-** five never fire. */
+** entry is reserved on the U585 (stm32u585xx.h): SAES, AES, PKA, OTFDEC1 and OTFDEC2,
+** which the U575 lacks, go to the dispatcher too. On a U575 those five never fire. */
 __attribute__ ((section(".isr_vector_specific")))
 void (* const STM32U5VectorTable[])(void) = {
   _OSIOHandler,       /*   0  WWDG                  */

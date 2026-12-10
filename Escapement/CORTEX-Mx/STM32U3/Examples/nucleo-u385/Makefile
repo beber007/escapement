@@ -7,7 +7,7 @@
 # floating-point unit, so that the compiler can never use it: the generic layer saves the
 # context of a Cortex-M33 as that of a Cortex-M4 without one (Escapement_CortexMx_a.S).
 # Written before the board came, and run under Renode (emulation/renode/escapement_u3.robot)
-# and, since 2026-10-09, on the board (docs/stm32u3.md).
+# and on the board (docs/stm32u3.md).
 
 # Bare-metal ARM toolchain. Overridable:
 #   make CROSS_COMPILE=/path/to/arm-none-eabi-
@@ -28,7 +28,7 @@ endif
 INCLUDE_ESCAPEMENT = -I. -I../../ -I../../../ -I../../../../
 
 # -fno-strict-aliasing: the kernel reads and writes the same blocks as TCB, ETCB and the
-# port's MinimalTCB, as the RP2040 Makefile says (docs/method.md, 2026-09-25).
+# port's MinimalTCB, as the RP2040 Makefile says (docs/method.md).
 CFLAGS = -mcpu=$(CPU) -mthumb -mfloat-abi=soft -Wall -c -g -fdata-sections \
          -ffunction-sections -ffreestanding -Werror=comment -O2 -fno-strict-aliasing -MMD -MP
 AFLAGS = -mcpu=$(CPU) -mthumb -mfloat-abi=soft -Wall -c -g -MMD -MP
@@ -117,10 +117,10 @@ $(shell mkdir -p $(B))
 # The flags of the last build, in $(B)/flags: under other flags (make, then make
 # KERNEL=PA in the same directory), the objects are removed and made again rather than
 # linked as they were, which the dependencies of -MMD do not see; removed, not dated, since
-# make 3.81, macOS's, dates to the second (a review, 2026-10-11).
+# make 3.81, macOS's, dates to the second.
 FLAGS := $(CFLAGS) $(AFLAGS)
 # Not under make -n, which only prints: tools/check_order_mutants.sh asks it for the
-# commands of other kernels, and the images of this one went with them (2026-10-11).
+# commands of other kernels, which would remove the images of this one.
 ifeq (,$(findstring n,$(firstword -$(MAKEFLAGS))))
 ifneq ($(FLAGS),$(shell cat $(B)/flags 2>/dev/null))
    $(shell rm -f $(B)/*.o $(B)/*.d $(B)/*.elf; echo '$(FLAGS)' > $(B)/flags)

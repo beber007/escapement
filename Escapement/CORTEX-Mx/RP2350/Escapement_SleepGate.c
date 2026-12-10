@@ -12,7 +12,7 @@
 ** TICKS block makes from clk_ref: CLK_REF_TICKS and CLK_SYS_TIMER0 are kept, so that the
 ** kernel's time goes on and its alarms wake the core.
 **
-** As the RP2040's does since 2026-10-10, the idle task stops PLL_SYS for each sleep: SLEEP drew 4.5 mA on
+** As the RP2040's does, the idle task stops PLL_SYS for each sleep: SLEEP drew 4.5 mA on
 ** the Pico 2 at 5 V with it running, 2.0 with it stopped and clk_sys on the crystal
 ** (SleepPico2, 2026-10-03). clk_ref, and with it the tick, stays on the crystal, so the
 ** kernel's time is exact; the interrupt that ends the sleep is taken once PLL_SYS is
@@ -89,8 +89,8 @@ void OSInitSleepGate(UINT32 keep0, UINT32 keep1)
      return;
   /* The timer out of reset before its registers are written: after a power-on or a
   ** watchdog reset the bootrom leaves it in reset, and _OSInitializeTimer, which releases
-  ** it too, comes only with OSStartMultitasking (a review, 2026-10-11; the images on the
-  ** bench were loaded after one that had released it). */
+  ** it too, comes only with OSStartMultitasking (the images on the bench were loaded
+  ** after one that had released it). */
   RESETS_CLR = RESETS_TIMER_BIT;
   while ((RESETS_RESET_DONE & RESETS_TIMER_BIT) == 0);
   TIMER_ARMED = ALARM3_BIT;
@@ -114,7 +114,7 @@ static void GatedSleep(void)
   armed = TIMER_ARMED & KERNEL_ALARMS;
   /* Alarm 2 counts only with an event manager on it: an image before may have left it
   ** armed, which a reset of the processors keeps, and its _OSAlarmTime, 0 here, made every
-  ** sleep too short to stop PLL_SYS until it fired (a review, 2026-10-11). */
+  ** sleep too short to stop PLL_SYS until it fired. */
   if (OSGetISRDescriptor(OS_IO_TIMER_2) == NULL)
      armed &= ~ALARM2_BIT;
   for (n = 0; n < 3; n += 1)

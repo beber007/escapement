@@ -12,8 +12,8 @@
 ** counts of an interval in one decision, 44 in the mean. Each instance spins on the 1 us
 ** counter for a pseudo-random quarter of its WCET to all of it, so that the test is made
 ** at many instants. That test, timed here the same night, took up to 420 us and the
-** board missed deadlines; it was taken out, and the kernel's count is what this times
-** since (docs/method.md).
+** board missed deadlines (docs/method.md); it was taken out of the kernel, and what this
+** times is the kernel's count.
 **
 ** Each test is timed in cycles by SysTick, its counter running with no interrupt (the
 ** kernel only pends the exception by hand), interrupts masked around it: what is timed

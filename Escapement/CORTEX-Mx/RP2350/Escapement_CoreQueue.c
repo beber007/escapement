@@ -17,24 +17,23 @@
 **     enough when a failed SC means another thread advanced the index; on the RP2350 an
 **     SC also fails when the other core wrote anywhere in the granule of 16 bytes, or for
 **     no visible reason, and the index would stay behind an operation that returned;
-**   - DMB barriers, which Armv8-M needs for each core's accesses to reach the other in
-**     an order the queue can bear (DDI0553B.y, B7): seven of them, where a first version
-**     had one between any two accesses to different words, fifteen. The model of weakly
+**   - DMB barriers, which Armv8-M needs for each core's accesses to reach the other in an
+**     order the queue can bear (DDI0553B.y, B7): seven of them, where a first version had
+**     one between any two accesses to different words, fifteen. The model of weakly
 **     ordered cores (explore_weak) finds each needed, caught when left out: after E5, E9,
 **     E15, D5, D6, D9 and D15. With those every run is linearizable and every dequeuer
 **     finds its item's contents, the model free to reorder any run of accesses between
-**     two barriers (test/model/fifo_mp.py; in the CI's window only a part). One before a
-**     dequeue returned went on 2026-09-29, shown superfluous at the full windows. The
-**     ones after E15 and D15 came the same day:
-**     nothing in Armv8-M orders an SC's write before later writes elsewhere (B7.2.3), and
+**     two barriers (test/model/fifo_mp.py; in the CI's window only a part). One just
+**     before D18, where a dequeue returns, is not needed: the model at the full windows
+**     shows it superfluous (2026-09-29). Those after E15 and D15 are needed because
+**     nothing in Armv8-M orders an SC's write before later writes elsewhere (B7.2.3):
 **     without them Tail could be seen advanced before its item was in place, a dequeuer
-**     then helping Head past the empty place and the item lost. The model had assumed
-**     that order until an audit of the port questioned it. The proof holds within the
-**     model's bounds: a queue of two places, two operations a core, two rounds of each
-**     loop, a run whose operation would begin a third dropped whole, so that one that
-**     fails its SC, helps, then succeeds is not seen; with three rounds at a window of 3
-**     the queue holds too (an audit of the models, 2026-09-30). tools/check_order.py
-**     checks each barrier in the compiled code.
+**     then helping Head past the empty place and the item lost. The proof holds within
+**     the model's bounds: a queue of two places, two operations a core, two rounds of
+**     each loop, a run whose operation would begin a third dropped whole, so that one
+**     that fails its SC, helps, then succeeds is not seen; with three rounds at a window
+**     of 3 the queue holds too (2026-09-30). tools/check_order.py checks each barrier in
+**     the compiled code.
 **
 ** Head and Tail count up without end and wrap at 2^32, which the length, a power of 2,
 ** divides: the place of an index is its remainder, and Tail - Head the items held.
