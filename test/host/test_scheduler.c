@@ -347,13 +347,19 @@ static void Check(const char *what, int ok)
 
 /* CheckSpeeds: What the power-aware kernel asked of the processor during a run. When
 ** slowing down is expected, the speed must have changed and been both below the fastest
-** and at it. */
+** and at it. The timer's handler runs at the fastest speed whatever the task it
+** interrupted ran at, the idle task included, which keeps the speed of the task that
+** ended before it. */
 static void CheckSpeeds(BOOL slowsDown)
 {
   #if defined(ESCAPEMENT_VERSION_HARD_PA)
      extern unsigned HostSpeedChanges, HostSpeedsUsed, HostInvalidSpeeds;
+     extern unsigned HostSlowHandlerPasses;
      char label[80];
      Check("  every speed asked for is an operating point", HostInvalidSpeeds == 0);
+     snprintf(label, sizeof label, "  the timer's handler at the fastest speed: %u passes not",
+              HostSlowHandlerPasses);
+     Check(label, HostSlowHandlerPasses == 0);
      if (!slowsDown) {
         snprintf(label, sizeof label, "  the speed stays at the fastest: %u changes", HostSpeedChanges);
         Check(label, HostSpeedChanges == 0 && HostSpeedsUsed == 1u << OS_MAX_SPEED);
@@ -3512,6 +3518,50 @@ static void TestExcessRelease(void)
   Check("  the simulation queue ends", QueueBreaks == 0);
 }
 
+/* TestExcessWrap: DRA's excess across a wraparound served late. A task of WCET 0x20000
+** every 0x3FFF0000 takes its WCET, and an event-driven task never signalled has a share
+** of 26/256: past its deadline of 0, the server's time is excess, which drains no
+** instance. The task's second instance, released 0x10000 before the wrap, still runs at
+** it, in the simulation brought up to date at its release. The interrupt of the wrap is
+** served 50 after it. The shift floors the time of the excess's last update at 0, as it
+** does the deadline, and the excess before the wrap is lost: the update then made counts
+** only the 50 after it, 5, and drains the instance by the 0x10032 elapsed less those 5.
+** Left unshifted, that time stood 2^30 ahead, and the excess came out negative: the
+** update drained the instance by the whole 0x10032. */
+static void TestExcessWrap(void)
+{
+  TimedTask *timed;
+  HostTCB *task;
+  INT32 before, after;
+  char label[96];
+  TimedRun = TIMED_BUSY;
+  CreateTimedTask(0x20000, 0x3FFF0000, 0x3FFF0000, 0, -1);
+  timed = &Timed[NbTimed++];
+  timed->WCET = 10;
+  timed->Only = -1;
+  timed->Work = timed->WCET * 256;
+  timed->Event = OSCreateEventDescriptor();
+  OSCreateSynchronousTask(TimedTaskCode, 10, 100, (UINT8)((10 * 256 + 100 - 1) / 100),
+                          timed->Event, timed);
+  StartKernel(NULL, NULL);
+  RunTimed(0x40000000 - 100);
+  task = SimTaskOf(&Timed[0]);
+  before = task != NULL ? task->CompletionTime : -1;
+  HostOverflowHeld = TRUE;
+  HostAdvanceBy(150);                 /* 50 past the wrap, its interrupt not yet taken */
+  HostOverflowHeld = FALSE;
+  HostRaiseOverflow();
+  TimerHandler();
+  task = SimTaskOf(&Timed[0]);
+  after = task != NULL ? task->CompletionTime : -1;
+  printf("\nDRA's excess across a wraparound served late\n\n");
+  Check("  the counter wrapped once", HostClockWraps == 1);
+  snprintf(label, sizeof label, "  the instance drained by %d, the excess left out",
+           before >= 0 && after >= 0 ? (int)(before - after) : -1);
+  Check(label, before >= 0 && after >= 0 && before - after == 0x10032 - 5);
+  Check("  the simulation queue ends", QueueBreaks == 0);
+}
+
 /* TestSimBehind: The simulation keeps an instance past the release of the next one only
 ** when it misses that instance's deadline: the WCETs declared overload the processor,
 ** which the kernel does not refuse. A task of WCET 80, deadline 90 every 1000, and one
@@ -5422,6 +5472,8 @@ int main(int argc, char *argv[])
      TestExcessRelease();
   else if (argc > 1 && strcmp(argv[1], "simlate") == 0)
      TestSimLate();
+  else if (argc > 1 && strcmp(argv[1], "excesswrap") == 0)
+     TestExcessWrap();
 #endif
   else if (argc > 1 && strcmp(argv[1], "signalinside") == 0)
      TestSignalInside();

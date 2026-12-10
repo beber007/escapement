@@ -71,6 +71,7 @@ ticks it gives each task.
 | `simorder`, `simorderevent` | under DRA and DR_OTE, a task past its WCET runs on while a task arrives behind it, or an event-driven one is signalled, a zombie behind both in the simulation: the time since the last update belongs to the instances ahead, and the new instance must enter the simulation whole (#108) |
 | `excessrelease` | under DRA and DR_OTE, an event-driven task released at its signal, then served late from the arrival queue, a periodic instance pending in the simulation: the server's excess since the last update, past its deadline, must drain none of that instance; the handler set the server's new deadline first and lost it (#116) |
 | `simlate` | under DRA and DR_OTE, a release the timer's handler serves 30 ticks late: the new instance enters the simulation whole at that instant, the time since the last update, the 30 ticks since its release among it, taken from the other task's instance, as the kernel really releases it; it ends at 350, as at the fastest speed (under DR_OTE, past 350 and by its deadline, OTE slowing it down further) (#117) |
+| `excesswrap` | under DRA and DR_OTE, a wraparound whose interrupt is served 50 ticks late, a periodic instance running across it and an event-driven task never signalled: the shift floors the time of the server's excess at 0, and the update after the wrap counts only the 50 ticks after it, an excess of 5 (#162) |
 | `wraptie`, `wraptiezombie` | under EDF* (`pa_edfstar`, DRA and DR_OTE), an event-driven task released before the wraparound waits behind two periodic tasks; a periodic instance released after it, due at the same time, must go first in the ready queue, and under DRA and DR_OTE in the simulation, as EDF* puts the instance released last: the handler did not shift the event-driven task's release, which read 2^30 ticks later. The second, under DRA and DR_OTE: the event-driven task ended before its WCET and is a zombie in the simulation across the wraparound (#118) |
 | `suspendslack` | under DM_SLACK, an event-driven task leaves a slack, the handler taken 3 ticks after its end: those 3 ticks must run the slack out, which sets the speed of the task of lower priority it elects |
 | `suspendslack1`, `suspendslackturn` | the same, the handler taken 1 tick after the end: 5 ticks of slack are left, which slow the task elected to 50 MHz, 48 at the STM32U3's operating points, where the slack never reduced of #102 gave 48 too: there, these modes no longer tell that fault apart; the second also turns the handler's loop once more at the same instant, which must take nothing more from the slack |
@@ -127,7 +128,9 @@ slowing down is possible, some speeds must be below the fastest and some at it. 
 event-driven tasks in the set, or under DRA when tasks take their WCET, only the fastest
 is allowed, since a waiting event-driven task can be woken at any time. When the
 power-aware kernel joined the test (2026-09-22), the speed changed over four thousand
-times on the task set and the wrap. A kernel that never slows down fails.
+times on the task set and the wrap. A kernel that never slows down fails. The runs that
+check the speeds this way also check that each pass of the timer's handler ends at the
+fastest speed (#162).
 
 ## What it has caught
 

@@ -203,8 +203,19 @@ void HostAwaitSoftTimer(void)
 ** to find in its flag. A test may raise one just before (HostSoftTimerClearHook). */
 unsigned HostSoftTimerCleared = 0;
 void (*HostSoftTimerClearHook)(void) = NULL;
+/* The timer's handler clears it at the end of each of its passes, and only it: a pass
+** made below the fastest speed is counted, where the power-aware kernel raises it
+** (HostSlowHandlerPasses). */
+#ifdef ESCAPEMENT_VERSION_HARD_PA
+   extern UINT8 HostSpeed;
+   unsigned HostSlowHandlerPasses = 0;
+#endif
 void HostClearSoftTimer(void)
 {
+  #ifdef ESCAPEMENT_VERSION_HARD_PA
+     if (HostSpeed != OS_MAX_SPEED)
+        HostSlowHandlerPasses += 1;
+  #endif
   if (HostSoftTimerClearHook)
      HostSoftTimerClearHook();
   HostSoftTimerCleared = HostSoftTimerRequests;
