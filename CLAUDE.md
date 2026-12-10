@@ -201,6 +201,11 @@ python3 tools/differential.py        # random task sets run by each build, every
                                      # checked against EDF or DM, events and (m,k)-firm
                                      # sets included, and the power-aware speeds against
                                      # tools/speed_reference.py (run by the CI, ~3 min)
+python3 tools/exhaustive.py          # every pair of a periodic and an event-driven task
+                                     # within bounds, across the wraparound too (#19):
+                                     # pa_edfstar, pa_dra, pa_drote (run by the CI, ~4 min
+                                     # on home on 2026-12-10); --all, the 13 EDF builds;
+                                     # --mutants, the two faults it is there for caught
 python3 tools/host_figures.py        # the README's figures of how it schedules, from
                                      # the host's traces; --check and --self-test in the CI;
                                      # tools/figure_svg.py, the style of every figure
