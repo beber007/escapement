@@ -281,7 +281,18 @@ static void EmptyRescheduleSynchronousTaskList(INT32 currentTime);
   static void FreeLive(TCB *task);
   /* The timer runs from the start, a task may be created at any time. */
   #define TimerNeeded() TRUE
+  /* What makes the timer's handler take one more turn: a request an interrupt handler
+  ** made since the handler served the requests, the soft timer interrupt it raised
+  ** dropped by the handler. Used in _OSTimerInterruptHandler only, which declares the
+  ** flags. */
+  #define MoreToServe() ( \
+          _OSOverflowInterruptFlag || _OSComparatorInterruptFlag || \
+          RescheduleSynchronousTaskList != NULL || LiveRequests != NULL)
 #else
+  /* The same, without the requests of the pool. */
+  #define MoreToServe() ( \
+          _OSOverflowInterruptFlag || _OSComparatorInterruptFlag || \
+          RescheduleSynchronousTaskList != NULL)
   #define TimerNeeded() \
           (_OSQueueHead->Next[ARRIVALQ] != OSQueueTail || SynchronousTaskList != NULL)
 #endif
@@ -881,14 +892,7 @@ void _OSTimerInterruptHandler(void)
            break;
      }
      _OSClearSoftTimerInterrupt();
-  #ifndef ESCAPEMENT_LIVE_TASKS
-  } while (_OSOverflowInterruptFlag || _OSComparatorInterruptFlag || RescheduleSynchronousTaskList != NULL);
-  #else
-  /* A request an interrupt handler made since the requests were served, the soft timer
-  ** interrupt it raised dropped just above. */
-  } while (_OSOverflowInterruptFlag || _OSComparatorInterruptFlag ||
-           RescheduleSynchronousTaskList != NULL || LiveRequests != NULL);
-  #endif
+  } while (MoreToServe());
   /* Return to the task with highest priority or start a new instance. */
   _OSActiveTask = _OSQueueHead->Next[READYQ];
   _OSScheduleTask();
