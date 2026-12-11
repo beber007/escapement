@@ -34,7 +34,9 @@ install nothing, so the runners' apt mirrors no longer hold them up. Those mirro
 took 19 minutes over the toolchain alone. `.github/workflows/ci-image.yml` builds the
 image, by hand only, under a tag that both workflows name and that it refuses if it
 exists already. Since 2026-12-10, `build.yml` takes the image by its digest, the tag
-beside it (#173).
+beside it (#173). Since its fifth tag (2026-12-11), what the image is built from is
+pinned too, all but `ca-certificates` and `openssl`, which reaching Ubuntu's snapshot
+takes first (#177).
 
 ## The STM32F4, the first target
 
