@@ -531,6 +531,15 @@ The items done are kept below, under Done.
 
 ### Issues closed
 
+- **Each release's files signed from its tag (#185), 2026-12-11.** `release.yml`, on a
+  tag `vX.Y.Z` or `vX.Y.Z-rcN`, builds the source and the board images in the CI's
+  image, writes their `SHA256SUMS`, signs them with a SLSA build provenance through
+  Sigstore (`actions/attest`), and puts the four files in a draft release (PR #189). Its
+  first run, on `v0.2.0-rc1` (run 48828938200), passed. On home, both archives matched
+  `SHA256SUMS`, and `gh attestation verify` read on each a provenance of `release.yml`
+  on the tag, at e94b33b, with the bundle and without it. An archive with bytes added
+  was refused. The source matched `git archive` of e94b33b, file by file.
+  `SECURITY.md`, "Verifying a release", says how.
 - **What the CI's image is built from, pinned (#177), 2026-12-11.** `ci/Dockerfile` took
   most of its inputs by name. The fifth tag of the image takes `ubuntu:26.04` by its
   digest, the apt packages from a snapshot of Ubuntu's archive (20261211T000000Z), the
