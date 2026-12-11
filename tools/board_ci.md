@@ -174,10 +174,28 @@ even given a HOST, it reads home and shows nothing true. Run it on home as `ssh
 arduino@192.168.20.220 sh -s < tools/bench_status.sh`. The rules below are the UNO Q's,
 whose boards serve the CI; home's boards serve the work by hand.
 
-On 2026-12-11 both boards of home failed (#179): the Pico 2 passed the Arm IPCPico2 of
-`tools/pico2_check.py`, but no longer ran its Hazard3 build, which the UNO Q's Pico 2
-ran the day before; the Pico, under `tools/soak.py`, restarted SoakPico every minute
-through its watchdog.
+On 2026-12-10 and 11 both boards of home failed (#179). The Pico 2 passed the Arm
+IPCPico2 of `tools/pico2_check.py` but no longer ran its Hazard3 build, whose core 0
+would not halt for the debugger, a build the UNO Q's Pico 2 ran on 2026-12-10. The Pico,
+under `tools/soak.py`, restarted SoakPico every minute, the reset's reason the watchdog;
+read by hand on 2026-12-10, its Results stayed at 0x5ac05ac0 and its watchdog was armed
+(WATCHDOG_CTRL 0x475b8d80), why is not known. On 2026-12-11 both flashes were erased,
+and the faults were gone over the runs that followed the same day, short ones: the Pico
+ran SoakPico 3 minutes without a restart, and the Pico 2 ran IPCPico2 on its Hazard3,
+then SoakPico2 2 minutes on its Arm cores and 2 on its Hazard3, without an error. They
+were erased so, with Raspberry Pi's OpenOCD, each under its probe's lock (`mkdir
+~/escapement-rp2040/board-ci/lock-probe2`, or `lock-probe4`, a pid in it); on the Pico
+2, `flash erase_sector` without the `reset halt` failed ("Target not halted"):
+
+```sh
+OCD=~/opt/openocd-rpi/bin/openocd
+$OCD -f interface/cmsis-dap.cfg -c "$(PROBE=probe2 tools/probe.sh)" \
+    -c "adapter speed 5000" -c "set USE_CORE 0" -f target/rp2040.cfg -c init \
+    -c "reset halt" -c "flash erase_sector 0 0 last" -c exit
+$OCD -f interface/cmsis-dap.cfg -c "$(PROBE=probe4 tools/probe.sh)" \
+    -c "adapter speed 5000" -c "set USE_CORE 0" -f target/rp2350.cfg -c init \
+    -c rescue_reset -c "reset halt" -c "flash erase_sector 0 0 last" -c exit
+```
 
 Which board is a Pico W was recorded the wrong way round until 2026-10-10. On that day
 the user read the boards: probe1's board is the Pico W, and probe2's board is the plain
