@@ -24,6 +24,32 @@ Each release keeps a stable branch, `release/X.Y`, that takes its fixes, tagged
 | 0.1.x (`release/0.1`) | yes |
 | `main` | yes |
 
+## Verifying a release
+
+From 0.2 on, a workflow builds the files of each release from its tag
+(`.github/workflows/release.yml`, #185) and signs them, without a key, through Sigstore
+with the workflow's identity:
+
+- `escapement-<version>-source.tar.gz`, the tree of the tag;
+- `escapement-<version>-images.tar.gz`, what `tools/board_images.sh` builds: the images
+  the board checks run, and a few beside them for the PPK2;
+- `SHA256SUMS`, the sums of those two;
+- `escapement-<version>.sigstore.json`, a SLSA build provenance of the three.
+
+With the GitHub CLI, a file is checked against the provenance GitHub keeps, or against
+the one attached:
+
+```sh
+gh attestation verify escapement-0.2.0-source.tar.gz --repo beber007/escapement
+gh attestation verify escapement-0.2.0-source.tar.gz --repo beber007/escapement \
+    --bundle escapement-0.2.0.sigstore.json
+sha256sum -c SHA256SUMS
+```
+
+The check says which workflow, on which commit and tag, built the file. `v0.1.0` has no
+file attached, and no signature, nor will the tags of 0.1.x: `release/0.1` was made
+before the workflow.
+
 ## Scope
 
 Escapement is a real-time kernel for microcontrollers, without memory protection between
