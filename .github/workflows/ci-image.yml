@@ -1,16 +1,17 @@
 name: ci-image
 
 # Builds the image the CI runs in (ci/Dockerfile) and publishes it to ghcr.io under the
-# tag build.yml names. Run by hand only: a build takes the packages of the day, and the
-# image must not change under a tag the CI already trusts. Change the Dockerfile, raise
-# the tag here, run this, then write the tag and the digest it prints into build.yml,
-# which takes the image by its digest (#173). It refuses a tag that exists already.
+# tag build.yml names. Run by hand only: the image must not change under a tag the CI
+# already trusts, and a build still takes ca-certificates and openssl of the day
+# (ci/Dockerfile). Change the Dockerfile, raise the tag here, run this, then write the
+# tag and the digest it prints into build.yml, which takes the image by its digest
+# (#173). It refuses a tag that exists already.
 
 on:
   workflow_dispatch:
 
 env:
-  IMAGE: ghcr.io/beber007/escapement-ci:4
+  IMAGE: ghcr.io/beber007/escapement-ci:5
 
 permissions: {}
 
@@ -67,7 +68,9 @@ jobs:
             dotnet --list-runtimes
             ls /opt/renode-1.17.0/renode-test /opt/renode-1.16.1/renode-test
             ls /opt/rp2040/cores/initialize_peripherals.resc
-            python3 -c "import robot; print(\"robotframework\", robot.__version__)"'
+            python3 -c "import robot; print(\"robotframework\", robot.__version__)"
+            python3 -c "import yaml, psutil, RetryFailed"
+            dotnet --list-sdks'
 
       - name: Publish
         run: |
