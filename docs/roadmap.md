@@ -503,15 +503,15 @@ The items done are kept below, under Done.
 
 ### Issues closed
 
-- **What the CI's image is built from, pinned (#177), 2026-12-11.** `ci/Dockerfile`
-  took most of its inputs by name. The fifth tag of the image takes `ubuntu:26.04` by
-  its digest, the apt packages from a snapshot of Ubuntu's archive (20261211T000000Z),
-  the .NET 10.0.405 SDK and Renode's two tarballs by their hashes, brew and
-  homebrew-core by their commits, and the four Python packages by the hashes of their
-  wheels (`ci/requirements.txt`). Only `ca-certificates`, with `openssl`, is still of
-  the day: the snapshot is reached through it. `ci-image.yml` built it on 2026-12-11
-  (run 48741459144): GCC 16.2.0 and 14.2.1, cppcheck 2.19.0, .NET 10.0.16; `build.yml`
-  takes it by its digest.
+- **What the CI's image is built from, pinned (#177), 2026-12-11.** `ci/Dockerfile` took
+  most of its inputs by name. The fifth tag of the image takes `ubuntu:26.04` by its
+  digest, the apt packages from a snapshot of Ubuntu's archive (20261211T000000Z), the
+  .NET 10.0.405 SDK and Renode's two tarballs by their hashes, brew and homebrew-core by
+  their commits, and the four Python packages by the hashes of their wheels
+  (`ci/requirements.txt`). Only `ca-certificates`, `openssl` and its library are still
+  of the day: the snapshot is reached through them. `ci-image.yml` built it on
+  2026-12-11 (run 48741459144): GCC 16.2.0 and 14.2.1, cppcheck 2.19.0, .NET 10.0.16;
+  `build.yml` takes it by its digest.
 
 - **The CI's image taken by its digest (#173), 2026-12-10.** `build.yml` took
   `ghcr.io/beber007/escapement-ci:4` by its tag, which a push under the same name

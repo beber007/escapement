@@ -8,24 +8,25 @@
 # jobs then each installed it on every run. The image is built by
 # .github/workflows/ci-image.yml and pulled from ghcr.io, which the mirrors do not serve.
 #
-# Every input is pinned here, since the fifth tag (2026-12-11, #177): the base image by
-# its digest; the apt packages by a snapshot of Ubuntu's archive, all but
-# ca-certificates and what it pulls in (openssl, its library), which reaching the
-# snapshot takes first; .NET, Renode's tarballs and the
-# Python packages (ci/requirements.txt) by their hashes; Homebrew and its formulas, whose
-# bottles they hash, and the RP2040 models by their commits. Changing a version is a
-# commit, a new tag of the image in
-# both workflows, a run of ci-image.yml by hand, which refuses a tag that exists, and
-# the digest it prints written into build.yml, which takes the image by it (#173). Two
-# toolchains since the third tag (2026-09-26): GCC 16.2 from Homebrew, the one the Mac
-# and the board bench build with, first on the PATH, which every job uses unless it asks
-# for the other; and Ubuntu's package, 15:14.2.rel1-1 when the first image was built on
-# 2026-09-24, the toolchain of the stable distributions, which one job builds with to
-# check the compiled order under a second compiler. Since the fourth tag (2026-11-06),
-# Ubuntu's riscv64-unknown-elf-gcc, 14.2.0+19 when it was built, for the Pico 2's
-# Hazard3 cores (issue #77): Homebrew publishes no bottle of its riscv64-elf-gcc for
-# Linux, and building GCC here would take longer than the image's 30 minutes. Its
-# multilib has the rv32imac/ilp32 of the port.
+# Since the fifth tag (2026-12-11, #177), what the image is built from is pinned here:
+# the base image by its digest; the apt packages by a snapshot of Ubuntu's archive, all
+# but ca-certificates and what it pulls in, openssl and its library, which reaching the
+# snapshot takes first; .NET, Renode's tarballs and the Python packages
+# (ci/requirements.txt) by their hashes; Homebrew and its formulas, whose bottles they
+# hash, and the RP2040 models by their commits. The models' build fetches
+# NETStandard.Library.Ref 2.1.0 from nuget.org, by the version the SDK sets, which
+# nuget.org does not let change, not by a hash. Changing a version is a commit, a new
+# tag of the image in both workflows, a run of ci-image.yml by hand, which refuses a tag
+# that exists, and the digest it prints written into build.yml, which takes the image by
+# it (#173). Two toolchains since the third tag (2026-09-26): GCC 16.2 from Homebrew,
+# the one the Mac and the board bench build with, first on the PATH, which every job
+# uses unless it asks for the other; and Ubuntu's package, 15:14.2.rel1-1 when the first
+# image was built on 2026-09-24, the toolchain of the stable distributions, which one
+# job builds with to check the compiled order under a second compiler. Since the fourth
+# tag (2026-11-06), Ubuntu's riscv64-unknown-elf-gcc, 14.2.0+19 when it was built, for
+# the Pico 2's Hazard3 cores (issue #77): Homebrew publishes no bottle of its
+# riscv64-elf-gcc for Linux, and building GCC here would take longer than the image's 30
+# minutes. Its multilib has the rv32imac/ilp32 of the port.
 
 # ubuntu:26.04, its index on Docker Hub on 2026-12-11.
 FROM ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd
@@ -51,8 +52,8 @@ ENV DEBIAN_FRONTEND=noninteractive \
     PATH=/opt/venv/bin:/usr/share/dotnet:$PATH
 
 # The snapshot is reached over HTTPS: ca-certificates comes first, of the day, with what
-# it pulls in, which the snapshot then leaves as they are. Every apt
-# command after it reads the snapshot (APT::Snapshot).
+# it pulls in, openssl and its library, which the snapshot then leaves as they are.
+# Every apt command after it reads the snapshot (APT::Snapshot).
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates \
  && echo "APT::Snapshot \"$UBUNTU_SNAPSHOT\";" > /etc/apt/apt.conf.d/50snapshot \

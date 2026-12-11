@@ -35,8 +35,8 @@ took 19 minutes over the toolchain alone. `.github/workflows/ci-image.yml` build
 image, by hand only, under a tag that both workflows name and that it refuses if it
 exists already. Since 2026-12-10, `build.yml` takes the image by its digest, the tag
 beside it (#173). Since its fifth tag (2026-12-11), what the image is built from is
-pinned too, all but `ca-certificates` and `openssl`, which reaching Ubuntu's snapshot
-takes first (#177).
+pinned too, all but `ca-certificates`, `openssl` and its library, which reaching
+Ubuntu's snapshot takes first (#177).
 
 ## The STM32F4, the first target
 

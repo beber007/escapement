@@ -2,10 +2,10 @@ name: ci-image
 
 # Builds the image the CI runs in (ci/Dockerfile) and publishes it to ghcr.io under the
 # tag build.yml names. Run by hand only: the image must not change under a tag the CI
-# already trusts, and a build still takes ca-certificates and openssl of the day
-# (ci/Dockerfile). Change the Dockerfile, raise the tag here, run this, then write the
-# tag and the digest it prints into build.yml, which takes the image by its digest
-# (#173). It refuses a tag that exists already.
+# already trusts, and a build still takes ca-certificates, openssl and its library of
+# the day (ci/Dockerfile). Change the Dockerfile, raise the tag here, run this, then
+# write the tag and the digest it prints into build.yml, which takes the image by its
+# digest (#173). It refuses a tag that exists already.
 
 on:
   workflow_dispatch:
