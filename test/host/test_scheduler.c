@@ -58,6 +58,8 @@
 **   test_scheduler livewraprace the same, one created as the counter wraps inside the
 **                            handler; livewraplate, its overflow interrupt taken late
 **   test_scheduler livewrapfirst the same at the first wraparound, no other task
+**   test_scheduler fuzz      a task set made of the bytes on the standard input, for a
+**                            fuzzer (tools/fuzz.sh); fuzz dump prints it instead
 **
 ** Under the power-aware kernel every run also checks the speeds it asks for: always one
 ** of its operating points; below the fastest as well as at it where slowing down is
@@ -3075,30 +3077,37 @@ static void TestTimeWrap(TimedMode mode)
 static UINT8 TraceOverrun(void *argument)
 {
   TimedTask *task = (TimedTask *)argument;
-  fprintf(TraceOut, "O %d %d\n", TimedNow(), (int)(task - Timed));
+  if (TraceOut != NULL)
+     fprintf(TraceOut, "O %d %d\n", TimedNow(), (int)(task - Timed));
   task->Skipped += 1;
   return OS_OVERRUN_CONTINUE;
 }
 
-static void TestTrace(INT32 duration, INT32 phase)
+/* TraceLowOnly: Whether the periodic tasks of a trace count their ends past the deadline
+** the kernel gave them (PeriodLowOnly), as the mode fuzz has them. */
+static BOOL TraceLowOnly = FALSE;
+
+static void TestTrace(FILE *in, FILE *out, INT32 duration, INT32 phase)
 {
   char kind[2];
   long a, b, c, d;
   #if defined(ESCAPEMENT_VERSION_SOFT)
      long m, k;
   #endif
-  TraceOut = stdout;
+  TraceOut = out;
   TimedRun = TIMED_BUSY;
-  while (scanf("%1s", kind) == 1) {
+  while (fscanf(in, "%1s", kind) == 1) {
      if (kind[0] != 'S' && NbTimed == TIMED_TASKS) {
         printf("FAILED: more than %d tasks\n", TIMED_TASKS);   /* not one left out unseen */
         exit(1);
      }
-     if (kind[0] == 'P' && scanf("%ld %ld %ld %ld", &a, &b, &c, &d) == 4 &&
-         NbTimed < TIMED_TASKS)
+     if (kind[0] == 'P' && fscanf(in, "%ld %ld %ld %ld", &a, &b, &c, &d) == 4 &&
+         NbTimed < TIMED_TASKS) {
         CreateTimedTask((INT32)a, (INT32)b, (INT32)c, (INT32)d, -1);
+        Timed[NbTimed - 1].PeriodLowOnly = TraceLowOnly;
+     }
      #if defined(ESCAPEMENT_VERSION_SOFT)
-     else if (kind[0] == 'F' && scanf("%ld %ld %ld %ld %ld %ld", &a, &b, &c, &d, &m, &k) == 6 &&
+     else if (kind[0] == 'F' && fscanf(in, "%ld %ld %ld %ld %ld %ld", &a, &b, &c, &d, &m, &k) == 6 &&
               NbTimed < TIMED_TASKS) {
         TimedTask *task = &Timed[NbTimed++];
         task->WCET = (INT32)a;
@@ -3110,7 +3119,7 @@ static void TestTrace(INT32 duration, INT32 phase)
         OSCreateTask(TimedTaskCode, (INT32)a, 0, (INT32)b, (INT32)c, (UINT8)m, (UINT8)k, 0, task);
      }
      #endif
-     else if (kind[0] == 'E' && scanf("%ld %ld", &a, &b) == 2 && NbTimed < TIMED_TASKS) {
+     else if (kind[0] == 'E' && fscanf(in, "%ld %ld", &a, &b) == 2 && NbTimed < TIMED_TASKS) {
         TimedTask *task = &Timed[NbTimed++];
         task->WCET = (INT32)a;
         task->Takes = 0;
@@ -3126,12 +3135,12 @@ static void TestTrace(INT32 duration, INT32 phase)
            OSCreateSynchronousTask(TimedTaskCode, (INT32)b, task->Event, task);
         #endif
      }
-     else if (kind[0] == 'S' && scanf("%ld %ld", &a, &b) == 2 && NbSignals < MAX_SIGNALS &&
+     else if (kind[0] == 'S' && fscanf(in, "%ld %ld", &a, &b) == 2 && NbSignals < MAX_SIGNALS &&
               b >= 0 && b < (long)NbTimed) {
         SignalAt[NbSignals] = (INT32)a;
         SignalTo[NbSignals++] = Timed[b].Event;
      }
-     else if (kind[0] == 'D' && scanf("%ld %ld %ld", &a, &b, &c) == 3 && a >= 0 &&
+     else if (kind[0] == 'D' && fscanf(in, "%ld %ld %ld", &a, &b, &c) == 3 && a >= 0 &&
               a < (long)NbTimed && Timed[a].Event == NULL && b >= 0 && b < MAX_EACH &&
               c > 0) {
         EachTakes[a][b] = (INT32)c;
@@ -3150,7 +3159,211 @@ static void TestTrace(INT32 duration, INT32 phase)
   StartKernel(NULL, NULL);
   TimedPhase = phase;
   RunTimed(duration);
-  printf("T %d\n", duration);
+  if (out != NULL)
+     fprintf(out, "T %d\n", duration);
+}
+
+/* TestFuzz: The mode fuzz, for a fuzzer guided by coverage (tools/fuzz.sh, #184). Reads
+** up to FUZZ_BYTES bytes from the standard input, whatever they are, and makes of them a
+** task set the build's algorithm schedules, drawn as tools/differential.py draws its own:
+** one to six periodic tasks of period 10 to 600, deadline from half the period to all of
+** it and WCET up to a quarter of the deadline, each instance taking 1 tick to its WCET;
+** up to two event-driven tasks of workload 20 to 400, signalled at least twice the sum of
+** the workloads apart; half the sets started short of the 2^30 wrap, which they cross.
+** Tasks are taken off the end until the set passes the test of its algorithm: the density
+** at most 1 under EDF, the response times within the deadlines under deadline-monotonic
+** scheduling (differential.py's response_times_hold). The set is run for FUZZ_DURATION
+** ticks through TestTrace, as differential.py runs one, then held to what the binary
+** itself can tell: the run reached its end; no instance of a periodic task ended past
+** its deadline, counted from the start of the run (Misses) and from the deadline the
+** kernel gave it (LateEnds), across the wrap too; the checks of the host test on the
+** way, CheckQueues's among them, the counts RunTimedUntil keeps, and those main makes
+** at its end. A failure aborts, which the fuzzer keeps as a crash: an exit on the way is
+** turned into one. The kernel's stop on an overrun is a loop, which it keeps as a hang. The deadlines of event-driven
+** tasks, who runs and when are left to tools/fuzz.py: "fuzz dump" prints the set in
+** TestTrace's lines and its phase instead, which it holds to every check of
+** differential.py. */
+#define FUZZ_BYTES 512
+#define FUZZ_DURATION 6000
+#define FUZZ_PERIODIC 6
+#define FUZZ_EVENTS 2
+
+typedef struct { const unsigned char *At; size_t Left; } FuzzInput;
+
+/* FuzzDraw: A number from 0 to n - 1 taken from the next two bytes, 0 once they run out. */
+static long FuzzDraw(FuzzInput *f, long n)
+{
+  unsigned value = 0, i;
+  for (i = 0; i < 2; i += 1)
+     if (f->Left > 0) {
+        value = value << 8 | *f->At++;
+        f->Left -= 1;
+     }
+     else
+        value <<= 8;
+  return n > 0 ? (long)(value % (unsigned long)n) : 0;
+}
+
+typedef struct { long WCET, Period, Deadline, Takes; } FuzzTask;
+
+/* FuzzExit: An exit before TestFuzz ends, a check of the host test that failed, made an
+** abort, the failure AFL++ sees. */
+static BOOL Fuzzing = FALSE;
+static void FuzzExit(void)
+{
+  if (Fuzzing) {
+     fflush(stdout);                  /* exit() runs this before it writes the buffers */
+     abort();
+  }
+}
+
+/* FuzzSchedulable: Whether the first n tasks pass the test of the build's algorithm, an
+** event-driven task counted as a sporadic one of period and deadline its workload. */
+static BOOL FuzzSchedulable(const FuzzTask *t, int n)
+{
+  int i, j;
+  #if BY_DEADLINE
+     double density = 0;
+     (void)j;
+     for (i = 0; i < n; i += 1)
+        density += (double)t[i].WCET / (double)t[i].Deadline;
+     return density <= 1.0;
+  #else
+     for (i = 0; i < n; i += 1) {
+        long r = t[i].WCET, next;
+        while (TRUE) {
+           next = t[i].WCET;
+           for (j = 0; j < n; j += 1)
+              if (j != i && t[j].Deadline <= t[i].Deadline)
+                 next += (r + t[j].Period - 1) / t[j].Period * t[j].WCET;
+           if (next > t[i].Deadline)
+              return FALSE;
+           if (next == r)
+              break;
+           r = next;
+        }
+     }
+     return TRUE;
+  #endif
+}
+
+static void TestFuzz(BOOL dump)
+{
+  static unsigned char bytes[FUZZ_BYTES];
+  FuzzInput f;
+  FuzzTask tasks[FUZZ_PERIODIC + FUZZ_EVENTS];
+  int periodic, events, n, i;
+  long phase, gap = 0, signals[FUZZ_EVENTS][MAX_SIGNALS], nbSignals[FUZZ_EVENTS] = {0};
+  char *text = NULL;
+  size_t size = 0;
+  FILE *lines, *in;
+  unsigned misses = 0, lateEnds = 0;
+
+  f.At = bytes;
+  f.Left = fread(bytes, 1, sizeof bytes, stdin);
+  phase = FuzzDraw(&f, 2) ? 0x40000000 - 1 - FuzzDraw(&f, FUZZ_DURATION) : 0;
+  periodic = 1 + (int)FuzzDraw(&f, FUZZ_PERIODIC);
+  events = (int)FuzzDraw(&f, FUZZ_EVENTS + 1);
+  for (i = 0; i < periodic; i += 1) {
+     FuzzTask *t = &tasks[i];
+     t->Period = 10 + FuzzDraw(&f, 591);
+     t->Deadline = (t->Period / 2 > 2 ? t->Period / 2 : 2);
+     t->Deadline += FuzzDraw(&f, t->Period - t->Deadline + 1);
+     t->WCET = 1 + FuzzDraw(&f, t->Deadline / 4 > 1 ? t->Deadline / 4 : 1);
+     t->Takes = 1 + FuzzDraw(&f, t->WCET);
+  }
+  for (i = periodic; i < periodic + events; i += 1) {
+     FuzzTask *t = &tasks[i];
+     t->Period = t->Deadline = 20 + FuzzDraw(&f, 381);
+     t->WCET = t->Takes = 1 + FuzzDraw(&f, t->Period / 4 > 1 ? t->Period / 4 : 1);
+     gap += 2 * t->Period;
+  }
+  /* The event-driven tasks go first when tasks are taken off, the periodic ones last:
+  ** a set of one periodic task always passes. */
+  for (n = periodic + events; n > 1 && !FuzzSchedulable(tasks, n); n -= 1)
+     ;
+  if (n <= periodic) {
+     periodic = n;
+     events = 0;
+  }
+  else
+     events = n - periodic;
+  for (i = 0; i < events; i += 1) {
+     long t = 1 + FuzzDraw(&f, 300);
+     while (t < FUZZ_DURATION && nbSignals[i] < MAX_SIGNALS / events) {
+        signals[i][nbSignals[i]++] = t;
+        t += gap + FuzzDraw(&f, gap + 1);
+     }
+  }
+
+  lines = open_memstream(&text, &size);
+  if (lines == NULL)
+     abort();
+  for (i = 0; i < periodic; i += 1)
+     fprintf(lines, "P %ld %ld %ld %ld\n", tasks[i].WCET, tasks[i].Period,
+             tasks[i].Deadline, tasks[i].Takes);
+  for (i = 0; i < events; i += 1)
+     fprintf(lines, "E %ld %ld\n", tasks[periodic + i].Takes, tasks[periodic + i].Period);
+  {  /* the signals of both tasks in the order of their times, as TestTrace takes them */
+     long at[FUZZ_EVENTS] = {0};
+     while (TRUE) {
+        int first = -1;
+        for (i = 0; i < events; i += 1)
+           if (at[i] < nbSignals[i] && (first < 0 || signals[i][at[i]] < signals[first][at[first]]))
+              first = i;
+        if (first < 0)
+           break;
+        fprintf(lines, "S %ld %d\n", signals[first][at[first]++], periodic + first);
+     }
+  }
+  fclose(lines);
+  if (dump) {
+     printf("%s# phase %ld\n", text, phase);
+     free(text);
+     return;
+  }
+  in = fmemopen(text, size, "r");
+  if (in == NULL)
+     abort();
+  Fuzzing = TRUE;
+  atexit(FuzzExit);
+  TraceLowOnly = TRUE;
+  TestTrace(in, NULL, FUZZ_DURATION, (INT32)phase);
+  fclose(in);
+  free(text);
+  for (i = 0; i < (int)NbTimed; i += 1) {
+     if (Timed[i].Event == NULL)
+        misses += Timed[i].Misses;
+     lateEnds += Timed[i].LateEnds;
+  }
+  if (TimedEnd != FUZZ_DURATION || misses != 0 || lateEnds != 0) {
+     printf("FAILED: stopped at %d of %d, %u ends past the deadline, %u past the kernel's\n",
+            (int)TimedEnd, FUZZ_DURATION, misses, lateEnds);
+     fflush(stdout);                  /* abort() leaves the buffer unwritten */
+     abort();
+  }
+  /* main's own checks at its end, TimesBreaks, EndBreaks and HandlerBreaks, and any
+  ** Check failed, end in a return of 1, not in an abort: they abort here. So do the
+  ** counts RunTimedUntil keeps on the way, which no mode of trace reads: a queue that
+  ** does not end (QueueBreaks), a deadline of the simulation queue of DRA and DR_OTE out
+  ** of reach, a speed that is no operating point. */
+  {
+     unsigned speeds = 0;
+     #if defined(ESCAPEMENT_VERSION_HARD_PA)
+        extern unsigned HostInvalidSpeeds;
+        speeds = HostInvalidSpeeds;
+     #endif
+     if (TimesBreaks != 0 || EndBreaks != 0 || HandlerBreaks != 0 || Failures != 0 ||
+         QueueBreaks != 0 || SimDeadlinesOutOfReach != 0 || speeds != 0) {
+        printf("FAILED: %u largest times, %u ends, %u handlers broken, %u checks failed, "
+               "%u queues broken, %u simulated deadlines out of reach, %u speeds invalid\n",
+               TimesBreaks, EndBreaks, HandlerBreaks, Failures, QueueBreaks,
+               SimDeadlinesOutOfReach, speeds);
+        fflush(stdout);
+        abort();
+     }
+  }
+  Fuzzing = FALSE;
 }
 
 /* TestEventAgain: The mode eventagain, busyagain for an event-driven task: a task of WCET
@@ -4838,7 +5051,7 @@ static void TestFirmWrapEnd(void)
      (void)quiet;
      close(fds[1]);
      dup2(fds[0], 0);
-     TestTrace(6000, 0x40000000 - 5503);
+     TestTrace(stdin, stdout, 6000, 0x40000000 - 5503);
      ChildExit(Failures == 0 ? 0 : 1);
   }
   close(fds[0]);
@@ -5569,8 +5782,10 @@ int main(int argc, char *argv[])
   else if (argc > 1 && strcmp(argv[1], "notask") == 0)
      TestNoTask();
   else if (argc > 2 && strcmp(argv[1], "trace") == 0)
-     TestTrace((INT32)strtol(argv[2], NULL, 10),
+     TestTrace(stdin, stdout, (INT32)strtol(argv[2], NULL, 10),
                argc > 3 ? (INT32)strtol(argv[3], NULL, 10) : 0);
+  else if (argc > 1 && strcmp(argv[1], "fuzz") == 0)
+     TestFuzz(argc > 2 && strcmp(argv[2], "dump") == 0);
   else if (argc > 1 && strcmp(argv[1], "createbounds") == 0)
      TestCreateBounds();
   #if defined(ESCAPEMENT_VERSION_SOFT)

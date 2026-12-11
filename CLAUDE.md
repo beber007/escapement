@@ -206,6 +206,11 @@ python3 tools/exhaustive.py          # every pair of a periodic and an event-dri
                                      # pa_edfstar, pa_dra, pa_drote (run by the CI, ~4 min
                                      # on home on 2026-12-10); --all, the 13 EDF builds;
                                      # --mutants, the two faults it is there for caught
+tools/fuzz.sh hard_edf 600           # AFL++ on one build for 600 s, a task set made of
+                                     # each input, aborted on a deadline missed (#184);
+                                     # brew install afl++, not in the CI's image
+python3 tools/fuzz.py hard_edf       # the inputs AFL++ kept, run again through
+                                     # differential.py's checks
 python3 tools/host_figures.py        # the README's figures of how it schedules, from
                                      # the host's traces; --check and --self-test in the CI;
                                      # tools/figure_svg.py, the style of every figure
