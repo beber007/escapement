@@ -142,7 +142,8 @@ documented its single test and its count, the same day.
 
 The claims were checked again on 2026-12-08, at a174639 (#156). The rows above stay as
 the record of 2026-10-04. The README had gained claims since 2026-10-10, and its figures
-had moved. Each is set below against what reads it.
+had moved. Each is set below against what reads it. A check before 0.2, on 2026-12-11 at
+efb770e, added to two rows and gave one more, on the random sets.
 
 | Claim | What reads it | Found |
 |---|---|---|
@@ -152,7 +153,8 @@ had moved. Each is set below against what reads it.
 | Four boards checked at each new head of `main` and of each pull request | `tools/board_ci.sh` | **not quite**: a change to text alone keeps the checks of its base, and a probe held by an endurance test checks nothing. The README now says both |
 | Overrun stops the kernel unless the application goes on | the host test's `overrunstop` run | holds |
 | Every example built by two versions of GCC, the kernels and ports by clang too | the CI's jobs | **not quite**: the RISC-V images are built by one GCC, 14.2, and the NUCLEO-U575ZI-Q's example by one, in the job of the board's images. The README now says so |
-| Every line run or excluded with its reason, 92.50 % of the branches | `tools/coverage.py`, against `test/host/coverage-floor` | **stale**: 93.02 % on a174639. The floor is raised to it |
+| Every line run or excluded with its reason, 92.50 % of the branches | `tools/coverage.py`, against `test/host/coverage-floor` | **stale**: 93.02 % on a174639. The floor is raised to it. Then 93.03 % on 2026-12-11 at efb770e, 1,509 of 1,622 branches, on home and in the CI alike; the floor raised again |
+| Random task sets, and every small pair of the power-aware kernel's, checked against the algorithms; by hand, sets a fuzzer steers | `tools/differential.py` and `tools/exhaustive.py` in the CI, the latter on `pa_edfstar`, `pa_dra` and `pa_drote`; `tools/fuzz.sh` and `tools/fuzz.py` by hand ("Task sets a fuzzer draws") | holds. The README did not name `exhaustive.py`, in the CI since 2026-12-10, nor the fuzzer. Its first run found the reference, not the kernel, wrong at a load of exactly 1 (#186) |
 | The STM32U5's idle task in Stop 2 keeps time to the microsecond, and no wake-up is late | three hours on 2026-09-27 (`docs/stm32u5.md`). At each commit, `board/u5` runs `SleepU5` for a minute within 2 µs (`tools/unoq_sleep.py`) | holds for the three hours. The bench checks 2 µs, not 1. The README now dates the three hours |
 | On an STM32U3, every start within 3 µs of its period | `board/u3`: `SleepU3` under the hard and the power-aware kernels, a minute each, within 2 µs | holds |
 | The same kernel on the RP2350's Arm and RISC-V cores; a round within 3 %; 103 cycles more from the alarm to the task | the CI builds both; `board/pico2` runs both. The 3 % and the 103 cycles are a measurement of 2026-11-06 (`docs/riscv.md`) | holds: 294.9 against 286.2 cycles, 3.0 %. Measured before #154 |
@@ -185,6 +187,8 @@ wrong with confidence. So the record must show how each conclusion was reached.
 | `TIMER_DBGPAUSE` is not why the kernel starts late | The binary under test was stale: no `Makefile` tracked the header dependencies | It was the cause. The build system was fixed as a result |
 | The narrow pulses of the 20 and 60 ms tasks defeat the frequency counter | Eight readings in a row, stable to one part in a hundred thousand | The instrument was fine. The earlier failure came from the firmware |
 | The kernel's cost per activation is what trips the overload guard | Measurement: 7.0 µs per round, 0.7 % of the processor | The core was still running on the crystal. The guard was right |
+| The Hazard3 build of home's Pico 2 failed because it followed the Arm one: core 0 would not halt for the debugger (#179, 2026-12-10) | Both flashes of home's boards erased on 2026-12-11. The Pico 2 then ran IPCPico2 on its Hazard3, and SoakPico2 on its Arm cores, then on its Hazard3, without an error; the Pico ran SoakPico 3 min without a restart | The faults went away once the flashes were erased, over short runs: a firmware left there is the likely cause. What it did is not known. `tools/board_ci.md`, "Home, a second bench" |
+| A `rescue_reset` before each load of the Pico 2's Arm image is harmless, and spares the check for a Hazard3 image before it (2026-12-10) | `tools/soak.py`, on home's Pico 2: SoakPico2 counted 1 s in 2 min. The same run without it went at full speed | It slowed the image some 120 times, why is not known. `tools/soak.py` makes it only when the load fails without it (#181) |
 | Rewriting history to drop deleted blobs would shrink `.git` from 12 MB to 7 MB | The repository, measured after the attempt | No gain at all that day, and the operation was reverted. Measured again later on a copy, the same idea took 12 MB down to 7. So the first measurement was of something else. What it was has not been found |
 | Including the dependency files at the top of a `Makefile` is harmless | `make` stopped building anything but one object file | The first rule that `make` reads becomes the default goal, and a `.d` file provides one |
 | Building at `-O2` was a matter of adding the flag: it built, both emulation suites passed, and the board measured 3.2 µs per round instead of 7.0 | The CI, on its own toolchain | The kernel HardFaults there. Local success only proved that one compiler version was forgiving |
