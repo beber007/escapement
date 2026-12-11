@@ -473,6 +473,34 @@ bench. Task 2 waited so, and task 3 does. Task 4 began the same day.
   measured on each target, and costs less (`DemandFits`, taken out on 2026-10-07,
   `method.md`).
 
+## Release 0.2
+
+Decided by the user on 2026-12-10, in place of a 0.1.1 (#175). `v0.1.0` ships faults
+fixed since on `main` alone (#106, #107, #108, #109, #110, #116, #117, #118, #121, #136,
+#165): carried one by one to `release/0.1`, each would have cost a candidate, the board
+checks and the endurance of its kernel, as much as a release. The steps are those of
+`CLAUDE.md`, "Before a release"; #175 keeps their list.
+
+**Scope.** As 0.1, plus the RP2350's Hazard3 cores with the hard and the soft kernel
+(#77). Out of it: the power-aware kernel on the RP2350 (#23), a deeper sleep (#6), the
+Hazard3's current (#77's last part).
+
+**Before the freeze, done by 2026-12-11.** The stack guard's texts (#172); the CI's
+image taken by its digest (#173) and what it is built from pinned (#177); the Hazard3's
+`SoakPico2` run by `tools/soak.py` (#176); home's boards working again (#179, closed on
+2026-12-11, reopened on 2026-12-12 for its Pico 2: item 2); the fuzzer's first part
+(#184, PR #188) and the fault of `tools/response_times.py` it found (#186); the
+release's files signed by `release.yml` (#185, PR #189); the README's checks and
+figures brought up to date (PR #190).
+
+1. **The freeze.** `v0.2.0-rc1` on e94b33b, once its CI and its four board checks
+   passed (`CLAUDE.md`'s step 2). From it on, fixes only, each a new candidate.
+2. **The candidate's runs.** [the mutants of the three kernels on home, begun on
+   2026-12-11 at 300 task sets a build: scores; the twelve endurance runs of 8 hours,
+   the NUCLEO boards and, as decided by the user on 2026-12-12, the Pico 2 on the UNO Q,
+   the Pico on home: results; the
+   files of `release.yml` verified.]
+
 ## Open work
 
 Since 2026-10-12, the open work is in the repository's issues, in order on its project
