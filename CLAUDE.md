@@ -315,7 +315,10 @@ them as below. `docs/roadmap.md`, "Release 0.1", applies this list to the first 
 9. **The known limits written**, and whether the API is stable (not before 1.0).
 10. **The version**: a number in `Escapement.h`, introduced at the first release; the
     "Version identifier" lines of 2012 in the headers stay, as ZottaOS's.
-11. **The notes, the tag, a GitHub release.**
+11. **The notes, the tag, a GitHub release.** The tag pushed, `release.yml` builds the
+    source and the images from it, signs them, and puts them in a draft release
+    (SECURITY.md, "Verifying a release"): the notes are written there, then it is
+    published.
 
 ## Conventions
 
