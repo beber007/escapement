@@ -49,6 +49,7 @@ TaskLEDPico) needs its WCET given.
 import argparse
 import math
 import sys
+from fractions import Fraction
 
 
 def response_time(i, tasks, costs):
@@ -69,10 +70,13 @@ def response_time(i, tasks, costs):
 
 def busy_period(tasks, costs):
     """The synchronous busy period: every task released at 0 and as often as it can, the
-    kernel's costs included; None when the load reaches the processor's."""
+    kernel's costs included; None when the load passes the processor's. A load of
+    exactly 1 has one, at the least common multiple of the periods at most. The load is
+    summed in fractions, exactly for whole costs, which floating point would put a
+    little above or below 1; the costs of the command line are floats, taken exactly."""
     isw, timer, rsw = costs
-    load = sum((t["wcet"] + isw + timer + 2 * rsw) / t["period"] for t in tasks)
-    if load >= 1:
+    load = sum(Fraction(t["wcet"] + isw + timer + 2 * rsw) / t["period"] for t in tasks)
+    if load > 1:
         return None
     length = sum(t["wcet"] + isw + timer + 2 * rsw for t in tasks)
     while True:
@@ -239,6 +243,14 @@ def self_test():
            {"period": 4, "deadline": 3, "wcet": 1}]
     assert edf_response_time(0, edf, (0, 0, 0)) == 6, edf_response_time(0, edf, (0, 0, 0))
     assert edf_response_time(1, edf, (0, 0, 0)) == 1
+    # A set that loads the processor fully is still schedulable under EDF, and its busy
+    # period ends, at the least common multiple of the periods at most: four tasks of 3
+    # every 12 each respond in 12. A fuzzer found it (#184). The costs of the command line
+    # are floats.
+    full = [{"period": 12, "deadline": 12, "wcet": 3}] * 4
+    assert [edf_response_time(i, full, (0, 0, 0)) for i in range(4)] == [12] * 4, \
+        [edf_response_time(i, full, (0, 0, 0)) for i in range(4)]
+    assert edf_response_time(0, full, (0.0, 0.0, 0.0)) == 12
     # An overloaded set has no bound.
     assert edf_response_time(0, [{"period": 2, "deadline": 2, "wcet": 2},
                                  {"period": 4, "deadline": 4, "wcet": 1}], (0, 0, 0)) is None
