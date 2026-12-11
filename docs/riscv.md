@@ -93,8 +93,9 @@ neither. The board is the only check.
 A RISC-V image is loaded from the Arm side. The tools then ask the bootrom for a RAM
 image boot, through the watchdog's scratch registers. The bootrom finds the IMAGE_DEF in
 SRAM and switches both cores to RISC-V. The Results are read through core 0's RISC-V
-debug, without stopping it. `tools/pico2_check.py`, `pico2_uart.py`, `pico2_soak.py`
-and `pico2_latency.py` know a RISC-V image by its ELF header and do this on their own.
+debug, without stopping it. `tools/pico2_check.py`, `pico2_uart.py`, `pico2_soak.py`,
+`pico2_latency.py` and `soak.py` know a RISC-V image by its ELF header and do this on
+their own; `tools/endurance.sh` runs SoakPico2 so as `riscv-hard` and `riscv-soft`.
 Two traps:
 
 - after a RISC-V image, OpenOCD cannot examine the Cortex-M33, and `reset halt` fails.
