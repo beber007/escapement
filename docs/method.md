@@ -43,6 +43,8 @@ the fifth still goes through a debugger, and that turned out to matter: see the
     (`tools/response_times.py`);
 - since 2026-12-10, every small task set within bounds, checked the same way
   (`tools/exhaustive.py`, "Every small task set" below).
+- since 2026-12-11, task sets steered by a fuzzer towards the code the others have not
+  run (`tools/fuzz.sh`, "Task sets a fuzzer draws" below). Not in the CI yet.
 
 Kernels made wrong on purpose fail the differential test within the first few task sets
 of each build. They are: an order reversed (EDF's or DM's), arrivals sorted the wrong
@@ -889,6 +891,95 @@ the bounds leave out.
 What the bounds leave out: more than two tasks, more than one signal, a task that takes
 less than its WCET, the deadline-monotonic builds and the soft kernel's (m,k)-firm
 tasks. `differential.py` keeps drawing those.
+
+### Task sets a fuzzer draws (#184)
+
+`differential.py` draws its sets at random, and `exhaustive.py` walks every small one.
+Neither goes towards the code the kernel has not run yet. AFL++ does: it keeps an input
+that reaches a branch no input reached before it, and changes those it keeps.
+
+The host test's mode `fuzz` makes a task set of any bytes, drawn within the same
+bounds as `differential.py`'s:
+
+- one to six periodic tasks;
+- up to two event-driven ones;
+- half the sets started short of the 2^30 wraparound.
+
+It takes tasks off the end until the set passes the test of its algorithm, density
+under EDF, response times under DM. It then runs the set, and aborts if:
+
+- the run stopped short of its end;
+- an instance of a periodic task ended past its deadline, counted from the start of
+  the run or from the deadline the kernel gave it, across the wraparound too;
+- a check of the host test failed on the way, such as those of the ready queue, which
+  exit, or those `main` makes at its end, which return 1;
+- a count the host test keeps as the run goes on reads more than 0: a queue that does
+  not end, a deadline of the simulation queue of DRA and DR_OTE out of reach, a speed
+  that is no operating point.
+
+AFL++ takes the abort as a crash, and the kernel stopped in its loop as a hang. It runs
+each input in a process of its own, since the kernel's state is in globals that
+nothing resets.
+
+`tools/fuzz.py` then runs the inputs AFL++ kept again, on the host test's build, and
+puts each trace through `differential.check()`: who runs, when the processor idles, the
+work each instance receives, the speeds, and the deadlines of the event-driven tasks,
+which the mode itself does not check.
+
+The mode was seen to fail before it was trusted, on home, an Apple M1, on 2026-12-11.
+With the test of the algorithm turned off, and each instance taking half its deadline,
+it caught 27 of 40 random inputs on `hard_edf` and 25 of 40 on `pa_dra`, as an abort or
+a hang. AFL++ saved its first crash after 2.6 s, 140 instances having ended past their
+deadline. An `exit(1)` put into the run became an abort.
+
+The first review of the mode, the same day, found three of its checks unable to fail,
+and a fourth that AFL++ could not see:
+
+- instances started late and deadlines out of reach are counted only where the host
+  test elects tasks one by one, which a trace does not;
+- ends past the deadline the kernel gave were counted only for a task marked so, and
+  the mode marked none;
+- the checks of the ready queue exit with 1, which AFL++ does not count as a crash.
+
+The checks of the first point left the mode: `tools/fuzz.py` checks each instance
+against its deadline, across the wraparound too. The mode now marks its periodic tasks,
+and makes an exit an abort.
+
+On home, an Apple M1, on 2026-12-11, one AFL++ alone ran some 19 inputs a second with
+AddressSanitizer, 52 ms an input, of which the run itself took 14 ms; without it, 932.
+Four at once with it ran 11.6 a second each. `tools/fuzz.sh` therefore builds under
+UndefinedBehaviorSanitizer alone, and the replay runs under AddressSanitizer. The
+replay also runs each crash and hang again on the binary AFL++ ran, whose
+UndefinedBehaviorSanitizer is whole where the host test's build has it in part.
+
+On 2026-12-11, on home, eight builds ran 10 min each at once, one to a core:
+
+| | runs | inputs kept | edges reached |
+|---|---|---|---|
+| `hard_edf` | 270,980 | 217 | 392 |
+| `hard_dm` | 272,819 | 193 | 401 |
+| `soft_edf` | 274,956 | 224 | 416 |
+| `soft_dm` | 278,681 | 187 | 427 |
+| `pa_edf` | 268,092 | 234 | 443 |
+| `pa_dra` | 254,159 | 350 | 496 |
+| `pa_drote` | 261,778 | 314 | 507 |
+| `pa_dmslack` | 263,268 | 257 | 478 |
+
+The edges are AFL++'s, over the whole binary, the host test's own code included. No
+run crashed or hung. The 1,976 inputs kept held every check of `differential.py`,
+replayed in 2 min 31 s with the analysis of #186. An earlier run the same day, before
+the second review added the counts of the run to the mode, kept 1,948. One of them
+failed on `hard_edf`: four tasks of 3 every 12, which load the processor fully. The
+kernel kept every deadline, each task responding in 12. The fault was in the reference:
+`tools/response_times.py` gave no busy period at a load of 1, so no bound, and
+`differential.py` failed the trace as past it. EDF schedules such a set, and its busy
+period ends. The analysis was corrected (#186), and its self-test holds the set. Of
+the 6,300 sets `differential.py` draws by default, 300 a build, none loads the
+processor to exactly 1.
+
+The sets leave out (m,k)-firm tasks, the overruns, and the timer interrupt taken at the
+kernel's barriers. `differential.py` still draws all three. AFL++ is not in the CI's
+image yet.
 
 ## The mutant campaigns, by date
 
