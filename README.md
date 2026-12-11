@@ -218,7 +218,7 @@ to `main` goes through the first five by itself:
 flowchart LR
   push["push to main"] --> ci["GitHub Actions"]
   ci --> build["4 ports built<br>2 GCCs + clang"]
-  ci --> host["host test<br>coverage, differential"]
+  ci --> host["host test<br>coverage, differential, exhaustive"]
   ci --> models["exhaustive models"]
   ci --> renode["Renode suites"]
   ci --> images["board images"]
@@ -232,7 +232,7 @@ flowchart LR
 | Level | What it establishes |
 |---|---|
 | Compilation | every Arm example of the four ports built by two versions of GCC, except the NUCLEO-U575ZI-Q's, and the RISC-V images by one, at each push to `main` and each pull request; the kernels and the ports compiled by clang too |
-| The scheduler alone | every kernel and algorithm run on the host under AddressSanitizer; every line run or excluded with its reason, 93.02 % of the branches taken (2026-12-08); random task sets checked against the algorithms |
+| The scheduler alone | every kernel and algorithm run on the host under AddressSanitizer; every line run or excluded with its reason, 93.03 % of the branches taken (2026-12-11); random task sets, and every small pair of the power-aware kernel's, checked against the algorithms |
 | Every interleaving | the lock-free buffers and queues explored exhaustively, weak memory included |
 | Replayable execution | the four ports under Renode, as regression tests |
 | Internal state on hardware | the scheduling traced on a running board, and four boards checked on `main` and each pull request |
@@ -244,7 +244,7 @@ flowchart LR
 | Level | Means | What it establishes |
 |---|---|---|
 | Compilation | GitHub Actions, with the developer's GCC and a second one, 14.2, and clang | the examples of the Pico, the Pico 2, the STM32U5 and the STM32U3, the NUCLEO-U575ZI-Q's and the RISC-V images by one GCC alone, on each push to `main` and each pull request; the kernels and the ports also compiled by clang without a warning (`tools/clang_check.sh`) |
-| The scheduler alone | the kernel built for the host, with time as a variable and AddressSanitizer watching memory | the three kernels, each under EDF and DM: activations on time, ties in priority order, three wraps of the kernel clock, event-driven tasks, the queue and the slot buffers, (m,k)-firm overload, the power-aware kernel's speeds;<br>every line run or excluded with its reason, branches above a floor (`tools/coverage.py`);<br>random task sets, half of them across the 2^30 wrap, every trace checked against EDF or DM and Spuri's bound, and the power-aware kernel's speeds against a reference of its policies (`tools/differential.py`) |
+| The scheduler alone | the kernel built for the host, with time as a variable and AddressSanitizer watching memory | the three kernels, each under EDF and DM: activations on time, ties in priority order, three wraps of the kernel clock, event-driven tasks, the queue and the slot buffers, (m,k)-firm overload, the power-aware kernel's speeds;<br>every line run or excluded with its reason, branches above a floor (`tools/coverage.py`);<br>random task sets, half of them across the 2^30 wrap, every trace checked against EDF or DM and Spuri's bound, and the power-aware kernel's speeds against a reference of its policies (`tools/differential.py`);<br>every pair of a periodic and an event-driven task within bounds, under the power-aware kernel's EDF* (`pa_edfstar`, DRA, DR_OTE), checked the same way (`tools/exhaustive.py`);<br>by hand, not in CI: task sets AFL++ steers towards the code not yet run (`tools/fuzz.sh`) |
 | Every interleaving | small models explored exhaustively in CI (`test/model`) | the 3- and 4-slot buffers, the FIFO queue and the suspension of an event-driven task preempted at every access, the slot buffers and Evéquoz's queue between two cores free to reorder;<br>no read mixes two records or goes backwards, every run of the queue is linearizable;<br>faulty variants each model must catch |
 | Replayable execution | Renode and `renode-test` | on the four chips: tasks at their periods, the UART, timer events, the 2^30 wrap;<br>the RP2040's DVFS driver raising the voltage before the frequency;<br>the RP2350's slot buffers and queue between its cores;<br>the STM32U5's idle task in Stop 2, across the wrap too;<br>the STM32U3's clock set-up and DVFS driver against the rules of its reference manual |
 | Internal state on hardware | OpenOCD and SWD on the Picos; the reports of an STM32U5 to the Linux of its Arduino UNO Q | a trace read without stopping a core: deadlines armed ahead of the counter, timer events on the microsecond, the speeds of the power-aware kernel;<br>cost counters read back from SRAM;<br>endurance runs, every part checked each second;<br>on `main` and each pull request, four boards checked on the CI's images (`tools/board_ci.md`) |
