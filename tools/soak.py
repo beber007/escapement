@@ -103,9 +103,10 @@ def elapsed(d):
 
 
 def first_words(elf, n):
-    """The first n words of what elf loads, from its lowest segment in the file, as
-    objcopy -O binary gives them; read here, since the Arm binutils do not read an ELF
-    of the Hazard3 cores."""
+    """The first n words of what elf loads, from its lowest segment in the file on, as
+    objcopy -O binary gives them: the segments laid at their addresses, a gap between
+    two filled with zeros. Read here, since the Arm binutils do not read an ELF of the
+    Hazard3 cores. Fewer words if the image is shorter, none if it loads nothing."""
     with open(elf, "rb") as f:
         data = f.read()
     phoff = int.from_bytes(data[28:32], "little")
@@ -116,9 +117,15 @@ def first_words(elf, n):
         h = [int.from_bytes(data[at + j:at + j + 4], "little") for j in range(0, 32, 4)]
         if h[0] == 1 and h[4]:              # PT_LOAD, p_filesz
             loads.append((h[3], h[1], h[4]))  # p_paddr, p_offset, p_filesz
-    paddr, offset, filesz = min(loads)
-    image = data[offset:offset + min(filesz, 4 * n)]
-    return [int.from_bytes(image[i:i + 4], "little") for i in range(0, len(image), 4)]
+    image = bytearray()
+    for paddr, offset, filesz in sorted(loads):
+        if len(image) >= 4 * n:
+            break
+        at = paddr - min(loads)[0]
+        image[len(image):] = bytes(max(0, at - len(image)))
+        image[at:at + filesz] = data[offset:offset + filesz]
+    image = image[:4 * n]
+    return [int.from_bytes(image[i:i + 4], "little") for i in range(0, len(image) - 3, 4)]
 
 
 def symbol(elf, name, needed=True):
@@ -222,15 +229,13 @@ class Pico:
             out = subprocess.run(["sh", os.path.join(ROOT, "tools", self.flasher), self.elf],
                                  capture_output=True, text=True, timeout=180)
             return None if out.returncode == 0 else (out.stdout + out.stderr)[-400:]
-        self.ocd("reset halt", f"load_image {self.elf}", "resume 0x20000000")
-        return None
+        out = self.ocd("reset halt", f"load_image {self.elf}", "resume 0x20000000")
+        return None if "bytes written" in out else out[-400:]
 
     def start(self, reload=False):
-        # A load that failed shows only as readings that never come: say why, as the
-        # UNO Q's start does.
-        failed = self.load()
-        if failed:
-            print(f"LOAD FAILED: {failed}", flush=True)
+        """Loaded: what failed, or None, for the log. A load that failed showed only as
+        readings that never came (the Hazard3 on home, 2026-12-10)."""
+        return self.load()
 
     def take_over(self, seconds):
         """Whether the image runs on, without stopping it: the marker, at least seconds
@@ -285,9 +290,12 @@ class Pico2(Pico):
     def load(self):
         if self.core != "0":
             # pico2_check.load exits on a failure: here it is a failure of this reading.
+            # Its OpenOCD may also run out of time or be missing, and probe.sh fail: all
+            # are failures of the load, not of the run, as self.ocd makes a time-out.
             try:
                 self.check.load(self.elf, None)
-            except SystemExit as failed:
+            except (SystemExit, OSError, subprocess.TimeoutExpired,
+                    subprocess.CalledProcessError) as failed:
                 return str(failed)[-400:]
             return None
         if self.in_flash():
@@ -295,10 +303,18 @@ class Pico2(Pico):
         pico2_check = self.check
         with tempfile.TemporaryDirectory() as directory:
             seed = pico2_check.build_seed(directory)
-            out = self.ocd("reset halt",
-                           f"mww {pico2_check.PSM_FRCE_OFF_SET:#x} {pico2_check.PSM_PROC1:#x}",
-                           f"load_image {seed} 0x20000000 bin", "resume 0x20000000",
-                           "wait_halt 500", f"load_image {self.elf}", "resume 0x20000000")
+            sequence = ("reset halt",
+                        f"mww {pico2_check.PSM_FRCE_OFF_SET:#x} {pico2_check.PSM_PROC1:#x}",
+                        f"load_image {seed} 0x20000000 bin", "resume 0x20000000",
+                        "wait_halt 500", f"load_image {self.elf}", "resume 0x20000000")
+            out = self.ocd(*sequence)
+            if out.count("bytes written") < 2:
+                # An image of the Hazard3 before, this script's own among them, leaves
+                # the Cortex-M33 unexamined, and "reset halt" fails on it: the rescue
+                # reset gives it back (docs/riscv.md). Only then: made before every
+                # load, it left SoakPico2 counting 1 s in 2 min on home (2026-12-10).
+                self.ocd("rescue_reset")
+                out = self.ocd(*sequence)
         return None if out.count("bytes written") >= 2 else out[-400:]
 
 
@@ -402,12 +418,12 @@ class UnoQ:
 
     def start(self, reload=False):
         """The image already running is read as it is, not loaded again: a test can be
-        taken over. Loaded if no report comes, or if reload."""
+        taken over. Loaded if no report comes, or if reload: what failed, or None."""
+        failed = None
         if reload or self.report(self.silent) is None:
             failed = self.load()
-            if failed:
-                print(f"LOAD FAILED: {failed}", flush=True)
         threading.Thread(target=self.link, daemon=True).start()
+        return failed
 
     def take_over(self, seconds):
         """Whether reports come with at least seconds counted and the count moving on; the
@@ -618,6 +634,32 @@ def self_test():
     """Known cases of the link, with no board: a pseudo-terminal for the port, the reader
     on it, and a loader that does nothing."""
     import tempfile
+    # first_words reads the segments laid at their addresses, as objcopy -O binary: a
+    # first segment of 8 bytes, a gap of 4, then a second; an image shorter than asked
+    # gives what it has, one that loads nothing gives nothing.
+    def elf(segments):
+        header = bytearray(52)
+        header[28:32] = (52).to_bytes(4, "little")
+        header[42:44] = (32).to_bytes(2, "little")
+        header[44:46] = len(segments).to_bytes(2, "little")
+        body, tables = bytearray(), bytearray()
+        offset = 52 + 32 * len(segments)
+        for paddr, payload in segments:
+            fields = [1, offset + len(body), paddr, paddr, len(payload), len(payload), 5, 4]
+            tables += b"".join(f.to_bytes(4, "little") for f in fields)
+            body += payload
+        with tempfile.NamedTemporaryFile(suffix=".elf", delete=False) as f:
+            f.write(header + tables + body)
+        return f.name
+    two = elf([(0x20000010, (7).to_bytes(4, "little")),
+               (0x20000000, (1).to_bytes(4, "little") + (2).to_bytes(4, "little"))])
+    assert first_words(two, 64) == [1, 2, 0, 0, 7], first_words(two, 64)
+    assert first_words(two, 2) == [1, 2]
+    assert first_words(elf([]), 64) == []
+    # A load that failed is what start gives back, for the log (dbf673e).
+    pico = object.__new__(Pico)
+    pico.load = lambda: "Error: no device found"
+    assert pico.start(reload=True) == "Error: no device found"
     master, slave = os.openpty()
     board = object.__new__(UnoQ)
     board.fd, board.lock, board.elf = slave, threading.Lock(), os.devnull
@@ -750,16 +792,20 @@ def main():
             interruptions += 1
             write(f"{stamp} INTERRUPTED {interruptions}: the image did not run on "
                   f"through {gap} s without this script, loaded again", True)
-            board.start(reload=True)
+            failed = board.start(reload=True)
+            if failed:
+                write(f"{stamp} LOAD FAILED: {failed}", True)
             previous = None
     else:
         # A new run takes the board as it finds it, the image just loaded by the board
         # CI's check; BOARD_SOAK_RELOAD loads its own first, for runs one after the other
         # on one board (tools/endurance.sh), where the image found is the one before.
-        board.start(reload=bool(os.environ.get("BOARD_SOAK_RELOAD")))
+        failed = board.start(reload=bool(os.environ.get("BOARD_SOAK_RELOAD")))
         start = time.time()
         write(f"{board.name} {status.sha or '(no commit)'}, {time.ctime()}, {span}, "
               f"read every {interval} s, {elf}", True)
+        if failed:
+            write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} LOAD FAILED: {failed}", True)
         status.post("pending", f"running since {time.strftime('%Y-%m-%d')}")
         restarts = errors = wraps = interruptions = 0
         previous = None           # seconds, errors found, activity, time, wraps
