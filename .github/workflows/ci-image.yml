@@ -5,7 +5,8 @@ name: ci-image
 # already trusts, and a build still takes ca-certificates, openssl and its library of
 # the day (ci/Dockerfile). Change the Dockerfile, raise the tag here, run this, then
 # write the tag and the digest it prints into build.yml, which takes the image by its
-# digest (#173). It refuses a tag that exists already.
+# digest (#173), and into tools/soak_emulated.sh, which takes it so too. It refuses a
+# tag that exists already.
 
 on:
   workflow_dispatch:
@@ -78,4 +79,6 @@ jobs:
           # The digest the registry serves for the tag, the one build.yml must name;
           # docker inspect's RepoDigests may be empty under the containerd image store.
           digest=$(docker buildx imagetools inspect "$IMAGE" --format '{{.Manifest.Digest}}')
-          echo "build.yml takes it as ${IMAGE}@${digest}" | tee -a "$GITHUB_STEP_SUMMARY"
+          { echo "build.yml takes it as ${IMAGE}@${digest}"
+            echo "tools/soak_emulated.sh as ${IMAGE%:*}@${digest}"; } |
+            tee -a "$GITHUB_STEP_SUMMARY"
