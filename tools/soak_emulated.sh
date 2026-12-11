@@ -20,7 +20,11 @@
 set -eu
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 OUT=${1:?output directory}; INTERVAL=${2:?interval}; READINGS=${3:?readings}; shift 3
-IMAGE=${SOAK_IMAGE:-ghcr.io/beber007/escapement-ci:3}
+# The CI's image, its fifth tag, by the digest build.yml takes it by: a tag may be
+# pushed again (#173). The reference leaves the tag out, which podman before 4 refused
+# beside a digest. That image keeps Renode 1.16.1 and the RP2040 models where the third
+# had them.
+IMAGE=${SOAK_IMAGE:-ghcr.io/beber007/escapement-ci@sha256:db07ab0a036df713f20586f41eb584f66a5fe3007c3c60d2ea693aaeac31ee9a}
 mkdir -p "$OUT"
 for instance in "$@"; do
     name=${instance%%:*}; rest=${instance#*:}
