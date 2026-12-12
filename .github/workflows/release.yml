@@ -7,7 +7,10 @@ name: release
 # - escapement-<version>-images.tar.gz, what tools/board_images.sh builds: the images
 #   the board checks run, the Pico's, the Pico 2's on both its pairs of cores, the
 #   STM32U5's and the STM32U3's, and those it builds beside them, for the PPK2 and the
-#   NUCLEO-U575ZI-Q;
+#   NUCLEO-U575ZI-Q, and the versions of their compilers (compiler); beside them,
+#   copied by this workflow, LICENSE and NOTICE: the project's and ZottaOS's licenses
+#   ask for their notices in all copies, and the pico-sdk's BSD-3-Clause for its own
+#   in a redistribution in binary form (#193);
 # - SHA256SUMS of the two;
 # - escapement-<version>.sigstore.json, a SLSA build provenance of the three, signed
 #   through Sigstore with this workflow's identity (actions/attest): nothing secret to
@@ -79,6 +82,8 @@ jobs:
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           git archive --format=tar.gz --prefix="escapement-$version/" \
               -o "dist/escapement-$version-source.tar.gz" HEAD
+          # The notices go with the images, which carry the code they cover (#193).
+          cp LICENSE NOTICE images/
           # The same bytes for the same images: names sorted, owners and dates fixed,
           # and gzip without the name and date of its input.
           tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner \
