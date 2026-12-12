@@ -33,9 +33,9 @@
 **
 ** Platform version: Hazard3 (RV32IMAC), RP2350.
 **
-** The external interrupt handler's original source: src/rp2_common/pico_crt0/
-** crt0_riscv.S of raspberrypi/pico-sdk, under its notice (the file's) and its license
-** text (its LICENSE.TXT):
+** The external interrupt handler's original source, of raspberrypi/pico-sdk:
+** src/rp2_common/pico_crt0/crt0_riscv.S, under its notice (the file's) and the
+** pico-sdk's license text (its LICENSE.TXT):
 **
 ** Copyright (c) 2020 Raspberry Pi (Trading) Ltd.
 **

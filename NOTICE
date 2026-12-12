@@ -38,8 +38,8 @@ are kept in the archived repository https://github.com/beber007/zottaos.
 Third-party components
 ----------------------
 
-This repository also vendors code owned by third parties, under their own
-licenses and copyright notices, which are kept intact in the corresponding
+This repository also vendors or derives code owned by third parties, under their
+own licenses and copyright notices, which are kept intact in the corresponding
 source files:
 
   * Renode files, copied into the emulation to be changed there, MIT License,
@@ -56,5 +56,5 @@ source files:
   * pico-sdk, BSD-3-Clause, Copyright (c) 2020 Raspberry Pi (Trading) Ltd.: the
     external interrupt handler of Escapement/RISC-V/Escapement_RISCV_a.S is derived
     from isr_riscv_machine_external_irq of src/rp2_common/pico_crt0/crt0_riscv.S of
-    raspberrypi/pico-sdk; its notice and license text are kept at the head of that
-    file.
+    raspberrypi/pico-sdk; its notice and license text are kept in that file's header,
+    after the project's own.
