@@ -5,11 +5,11 @@
 /* File Escapement_RISCV_a.S: The vector table, the external interrupt handler and the
 ** context switch of the RISC-V layer (issue #77).
 **
-** The external interrupt handler follows the one of the pico-sdk (crt0_riscv.S,
-** isr_riscv_machine_external_irq, BSD-3-Clause), which the RP2350 datasheet describes
-** (3.8.6.1.5): save, clear the timer's and software interrupt's enables with
-** meicontext.clearts, take the next interrupt from meinext, re-enable preemption, call,
-** and loop until none is left at this level.
+** The external interrupt handler is derived from the one of the pico-sdk (crt0_riscv.S,
+** isr_riscv_machine_external_irq, BSD-3-Clause, its notice below), which the RP2350
+** datasheet describes (3.8.6.1.5): save, clear the timer's and software interrupt's
+** enables with meicontext.clearts, take the next interrupt from meinext, re-enable
+** preemption, call, and loop until none is left at this level.
 **
 ** The context switch is Escapement_CortexMx_a.S's, carried over. The Cortex-M stacks
 ** eight registers on its own as it takes an exception; the Hazard3 stacks none, and the
@@ -32,6 +32,37 @@
 **   0 the previous _OSStackBasePointer, 4 s0 ... 48 s11.
 **
 ** Platform version: Hazard3 (RV32IMAC), RP2350.
+**
+** The external interrupt handler's original source: src/rp2_common/pico_crt0/
+** crt0_riscv.S of raspberrypi/pico-sdk, under its notice (the file's) and its license
+** text (its LICENSE.TXT):
+**
+** Copyright (c) 2020 Raspberry Pi (Trading) Ltd.
+**
+** Redistribution and use in source and binary forms, with or without modification, are
+** permitted provided that the following conditions are met:
+**
+** 1. Redistributions of source code must retain the above copyright notice, this list
+**    of conditions and the following disclaimer.
+**
+** 2. Redistributions in binary form must reproduce the above copyright notice, this list
+**    of conditions and the following disclaimer in the documentation and/or other
+**    materials provided with the distribution.
+**
+** 3. Neither the name of the copyright holder nor the names of its contributors may be
+**    used to endorse or promote products derived from this software without specific
+**    prior written permission.
+**
+** THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY
+** EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES
+** OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT
+** SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT,
+** INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED
+** TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR
+** BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+** CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY
+** WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH
+** DAMAGE.
 */
 
 #define _ASM_
