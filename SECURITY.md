@@ -32,7 +32,9 @@ with the workflow's identity:
 
 - `escapement-<version>-source.tar.gz`, the tree of the tag;
 - `escapement-<version>-images.tar.gz`, what `tools/board_images.sh` builds: the images
-  the board checks run, and a few beside them for the PPK2;
+  the board checks run, and a few beside them for the PPK2 and the NUCLEO-U575ZI-Q, with
+  the versions of their compilers (`compiler`); and, copied beside them by the workflow,
+  `LICENSE` and `NOTICE`;
 - `SHA256SUMS`, the sums of those two;
 - `escapement-<version>.sigstore.json`, a SLSA build provenance of the three.
 
