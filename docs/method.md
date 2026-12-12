@@ -181,6 +181,16 @@ RISC-V cores' 3 % and 103 cycles, the currents and the savings of DVFS, the resp
 times against their bound, and the speeds of the figure. The queues taking no lock rest
 on the code alone.
 
+On 2026-12-12, before release 0.2, the claims were checked on its candidate, e94b33b
+(`v0.2.0-rc1`). Its README is that of efb770e with PR #190's changes, and its kernels
+and its tests' code are efb770e's, the coverage floor raised to 93.03. Each claim read
+by a test or a tool holds there: the CI's run 48823379182 passed on it, with the host
+test, `tools/differential.py`, `tools/exhaustive.py`, `tools/coverage.py`,
+`tools/host_figures.py --check`, the models and the Renode suites, and so did the four
+board checks, whose bounds the README cites. The claims read by a dated measurement
+alone are as above: the README now says those measurements were made on an older version
+of the code. The sizes of the code, in that CI run, are those `docs/build.md` gives.
+
 ## Hypotheses that were wrong
 
 The wrong hypotheses are kept here, each with what tested it. The assistant can be

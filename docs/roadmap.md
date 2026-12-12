@@ -487,19 +487,34 @@ Hazard3's current (#77's last part).
 
 **Before the freeze, done by 2026-12-11.** The stack guard's texts (#172); the CI's
 image taken by its digest (#173) and what it is built from pinned (#177); the Hazard3's
-`SoakPico2` run by `tools/soak.py` (#176); home's boards working again (#179, closed on
-2026-12-11, reopened on 2026-12-12 for its Pico 2: item 2); the fuzzer's first part
-(#184, PR #188) and the fault of `tools/response_times.py` it found (#186); the
-release's files signed by `release.yml` (#185, PR #189); the README's checks and
-figures brought up to date (PR #190).
+`SoakPico2` run by `tools/soak.py` (#176); the fuzzer's first part (#184, PR #188) and
+the fault of `tools/response_times.py` it found (#186); the release's files signed by
+`release.yml` (#185, PR #189); the README's checks and figures brought up to date (PR
+#190).
 
 1. **The freeze.** `v0.2.0-rc1` on e94b33b, once its CI and its four board checks
    passed (`CLAUDE.md`'s step 2). From it on, fixes only, each a new candidate.
-2. **The candidate's runs.** [the mutants of the three kernels on home, begun on
-   2026-12-11 at 300 task sets a build: scores; the twelve endurance runs of 8 hours,
-   the NUCLEO boards and, as decided by the user on 2026-12-12, the Pico 2 on the UNO Q,
-   the Pico on home: results; the
-   files of `release.yml` verified.]
+2. **The candidate's runs.** The mutants of the three kernels, on home from 2026-12-11
+   at 300 task sets a build: hard 90.3 %, soft 86.0 % and power-aware 85.7 % of the
+   valid mutants, 97.6, 97.3 and 97.1 % of those not declared equivalent, each above
+   0.1's; every survivor read by 2026-12-12, two outcomes changed then, one question
+   left to #194 (`method.md`). The twelve endurance runs of 8 hours are under way: the
+   NUCLEO boards and, as decided by the user on 2026-12-12, the Pico 2 on the UNO Q
+   (home's failing again, #179), and the Pico on home, whose hard kernel ran its 8 hours
+   without a fault. Their results come with the pull request that ends them.
+3. **What the release cites, checked on the candidate — done on 2026-12-12.** The
+   coverage: every line run or excluded with its reason, 30 excluded, and 1,509 of 1,622
+   branches taken, 93.03 %, the floor (`tools/coverage.py`). The README's figures drawn
+   again from the host's runs, the same (`tools/host_figures.py --check`). The sizes of
+   the code read in the candidate's CI (run 48823379182), the same as `docs/build.md`'s.
+   The measurements made on a board before the candidate are not made again, as the user
+   decided on 2026-12-12, but for the bounds the board checks hold the candidate to: the
+   README dates each, or names the change it came before, and says they were made on an
+   older version of the code. Its claims were checked on the candidate: those a test or
+   a tool reads held in its CI run and its four board checks (`method.md`, "What the
+   README claims"), and "Hypotheses that were wrong" brought up to date with #179
+   (05cb302) and power-aware 78. The known limits stay where a reader meets them, and
+   `api.md` keeps the API at 0.x.
 
 ## Open work
 
