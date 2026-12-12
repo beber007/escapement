@@ -42,11 +42,11 @@ layer:
 | Start from SRAM | the debugger resumes at 0x20000000 | the bootrom boots an IMAGE_DEF |
 
 The Hazard3 has its own interrupt controller, Xh3irq (RP2350 datasheet, 3.8.6). Its
-external interrupt handler follows the one of the pico-sdk. The MSI plays the part of
-PendSV. That handler clears the MSI's enable while it runs, and only the outermost one
-sets it back. So the MSI is taken once every external handler has returned. A prototype
-showed it on the Pico 2 on 2026-11-05, with an interrupt of a higher level nested in the
-soft timer's.
+external interrupt handler is derived from the one of the pico-sdk (BSD-3-Clause,
+`NOTICE`). The MSI plays the part of PendSV. That handler clears the MSI's enable while
+it runs, and only the outermost one sets it back. So the MSI is taken once every
+external handler has returned. A prototype showed it on the Pico 2 on 2026-11-05, with
+an interrupt of a higher level nested in the soft timer's.
 
 An interrupt between an `lr.w` and its `sc.w` makes the `sc.w` fail: the Hazard3 drops
 the reservation on the way into a trap and out of it. A store of the other core drops it
