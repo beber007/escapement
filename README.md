@@ -100,6 +100,15 @@ kilobytes of RAM.**
 | **+28 ppm** | on the periods, read by an external frequency counter (2026-09-20). A Pico 2 reads the same (2026-09-29), so the error comes from the counter's reference, not from the boards ([`docs/rp2040.md`](docs/rp2040.md)) |
 | **108,000** | task activations in three hours on an STM32U5, none off its period by a microsecond (2026-09-27). In between, the idle task entered Stop 2 454,487 times, with the kernel's clock stopped each time ([`docs/stm32u5.md`](docs/stm32u5.md)) |
 
+The measurements on this page made on a board come before the candidate of release 0.2,
+`v0.2.0-rc1` of 2026-12-11: each by its date or by the change it names, and the badge of
+the Pico's endurance by the tag of its run, `soak-pico`, on `v0.1.0`. They were made on
+an older version of the code, and not again on 0.2. The board checks that passed on the
+candidate hold it to some of their bounds: a mean of 300 to 529 cycles a scheduling
+round of the hard kernel on the Pico, no record of the four-slot buffer torn between its
+cores, and the clocks of the STM32U5 and the STM32U3 within 300 ppm. The sizes of the
+code were read again on the candidate: the same.
+
 ## How it schedules
 
 <picture>
