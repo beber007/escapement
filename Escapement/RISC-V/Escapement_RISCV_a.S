@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 Bertrand Hurst. All rights reserved.
 ** Escapement - Lightweight Power-Aware Real-Time OS.
-** Distributed under the terms of LICENSE at the root of this repository.
+** Distributed under the terms of LICENSE at the root of this repository; the external
+** interrupt handler under the pico-sdk's notice below (NOTICE).
 */
 /* File Escapement_RISCV_a.S: The vector table, the external interrupt handler and the
 ** context switch of the RISC-V layer (issue #77).
@@ -38,6 +39,8 @@
 ** pico-sdk's license text (its LICENSE.TXT):
 **
 ** Copyright (c) 2020 Raspberry Pi (Trading) Ltd.
+**
+** SPDX-License-Identifier: BSD-3-Clause
 **
 ** Redistribution and use in source and binary forms, with or without modification, are
 ** permitted provided that the following conditions are met:
