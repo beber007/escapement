@@ -135,8 +135,8 @@ reference. `~/.config/escapement-probes`, and on the UNO Q the units under
 |---|---|---|---|
 | probe1 | Pico W | the checks of each commit, `board/pico` | `board_ci.sh`, a minute of a check's 16, side by side with the others (2026-10-18) |
 | probe2 | Pico, off the bench since 2026-11-21, on home since 2026-12-10 (below) | the endurance test, `board/soak` on the UNO Q, its log alone on home; the PPK2 since 2026-10-10 (roadmap, task 9) | on home, `tools/soak.py` by hand or through `tools/endurance.sh`, under its lock; on the UNO Q, it was `escapement-soak-pico`. Its last run there, 14 days of `v0.1.0` from 2026-10-18 to 2026-11-01, counted one restart: the hub was unplugged on 2026-10-31 (#4, and the status `board/soak` of the tag `soak-pico`) |
-| probe3 | Pico 2, the probe's UART on GP0 and GP1 | the checks of each commit, `board/pico2` | `board_ci.sh` |
-| probe4 | Pico 2, on home since 2026-12-10 (below) | the work by hand, and the endurance runs of a release | `tools/soak.py`, by hand or through `tools/endurance.sh`, under its lock |
+| probe3 | Pico 2, the probe's UART on GP0 and GP1 | the checks of each commit, `board/pico2`; since 2026-12-12, the endurance runs of a release (#179) | `board_ci.sh`; `tools/endurance.sh`, under its lock, while which `board_ci.sh` skips `board/pico2` |
+| probe4 | Pico 2, on home since 2026-12-10 (below) | the work by hand; no endurance run since 2026-12-12 (#179) | `tools/soak.py` by hand, under its lock |
 | STLINK-V3 | NUCLEO-U575ZI-Q | a run until stopped, `board/soak-nucleo` | `escapement-soak-nucleo` |
 | the UNO Q's own SWD | STM32U585 | the checks of each commit, `board/u5`, then a run until the next | `board_ci.sh`, then `escapement-soak-u5` |
 | Bus Pirate v4 | — | the frequency counter, read by hand | — |
@@ -148,7 +148,8 @@ reference. `~/.config/escapement-probes`, and on the UNO Q the units under
 Since 2026-12-10, home, an Apple M1, has two Debug Probes of its own on its USB: probe2
 with the plain Pico, and probe4 with a Pico 2. They serve the work by hand and the
 endurance runs of a release (`tools/endurance.sh`), not the board CI, which stays on the
-UNO Q: its timer, its token and its statuses are there.
+UNO Q: its timer, its token and its statuses are there. Since 2026-12-12 the Pico 2 is
+left out of the endurance runs (below, #179).
 `~/.config/escapement-probes` on home names the two; the names are the bench's own, a
 probe being one probe wherever it hangs.
 
@@ -196,6 +197,26 @@ $OCD -f interface/cmsis-dap.cfg -c "$(PROBE=probe4 tools/probe.sh)" \
     -c "adapter speed 5000" -c "set USE_CORE 0" -f target/rp2350.cfg -c init \
     -c rescue_reset -c "reset halt" -c "flash erase_sector 0 0 last" -c exit
 ```
+
+The erase did not cure the later failures of the Pico 2. On 2026-12-12, at the start of
+the endurance of `v0.2.0-rc1`, `tools/soak.py` read nothing from it from the first
+minute, in flash (`FLASH=1`) as in SRAM, on its Arm as on its Hazard3 cores, after a
+second erase, and with probe4's Debugprobe firmware updated from 1.0.1 to 2.0.0. Read
+after a load, the Arm image is in memory but its Results stay 0, and within seconds core
+0 is in lockup: PC 0xeffffffe, IPSR 3 (HardFault), a frame stacked from the idle task's
+`wfi`; HFSR, CFSR and SFSR read 0. The Hazard3 image was only run under `tools/soak.py`,
+its registers not read. The chip is an RP2350 A2 (CHIP_ID 0x20004927). Once its power
+was cut for some ten seconds, the same day, it ran SoakPico2 3 minutes in SRAM, then 3
+in flash, without an error; the next load failed again. The cause of these failures, as
+of those of 2026-12-10 on the Pico 2, is still not known.
+
+The plain Pico on probe2 meanwhile ran the endurance of the same candidate: its 8 hours
+of the hard kernel without a fault, then the soft kernel's, under way when this was
+written. Its probe's Debugprobe was updated to 2.0.0 too, by the user, on 2026-12-12
+during that run; its log misses no reading. The Pico 2's endurance runs on the UNO Q's
+Pico 2 (probe3) until the cause is known. The board CI posts no `board/pico2` while it
+runs, some 32 hours for its four kernels, and no pull request merges meanwhile, unless
+it changes Markdown files alone.
 
 Which board is a Pico W was recorded the wrong way round until 2026-10-10. On that day
 the user read the boards: probe1's board is the Pico W, and probe2's board is the plain
