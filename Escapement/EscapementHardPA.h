@@ -162,9 +162,11 @@
 /* REAL-TIME SCHEDULING MODE --------------------------------------------------------- */
 /* Escapement can operate under 3 possible scheduling algorithms. Under EDF, tasks are sche-
 ** duled according to their deadlines, the earliest one being placed in the ready queue
-** before later ones. When Escapement is used with power-awareness, it is important that the
-** order of the tasks inserted in the ready queue be deterministic. This is because we
-** compare the forecasted task termination time with its actual termination time. EDF* is
+** before later ones; among equal deadlines, the one that came first goes first, so that
+** a task arriving with the running task's deadline does not preempt it (#198). When
+** Escapement is used with power-awareness, it is important that the order of the tasks
+** inserted in the ready queue be deterministic. This is because we compare the fore-
+** casted task termination time with its actual termination time. EDF* is
 ** a deterministic EDF: among tasks with the same deadline, the one released last goes
 ** first, and at equal release times the one with the larger TCB address. Any total order
 ** does, provided the ready queue and the DRA simulation queue share it (both sort with

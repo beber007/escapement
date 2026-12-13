@@ -1993,3 +1993,27 @@ Their reasons now say they were read again. The hard kernel has 48 declarations,
 soft one 92, the power-aware one 97. Only the mutants of the lines of 361, 513 and 373
 were run, and the scores at the top of this page were not run again. The kernels are
 unchanged.
+
+### 2026-12-13: EDF's ties first come, first served (#198)
+
+Under EDF the three kernels' `ReadyQueueInsertTestKey` put a task before those of an
+equal deadline (`<=`): a task arriving with the running task's deadline preempted it.
+It compares with `<` now (hard line 938, soft 1122, power-aware 1144). EDF* keeps its
+own order. The host's new mode `edftie` fails on `<=` in every EDF build, and passes on
+`<` in every build.
+
+The mutants of the three lines changed, run on the Mac with `tools/mutants.py --only`:
+one each, `<=` in place of `<`, the code as it was (hard 295, soft 415, power-aware
+291). All three were killed, first by `overrunskip`. That test had killed their reverse,
+`<` in place of `<=`, on 2026-12-04 and 05 (above): that mutant is now the code.
+`overrunskip` and `overrunstop` follow the new order: under EDF both tasks of their set
+now overrun at 6000, where the first task overran at 7000 alone. The tests check the
+instant of the two calls of the hook, not their order: that order is the arrival
+queue's, a tie.
+
+That tie is the reason of three declarations: `<` in place of `<=` in the arrival
+queue's key (hard 308, soft 428, power-aware 314 on this commit, 309 in 2026-12-06's
+numbering). Among equal deadlines, the ready queue now keeps the order of release, which
+the mutant turns round. The mutants of the three lines of that key were run again: those
+three survived, the other twelve were killed. Their reasons say so. The scores at the
+top of this page were not run again.

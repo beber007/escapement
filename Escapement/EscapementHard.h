@@ -118,9 +118,11 @@
 /* REAL-TIME SCHEDULING MODE --------------------------------------------------------- */
 /* Escapement can operate under 2 possible scheduling algorithms. Under EDF, tasks are sche-
 ** duled according to their deadlines, the earliest one being placed in the ready queue
-** before later ones. The second and last scheduling algorithm is DMS where tasks have a
-** static priority based on their deadline. These priorities are determined on-line prior
-** to starting OSStartMultitasking(). A shorter deadline has the highest priority. */
+** before later ones; among equal deadlines, the one that came first goes first, so that
+** a task arriving with the running task's deadline does not preempt it (#198). The
+** second and last scheduling algorithm is DMS where tasks have a static priority based
+** on their deadline. These priorities are determined on-line prior to starting
+** OSStartMultitasking(). A shorter deadline has the highest priority. */
 #include "Escapement_Modes.h"     /* EARLIEST_DEADLINE_FIRST, DEADLINE_MONOTONIC_SCHEDULING */
 
 /* The following define sets the scheduling algorithm to use. An application selects it in

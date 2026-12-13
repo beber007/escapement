@@ -503,6 +503,18 @@ The items done are kept below, under Done.
 
 ### Issues closed
 
+- **EDF's ties served first come, first served (#198), 2026-12-13.** Under EDF the three
+  kernels' `ReadyQueueInsertTestKey` put a task before those of an equal deadline
+  (`<=`): a task arriving with the running task's deadline preempted it, and among
+  equal deadlines the last inserted ran first. It compares with `<` now, as DM compares
+  its priorities: a tie no longer costs a context switch nor a level of the single
+  stack, and EDF stays as optimal. EDF* keeps its own order, the instance released last
+  first. The host's mode `edftie` fails on `<=` in every EDF build and passes on `<`;
+  `overrunskip` and `overrunstop` follow the new order, both tasks of their set now
+  overrunning at 6000 under EDF. The README's two figures under EDF change at 350: the
+  second task, due at 400, keeps the processor when the first arrives due at 400 too
+  (`tools/host_figures.py`). Not in 0.2, whose candidate's endurance ran on `<=`.
+
 - **What the CI's image is built from, pinned (#177), 2026-12-11.** `ci/Dockerfile` took
   most of its inputs by name. The fifth tag of the image takes `ubuntu:26.04` by its
   digest, the apt packages from a snapshot of Ubuntu's archive (20261211T000000Z), the

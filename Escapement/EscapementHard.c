@@ -935,7 +935,7 @@ BOOL ReadyQueueInsertTestKey(const TCB *insert, const TCB *next)
   #if SCHEDULER_REAL_TIME_MODE == DEADLINE_MONOTONIC_SCHEDULING
      return insert->Priority < next->Priority;
   #elif SCHEDULER_REAL_TIME_MODE == EARLIEST_DEADLINE_FIRST
-     return insert->NextDeadline <= next->NextDeadline;
+     return insert->NextDeadline < next->NextDeadline;
   #endif
 } /* end of ReadyQueueInsertTestKey */
 

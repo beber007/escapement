@@ -16,9 +16,11 @@ far each port is checked, and where the sources live. How to use the kernels is 
 ## Scheduling algorithm
 
 Two algorithms are implemented. Under earliest deadline first (EDF), the task with the
-nearest deadline runs first. Under deadline-monotonic scheduling (DM), priorities are
-fixed before the start, from the declared deadlines. An application picks one in its
-`Escapement_Config.h`:
+nearest deadline runs first. Among equal deadlines, the one that came first runs first:
+a task that arrives with the running task's deadline does not preempt it, which saves a
+context switch and a level of the stack the tasks share (#198). Under deadline-monotonic
+scheduling (DM), priorities are fixed before the start, from the declared deadlines. An
+application picks one in its `Escapement_Config.h`:
 
 ```c
 #define SCHEDULER_REAL_TIME_MODE EARLIEST_DEADLINE_FIRST
@@ -28,7 +30,8 @@ Every example here selects EDF. An application that says nothing gets DM: the ke
 headers fall back to it. Until the host test caught it, every example got that fallback
 without meaning to (`method.md`).
 
-The power-aware kernel adds EDF*, a deterministic variant of EDF. Its policies DRA,
+The power-aware kernel adds EDF*, a deterministic variant of EDF that puts the instance
+released last first among equal deadlines (`EscapementHardPA.h`). Its policies DRA,
 DR_OTE and DM_SLACK impose their own algorithm, whatever the application chose. OTE, the
 policy of the examples, works with either.
 

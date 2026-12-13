@@ -47,7 +47,7 @@
 <rect x="464.00" y="144" width="24.00" height="22" fill="#4493f8"/>
 <rect x="488.00" y="144" width="12.00" height="22" fill="#4493f8"/>
 <path d="M524.0 167 l-4 7 h8 z" fill="#9198a1"/>
-<rect x="524.00" y="144" width="36.00" height="22" fill="#4493f8"/>
+<rect x="548.00" y="144" width="36.00" height="22" fill="#4493f8"/>
 <text x="94" y="190" font-size="14" font-weight="600" fill="#e6edf3" text-anchor="end">Task 2</text>
 <text x="94" y="205" font-size="12" fill="#9198a1" text-anchor="end">every 80, 40</text>
 <line x1="104" y1="204" x2="584" y2="204" stroke="#9198a1" stroke-width="1"/>
@@ -63,7 +63,7 @@
 <rect x="404.00" y="182" width="48.00" height="22" fill="#ab7df8" fill-opacity="0.4"/>
 <path d="M488.0 205 l-4 7 h8 z" fill="#9198a1"/>
 <rect x="500.00" y="182" width="24.00" height="22" fill="#ab7df8"/>
-<rect x="560.00" y="182" width="24.00" height="22" fill="#ab7df8"/>
+<rect x="524.00" y="182" width="24.00" height="22" fill="#ab7df8"/>
 <rect x="104" y="240" width="14" height="12" fill="#9198a1"/>
 <text x="124" y="250" font-size="12" fill="#9198a1">mandatory</text>
 <rect x="208" y="240" width="14" height="12" fill="#9198a1" fill-opacity="0.4"/>

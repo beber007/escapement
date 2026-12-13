@@ -1141,7 +1141,7 @@ BOOL ReadyQueueInsertTestKey(const TCB *insert, const TCB *next)
         nextDeadline = next->NextDeadline;
   #endif
   #if SCHEDULER_REAL_TIME_MODE == EARLIEST_DEADLINE_FIRST
-     return insertDeadline <= nextDeadline;
+     return insertDeadline < nextDeadline;
   #elif SCHEDULER_REAL_TIME_MODE == EARLIEST_DEADLINE_FIRST_STAR 
      return insertDeadline < nextDeadline ||
          (insertDeadline == nextDeadline &&

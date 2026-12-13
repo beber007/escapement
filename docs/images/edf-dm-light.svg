@@ -45,7 +45,7 @@
 <rect x="464.00" y="126" width="24.00" height="22" fill="#1f6feb"/>
 <rect x="488.00" y="126" width="6.00" height="22" fill="#1f6feb"/>
 <path d="M524.0 149 l-4 7 h8 z" fill="#59636e"/>
-<rect x="524.00" y="126" width="30.00" height="22" fill="#1f6feb"/>
+<rect x="536.00" y="126" width="30.00" height="22" fill="#1f6feb"/>
 <text x="94" y="172" font-size="14" font-weight="600" fill="#1f2328" text-anchor="end">Task 2</text>
 <text x="94" y="187" font-size="12" fill="#59636e" text-anchor="end">every 80, 35</text>
 <line x1="104" y1="186" x2="584" y2="186" stroke="#59636e" stroke-width="1"/>
@@ -63,7 +63,7 @@
 <rect x="434.00" y="164" width="30.00" height="22" fill="#8250df"/>
 <path d="M488.0 187 l-4 7 h8 z" fill="#59636e"/>
 <rect x="494.00" y="164" width="30.00" height="22" fill="#8250df"/>
-<rect x="554.00" y="164" width="12.00" height="22" fill="#8250df"/>
+<rect x="524.00" y="164" width="12.00" height="22" fill="#8250df"/>
 <text x="104" y="244" font-size="15" font-weight="600" fill="#1f2328">Deadline monotonic</text>
 <text x="584" y="244" font-size="13" font-weight="600" fill="#cf222e" text-anchor="end">task 2 late at 80, 30 of 35 done</text>
 <line x1="104.0" y1="258" x2="104.0" y2="334" stroke="#e7ecf0" stroke-width="1"/>

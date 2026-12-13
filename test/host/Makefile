@@ -138,6 +138,7 @@ run: $(BUILDS:%=$(BUILD)/test_scheduler_%) $(IPC:%=$(BUILD)/test_ipc_%)
 	   ./$(BUILD)/test_scheduler_$$b reuse && ./$(BUILD)/test_scheduler_$$b overrun && \
 	   ./$(BUILD)/test_scheduler_$$b overrunskip && ./$(BUILD)/test_scheduler_$$b overrunstop && \
 	   ./$(BUILD)/test_scheduler_$$b overrunlate && \
+	   ./$(BUILD)/test_scheduler_$$b edftie && \
 	   ./$(BUILD)/test_scheduler_$$b minspeed && \
 	   ./$(BUILD)/test_scheduler_$$b endinside && ./$(BUILD)/test_scheduler_$$b endinsidebusy && \
 	   ./$(BUILD)/test_scheduler_$$b timewrap && ./$(BUILD)/test_scheduler_$$b timewrapbusy && \

@@ -2359,19 +2359,63 @@ static void CreateTimedTask(INT32 wcet, INT32 period, INT32 deadline, INT32 take
   CREATE_TIMED_TASK(TimedTaskCode, wcet, period, deadline, task);
 }
 
+/* TestEDFTie: A tie of deadlines with the running task (#198). A task of WCET 75 every
+** 100 and one of WCET 5 every 40, deadline 20: at 80, the second task's third instance
+** arrives due at 100, as the first task's first, which has 5 ticks left, or more if the
+** power-aware kernel slowed it down. Under EDF the ready queue serves equal deadlines in
+** the order they came, and the running task keeps the processor: with <= in place of <,
+** the new instance went ahead of it and preempted it. Under EDF* the instance released
+** last goes first (EscapementHardPA.h), and under DM the deadline of 20 does. */
+static void TestEDFTie(void)
+{
+  HostTCB *task;
+  int place = 0, readyA = -1, readyB = -1;
+  char label[96];
+  TimedRun = TIMED_BUSY;
+  CreateTimedTask(75, 100, 100, 75, -1);
+  CreateTimedTask(5, 40, 20, 5, -1);
+  StartKernel(NULL, NULL);
+  RunTimed(80);
+  for (task = _OSQueueHead; (task = task->Next[0]) != IdleTCB && place <= MAX_TASKS;
+       place += 1) {
+     if (task->Argument == &Timed[0])
+        readyA = place;
+     if (task->Argument == &Timed[1])
+        readyB = place;
+  }
+  printf("\nAt 80, an instance due at 100 as the running task's first instance\n\n");
+  Check("  the running task has not ended", Timed[0].Ends == 0 && Timed[1].Ends == 2);
+  #if SCHEDULER_REAL_TIME_MODE == EARLIEST_DEADLINE_FIRST
+     snprintf(label, sizeof label, "  it keeps the processor, the first come: %d before %d",
+              readyA, readyB);
+     Check(label, _OSActiveTask->Argument == &Timed[0] && readyA >= 0 && readyA < readyB);
+  #else
+     snprintf(label, sizeof label, "  the new instance goes first: %d before %d",
+              readyB, readyA);
+     Check(label, _OSActiveTask->Argument == &Timed[1] && readyB >= 0 && readyB < readyA);
+  #endif
+}
+
 /* The overruns (EscapementHard.h, "OVERRUNS"): a task of 200 every 1000 and one of 300
 ** every 2000 whose third instance, released at 4000, takes 2500. Under DM the first
 ** task preempts it and it ends near 7100, past its next release at 6000, which is
 ** skipped: one overrun. Under EDF it keeps its deadline of 6000, the earliest after it
-** passes, and the instance of the first task released at 6000 cannot start: at 7000
-** that one overruns too, EDF's domino, which the kernel does not prevent. */
+** passes, and the instance of the first task released at 5000, due at 6000 too, waits
+** behind it, which came first (#198): at 6000 both tasks have an instance unfinished,
+** and both releases are skipped, EDF's domino, which the kernel does not prevent. When
+** the ready queue put the last come first, as EDF* still does, that instance preempted
+** the late one at 5000, and the first task overran at 7000 alone. */
 static unsigned OverrunCalls;
 static void *OverrunArgument;
+static INT32 OverrunFirstAt, OverrunLastAt;
 static TimedTask *Reporter;           /* an event-driven task the hook signals */
 static UINT8 ContinueOnOverrun(void *argument)
 {
   OverrunCalls += 1;
   OverrunArgument = argument;
+  if (OverrunCalls == 1)
+     OverrunFirstAt = TimedNow();
+  OverrunLastAt = TimedNow();
   OSScheduleSuspendedTask(Reporter->Event);
   /* The release skipped counts as an instance once the late one has ended, so that
   ** the next one is checked against its own deadline. */
@@ -2414,11 +2458,17 @@ static void TestOverrunSkip(void)
      const unsigned expected = 1;
      snprintf(label, sizeof label, "  the hook called once, for that task: %u", OverrunCalls);
      Check(label, OverrunCalls == 1 && OverrunArgument == &Timed[1]);
-  #else
+  #elif SCHEDULER_REAL_TIME_MODE == EARLIEST_DEADLINE_FIRST
      const unsigned expected = 2;
-     snprintf(label, sizeof label, "  the hook called twice, the first task last: %u",
-              OverrunCalls);
-     Check(label, OverrunCalls == 2 && OverrunArgument == &Timed[0]);
+     snprintf(label, sizeof label, "  the hook called twice, at %d and %d",
+              (int)OverrunFirstAt, (int)OverrunLastAt);
+     Check(label, OverrunCalls == 2 && OverrunFirstAt == 6000 && OverrunLastAt == 6000);
+  #else
+     /* EDF* puts the instance released last first, as EDF did before #198. */
+     const unsigned expected = 2;
+     snprintf(label, sizeof label, "  the hook called twice, the first task last, at %d",
+              (int)OverrunLastAt);
+     Check(label, OverrunCalls == 2 && OverrunArgument == &Timed[0] && OverrunLastAt == 7000);
   #endif
   snprintf(label, sizeof label, "  overruns counted: %u in all", (unsigned)OSGetOverruns());
   Check(label, OSGetOverruns() == expected);
@@ -2473,7 +2523,13 @@ static void StoppedAtOverrun(int signal)
 
 static UINT8 StopOnOverrun(void *argument)
 {
-  StopHookRan = argument == &Timed[1];
+  /* The first overrun, at 6000: the second task's under DM and EDF*; under EDF both tasks
+  ** overrun there (TestOverrunSkip), in the order of the arrival queue, a tie. */
+  #if SCHEDULER_REAL_TIME_MODE == EARLIEST_DEADLINE_FIRST
+     StopHookRan = (argument == &Timed[0] || argument == &Timed[1]) && TimedNow() == 6000;
+  #else
+     StopHookRan = argument == &Timed[1] && TimedNow() == 6000;
+  #endif
   return OS_OVERRUN_STOP;
 }
 
@@ -5755,6 +5811,8 @@ int main(int argc, char *argv[])
      TestTimed(TIMED_REUSE);
   else if (argc > 1 && strcmp(argv[1], "overrun") == 0)
      TestTimed(TIMED_OVERRUN);
+  else if (argc > 1 && strcmp(argv[1], "edftie") == 0)
+     TestEDFTie();
   else if (argc > 1 && strcmp(argv[1], "overrunskip") == 0)
      TestOverrunSkip();
   else if (argc > 1 && strcmp(argv[1], "overrunstop") == 0)
