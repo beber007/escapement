@@ -473,7 +473,7 @@ bench. Task 2 waited so, and task 3 does. Task 4 began the same day.
   measured on each target, and costs less (`DemandFits`, taken out on 2026-10-07,
   `method.md`).
 
-## Release 0.2
+## Release 0.2 — done on 2026-12-14
 
 Decided by the user on 2026-12-10, in place of a 0.1.1 (#175). `v0.1.0` ships faults
 fixed since on `main` alone (#106, #107, #108, #109, #110, #116, #117, #118, #121, #136,
@@ -498,10 +498,11 @@ the fault of `tools/response_times.py` it found (#186); the release's files sign
    at 300 task sets a build: hard 90.3 %, soft 86.0 % and power-aware 85.7 % of the
    valid mutants, 97.6, 97.3 and 97.1 % of those not declared equivalent, each above
    0.1's; every survivor read by 2026-12-12, two outcomes changed then, one question
-   left to #194 (`method.md`). The twelve endurance runs of 8 hours are under way: the
-   NUCLEO boards and, as decided by the user on 2026-12-12, the Pico 2 on the UNO Q
-   (home's failing again, #179), and the Pico on home, whose hard kernel ran its 8 hours
-   without a fault. Their results come with the pull request that ends them.
+   left to #194 (`method.md`). The twelve endurance runs of 8 hours, from 2026-12-11 to
+   2026-12-13: the NUCLEO boards and, as decided by the user on 2026-12-12, the Pico 2
+   on the UNO Q (home's failing again, #179), and the Pico on home. Each ran its 8 hours
+   without an error nor a restart, 26 wraps. The Pico's statuses were posted by hand on
+   2026-12-14: `tools/soak.py` posts none without its token, and says nothing (#200).
 3. **What the release cites, checked on the candidate — done on 2026-12-12.** The
    coverage: every line run or excluded with its reason, 30 excluded, and 1,509 of 1,622
    branches taken, 93.03 %, the floor (`tools/coverage.py`). The README's figures drawn
@@ -515,6 +516,15 @@ the fault of `tools/response_times.py` it found (#186); the release's files sign
    README claims"), and "Hypotheses that were wrong" brought up to date with #179
    (05cb302) and power-aware 78. The known limits stay where a reader meets them, and
    `api.md` keeps the API at 0.x.
+4. **The release's text and number — done on 2026-12-14.** `NOTICE` and the headers
+   (#197); the release numbered in `Escapement.h`, `ESCAPEMENT_RELEASE` "0.2.0" (#201),
+   the 39 board images byte for byte the candidate's; `SECURITY.md` supporting 0.2 in
+   place of 0.1 (#203).
+5. **The release — done on 2026-12-14.** The tag `v0.2.0` on 172f8e8, the merge of
+   #203; `release.yml` signed its four files (run 49343366522), and the release was
+   published with its notes. `release/0.2` was made from the tag. The rule on `main` and
+   `release/*` wants a linear history, which `main`'s, an old merge commit in it, does
+   not have: the user turned the rule off for the push, then on again.
 
 ## Open work
 
