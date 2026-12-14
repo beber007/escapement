@@ -132,7 +132,7 @@ done
 if [ -n "$ok" ]; then
     # A log and the state soak.py keeps beside it, both dropped after.
     run=$(mktemp -d)
-    BOARD_CI_TOKEN=/nonexistent BOARD_SOAK_LOG=$run/soak.log \
+    BOARD_CI_TOKEN=/nonexistent BOARD_SOAK_STATUS=none BOARD_SOAK_LOG=$run/soak.log \
         python3 "$HERE/soak.py" $KIND 2m 30s "$ELF" || ok=""
     rm -rf "$run"
 fi

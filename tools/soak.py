@@ -58,17 +58,21 @@ restarts, since the board did not cause it, though the run was not continuous. A
 that has ended is not started again. The UNO Q had rebooted twice on 2026-09-28, each
 time starting the Nucleo's run over.
 
-With a token (BOARD_CI_TOKEN, as tools/board_ci.sh), the state is posted to GitHub as the
-commit status "board/soak" of BOARD_SOAK_SHA (HEAD of this checkout by default) on a Pico,
-"board/soak-u5" on the UNO Q, "board/soak-nucleo" on the Nucleo, "board/soak-pico2" on a
-Pico 2 and "board/soak-u3" on the NUCLEO-U385RG-Q, or BOARD_SOAK_CONTEXT: pending with the time
-run, the restarts and the errors, failure as soon as either is not 0, success at the end
-if both are. GitHub keeps at most 1,000 statuses for a commit and a context and refuses
-the next: posted at each reading, a run's reached it in 16 hours and could post neither
-its failure nor its end (2026-09-28). A status is therefore posted when the state or the
-counts change, and otherwise once an hour. On a
-Pico it holds the lock of its probe (BOARD_CI_LOCK, board-ci/lock-$PROBE) while it runs,
-so that the board CI loads no other image there; it checks the other boards meanwhile.
+With a token (BOARD_CI_TOKEN, as tools/board_ci.sh), the state is posted to GitHub as
+the commit status "board/soak" of BOARD_SOAK_SHA (HEAD of this checkout by default) on a
+Pico, "board/soak-u5" on the UNO Q, "board/soak-nucleo" on the Nucleo,
+"board/soak-pico2" on a Pico 2 and "board/soak-u3" on the NUCLEO-U385RG-Q, or
+BOARD_SOAK_CONTEXT: pending with the time run, the restarts and the errors, failure as
+soon as either is not 0, success at the end if both are. Without a token, a run that
+names its status, by BOARD_SOAK_SHA or BOARD_SOAK_CONTEXT, refuses to start unless
+BOARD_SOAK_STATUS=none; one that does not says once that it posts nothing. A post GitHub
+refuses is said on the standard error, once until its error changes. GitHub keeps at
+most 1,000 statuses for a commit and a context and refuses the next: posted at each
+reading, a run's reached it in 16 hours and could post neither its failure nor its end
+(2026-09-28). A status is therefore posted when the state or the counts change, and
+otherwise once an hour. On a Pico it holds the lock of its probe (BOARD_CI_LOCK,
+board-ci/lock-$PROBE) while it runs, so that the board CI loads no other image there; it
+checks the other boards meanwhile.
 """
 import atexit
 import fcntl
@@ -86,6 +90,7 @@ import tempfile
 import termios
 import threading
 import time
+import urllib.error
 import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -595,7 +600,11 @@ class NucleoU3(Nucleo):
 
 
 class Status:
-    """The commit status on GitHub, if a token is there."""
+    """The commit status on GitHub, if a token is there. A run asked for a status, by
+    BOARD_SOAK_SHA or BOARD_SOAK_CONTEXT, refuses to start without one, unless
+    BOARD_SOAK_STATUS=none says that its log is its record: three runs of 8 hours on
+    home posted nothing, and nothing said so (#200). A run by hand without either goes
+    on, and says once that it posts nothing."""
 
     def __init__(self, context):
         # BOARD_SOAK_CONTEXT names it otherwise, for runs of several kernels on one board
@@ -605,7 +614,24 @@ class Status:
         self.repo = os.environ.get("BOARD_CI_REPO", "beber007/escapement")
         token = os.environ.get("BOARD_CI_TOKEN",
                                os.path.expanduser("~/.config/escapement-board-ci/token"))
-        self.token = open(token).read().strip() if os.access(token, os.R_OK) else None
+        choice = os.environ.get("BOARD_SOAK_STATUS", "")
+        if choice not in ("", "none"):
+            sys.exit(f"BOARD_SOAK_STATUS={choice}: none, or unset")
+        if choice == "none":
+            self.token = None
+            print("BOARD_SOAK_STATUS=none: no status posted", file=sys.stderr,
+                  flush=True)
+        else:
+            self.token = open(token).read().strip() if os.access(token, os.R_OK) \
+                else None
+        if not self.token and not choice:
+            if os.environ.get("BOARD_SOAK_SHA") or os.environ.get("BOARD_SOAK_CONTEXT"):
+                sys.exit(f"a status {self.context} is asked for, but there is no token "
+                         f"in {token}: it would never be posted "
+                         f"(BOARD_SOAK_STATUS=none runs without it, its log is the "
+                         f"record)")
+            print(f"no token in {token}: no status posted", file=sys.stderr, flush=True)
+        self.failed = None   # the last error of a post, said once
         self.sha = os.environ.get("BOARD_SOAK_SHA") or subprocess.run(
             ["git", "-C", ROOT, "rev-parse", "HEAD"], capture_output=True,
             text=True).stdout.strip()
@@ -624,10 +650,21 @@ class Status:
                              "description": description[:140]}).encode(),
             headers={"Authorization": f"Bearer {self.token}",
                      "Accept": "application/vnd.github+json"}, method="POST")
+        # A post that fails is not retried before the next change or the next hour, but
+        # said, once each time the error changes: a token refused (HTTP 403 or 404) had
+        # failed every post without a word.
         try:
             urllib.request.urlopen(request, timeout=30).close()
-        except OSError:
-            pass
+            self.failed = None
+        except OSError as e:
+            http = isinstance(e, urllib.error.HTTPError)
+            error = f"HTTP {e.code}" if http else str(e)
+            if http:
+                e.close()
+            if error != self.failed:
+                print(f"status {self.context} not posted: {error}", file=sys.stderr,
+                      flush=True)
+            self.failed = error
 
 
 def self_test():
@@ -726,6 +763,86 @@ def self_test():
         os.unlink(loader.name)
         os.close(master)
         os.close(slave)
+    # The token (#200): a status asked for without one refuses to start, unless
+    # BOARD_SOAK_STATUS=none, which also keeps a token from posting; another value is
+    # refused; a run by hand without one goes on; a refused post is said once until its
+    # error changes, and again after a post that went through.
+    names = ("BOARD_CI_TOKEN", "BOARD_SOAK_SHA", "BOARD_SOAK_CONTEXT",
+             "BOARD_SOAK_STATUS")
+    saved = {k: os.environ.get(k) for k in names}
+    said = []
+    real_urlopen, real_stderr = urllib.request.urlopen, sys.stderr
+
+    class Said:
+        def write(self, s):
+            said.append(s)
+
+        def flush(self):
+            pass
+
+    def refuses():
+        try:
+            Status("board/soak")
+        except SystemExit as e:
+            return str(e.code)
+        return None
+
+    with tempfile.NamedTemporaryFile("w", suffix=".token") as t:
+        t.write("not-a-token\n")
+        t.flush()
+        try:
+            sys.stderr = Said()
+            for k in names:
+                os.environ.pop(k, None)
+            os.environ["BOARD_CI_TOKEN"] = "/nonexistent/token"
+            os.environ["BOARD_SOAK_SHA"] = "0" * 40
+            assert "no token in /nonexistent/token" in (refuses() or ""), "no refusal"
+            os.environ["BOARD_SOAK_SHA"] = ""
+            assert refuses() is None, "an empty BOARD_SOAK_SHA names no status"
+            del os.environ["BOARD_SOAK_SHA"]
+            os.environ["BOARD_SOAK_CONTEXT"] = "endurance/pico-hard"
+            assert refuses(), "a context asked for started without a token"
+            os.environ["BOARD_SOAK_STATUS"] = "none"
+            assert Status("board/soak").token is None
+            os.environ["BOARD_SOAK_STATUS"] = "off"
+            assert "BOARD_SOAK_STATUS" in (refuses() or ""), \
+                "BOARD_SOAK_STATUS=off taken"
+            del os.environ["BOARD_SOAK_STATUS"], os.environ["BOARD_SOAK_CONTEXT"]
+            assert Status("board/soak").token is None
+            os.environ["BOARD_CI_TOKEN"] = t.name
+            os.environ["BOARD_SOAK_SHA"] = "0" * 40
+            os.environ["BOARD_SOAK_STATUS"] = "none"
+            assert Status("board/soak").token is None, "BOARD_SOAK_STATUS=none posted"
+            del os.environ["BOARD_SOAK_STATUS"]
+            status = Status("board/soak")
+            assert status.token == "not-a-token", status.token
+
+            answers = []
+
+            def urlopen(request, timeout):
+                answer = answers.pop(0)
+                if answer == 403:
+                    raise urllib.error.HTTPError(request.full_url, 403, "Forbidden",
+                                                 None, None)
+                if answer:
+                    raise urllib.error.URLError(answer)
+                return type("Answer", (), {"close": lambda self: None})()
+            urllib.request.urlopen = urlopen
+            del said[:]
+            for n, answer in enumerate([403, 403, "timed out", None, "timed out"]):
+                answers.append(answer)
+                status.post("pending", "run", counts=(n,))
+            lines = [line for line in said if line.startswith("status ")]
+            timed_out = "status board/soak not posted: <urlopen error timed out>"
+            assert lines == ["status board/soak not posted: HTTP 403", timed_out,
+                             timed_out], lines
+        finally:
+            urllib.request.urlopen, sys.stderr = real_urlopen, real_stderr
+            for k, v in saved.items():
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
     print("self-test passed")
 
 
@@ -742,10 +859,12 @@ def main():
     elf = sys.argv[4] if len(sys.argv) > 4 else kind.elf
     if not os.path.isfile(elf):
         sys.exit(f"no image {elf}")
+    # The status first: a run it refuses must not have stopped Arduino's router or taken
+    # a probe's lock, as the board's constructor does.
+    status = Status(kind.context)
     board = kind(elf)
     log = os.environ.get("BOARD_SOAK_LOG",
                          f"soak-{sys.argv[1]}-{time.strftime('%Y%m%d-%H%M%S')}.log")
-    status = Status(board.context)
     state_file = os.environ.get("BOARD_SOAK_STATE", log + ".state")
     with open(elf, "rb") as f:
         run_id = {"board": sys.argv[1], "sha": status.sha, "duration": duration,

@@ -109,7 +109,9 @@ tools/soak.py pico 14d 1m [ELF]               # endurance test: SoakPico, read w
 tools/bench_status.sh                         # the bench on one screen, over SSH (board_ci.md)
 tools/endurance.sh pico SHA DIR [8h]          # a candidate's runs on one platform (pico, pico2,
                                               # u5, u3), DIR/<platform>-<kernel>.elf in turn,
-                                              # statuses endurance/<platform>-<kernel>
+                                              # statuses endurance/<platform>-<kernel>;
+                                              # without a token, refused unless
+                                              # BOARD_SOAK_STATUS=none (#200)
 tools/soak_emulated.sh OUT 60 1440 hard::1 soft:KERNEL=SOFT:2   # instances under Renode
 tools/soak_emulated_status.sh OUT [SHA]       # their sum, status emulation/soak
 

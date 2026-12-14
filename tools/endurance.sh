@@ -6,7 +6,9 @@
 # (CLAUDE.md, "Before a release", rule 3; docs/roadmap.md, release 0.1, task 14): each image
 # of DIR named <platform>-<kernel>.elf run for DURATION by tools/soak.py, its status posted
 # as "endurance/<platform>-<kernel>" on the commit SHA, its log in DIR. A run that fails
-# does not stop the next: each kernel has its own verdict.
+# does not stop the next: each kernel has its own verdict. Without a token soak.py
+# refuses each run (#200); BOARD_SOAK_STATUS=none runs them with no status, the logs
+# the record.
 #
 #   tools/endurance.sh PLATFORM SHA DIR [DURATION]     8h by default
 #
