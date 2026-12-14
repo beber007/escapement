@@ -73,9 +73,17 @@ int main(void)
   ** once core 1 ran, it fired within a second and the chip rebooted into the flash. */
   WATCHDOG_CTRL_CLR = WATCHDOG_ENABLE;
   OSInitializeSystemClocks();
+  #if defined(ESCAPEMENT_VERSION_HARD_PA)
+     OSInitProcessorSpeed();
+  #endif
   Buffer = OSInitBuffer(WORDS * sizeof(UINT32),OS_BUFFER_TYPE_4_SLOT,NULL);
   #if defined(ESCAPEMENT_VERSION_SOFT)
      OSCreateTask(ReaderTask,0,0,1000,1000,1,1,0,NULL);
+  #elif defined(ESCAPEMENT_VERSION_HARD_PA)
+     /* The Pico's figures: 32 reads of each place took 314 us at most there, at 125 MHz,
+     ** core 1 contending for the memory (2026-09-24). Every 2 ms, the kernel may run the
+     ** reader at 75 MHz, and core 1, on the same clock, writes through it. */
+     OSCreateTask(ReaderTask,400,0,2000,2000,NULL);
   #else
      OSCreateTask(ReaderTask,0,1000,1000,NULL);
   #endif

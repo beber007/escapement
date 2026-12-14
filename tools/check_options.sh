@@ -50,12 +50,20 @@ for d in "$P" "$P2" "$U3" "$U5" "$Q"; do
     check refused "$d" KERNEL=HARD
     check refused "$d" "KERNEL=SOFT PA"
 done
-for d in "$P" "$U3"; do
+for d in "$P" "$P2" "$U3"; do
     check taken "$d" KERNEL=PA POWER=DRA
     check taken "$d" KERNEL=PA SLEEP_SPEED=0
 done
-for d in "$P2" "$U5" "$Q"; do
+for d in "$U5" "$Q"; do
     check refused "$d" KERNEL=PA
+done
+# SLEEP_SPEED is read by the power-aware kernel alone: another kernel dropped it. A
+# point the port does not have is refused by the compiler (Escapement_CortexMx.c).
+for d in "$P" "$P2" "$U3"; do
+    check refused "$d" SLEEP_SPEED=0
+    check refused "$d" KERNEL=SOFT SLEEP_SPEED=0
+    check refused "$d" KERNEL=PA SLEEP_SPEED=7
+    check refused "$d" KERNEL=PA SLEEP_SPEED=-1
 done
 # SCHEDULER and POWER take the names of the code only. The compiler would take another
 # word for 0, and build a kernel nobody asked for (#92).
@@ -66,7 +74,7 @@ for d in "$P" "$P2" "$U3" "$U5" "$Q"; do
     check refused "$d" SCHEDULER=EARLIEST_DEADLINE_FIRST_STAR
     check refused "$d" "SCHEDULER=EARLIEST_DEADLINE_FIRST DEADLINE_MONOTONIC_SCHEDULING"
 done
-for d in "$P" "$U3"; do
+for d in "$P" "$P2" "$U3"; do
     check taken "$d" KERNEL=PA SCHEDULER=EARLIEST_DEADLINE_FIRST
     check taken "$d" KERNEL=PA SCHEDULER=DEADLINE_MONOTONIC_SCHEDULING
     check taken "$d" KERNEL=PA SCHEDULER=EARLIEST_DEADLINE_FIRST_STAR
@@ -131,6 +139,12 @@ for d in "$P" "$P2"; do
 done
 check taken "$P" KERNEL=PA sleep RUN=1 UNDERVOLT=1 PHASE_PERIODS=20
 check refused "$P" ARCH=riscv
+# Under KERNEL=PA the Pico 2 builds neither IdlePico2 nor SleepPico2, the images of
+# these options; nor the Hazard3 cores yet (#23).
+for o in SLEEP_GATE=1 DEEP=1 RUN=1 RUN_VSEL=9 PHASE_PERIODS=20; do
+    check refused "$P2" KERNEL=PA "$o"
+done
+check refused "$P2" ARCH=riscv B=build-riscv KERNEL=PA
 check taken "$P2" ARCH=riscv B=build-riscv KERNEL=SOFT
 # Under ARCH=riscv, the images are built in SRAM without options so far (#77). Only
 # SleepPico2 reads DEEP, RUN, RUN_VSEL and PHASE_PERIODS, and ARCH=riscv does not build

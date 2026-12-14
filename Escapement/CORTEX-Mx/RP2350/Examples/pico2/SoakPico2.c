@@ -195,9 +195,13 @@ static void CountLate(volatile UINT32 *bins, UINT32 late);
 #define ISR_PRIORITY      (1u << 4)
 
 /* Task creation for each kernel: (1,1)-firm, that is hard, tasks for the soft one. The
-** power-aware kernel is not ported to the RP2350. */
+** power-aware kernel runs on the Arm cores only. */
 #if defined(ESCAPEMENT_VERSION_SOFT)
    #define PERIODIC(task,wcet,period) OSCreateTask(task,wcet,0,period,period,1,1,0,NULL)
+   #define EVENT_DRIVEN(task,wcet,workload,event) \
+              OSCreateSynchronousTask(task,wcet,workload,32,event,NULL)
+#elif defined(ESCAPEMENT_VERSION_HARD_PA)
+   #define PERIODIC(task,wcet,period) OSCreateTask(task,wcet,0,period,period,NULL)
    #define EVENT_DRIVEN(task,wcet,workload,event) \
               OSCreateSynchronousTask(task,wcet,workload,32,event,NULL)
 #else
@@ -221,6 +225,9 @@ int main(void)
   WATCHDOG_CTRL &= ~WATCHDOG_ENABLE;
   PaintStack();
   OSInitializeSystemClocks();
+  #if defined(ESCAPEMENT_VERSION_HARD_PA)
+     OSInitProcessorSpeed();
+  #endif
   TICKS_WATCHDOG_CYCLES = 12;           // the 12 MHz crystal
   TICKS_WATCHDOG_CTRL = 1;
   Results.Marker = MARKER;

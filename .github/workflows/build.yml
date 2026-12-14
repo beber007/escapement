@@ -208,10 +208,12 @@ jobs:
               check $dir "" $v
             done
           done
-          U3=Escapement/CORTEX-Mx/STM32U3/Examples/nucleo-u385
-          for v in KERNEL=PA "KERNEL=PA SCHEDULER=DEADLINE_MONOTONIC_SCHEDULING" \
-                   "KERNEL=PA POWER=DRA" "KERNEL=PA POWER=DR_OTE" "KERNEL=PA POWER=DM_SLACK"; do
-            check $U3 "" $v
+          for dir in Escapement/CORTEX-Mx/RP2350/Examples/pico2 \
+                     Escapement/CORTEX-Mx/STM32U3/Examples/nucleo-u385; do
+            for v in KERNEL=PA "KERNEL=PA SCHEDULER=DEADLINE_MONOTONIC_SCHEDULING" \
+                     "KERNEL=PA POWER=DRA" "KERNEL=PA POWER=DR_OTE" "KERNEL=PA POWER=DM_SLACK"; do
+              check $dir "" $v
+            done
           done
       - name: Show that the check fails without each barrier
         run: |
@@ -429,6 +431,25 @@ jobs:
           - variant: hard, EDF, sleep gate
             make: SLEEP_GATE=1
             robot: --variable SLEEP_GATE:1
+          # The power-aware kernel, on the Arm cores (#23)
+          - variant: power-aware, OTE
+            make: KERNEL=PA
+            robot: --variable KERNEL:PA
+          - variant: power-aware, deadline-monotonic
+            make: KERNEL=PA SCHEDULER=DEADLINE_MONOTONIC_SCHEDULING
+            robot: --variable KERNEL:PA
+          - variant: power-aware, DRA
+            make: KERNEL=PA POWER=DRA
+            robot: --variable KERNEL:PA --variable POWER:DRA
+          - variant: power-aware, DR_OTE
+            make: KERNEL=PA POWER=DR_OTE
+            robot: --variable KERNEL:PA --variable POWER:DR_OTE
+          - variant: power-aware, DM_SLACK
+            make: KERNEL=PA POWER=DM_SLACK
+            robot: --variable KERNEL:PA --variable POWER:DM_SLACK
+          - variant: power-aware, sleeping at 12 MHz
+            make: KERNEL=PA SLEEP_SPEED=0
+            robot: --variable KERNEL:PA
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -440,7 +461,11 @@ jobs:
         run: make -C Escapement/CORTEX-Mx/RP2350/Examples/pico2 ${{ matrix.make }} FLASH=1
 
       - name: Check the compiled order of the slot buffers, the queue between the cores and the task-level stores
-        run: python3 tools/check_order.py Escapement/CORTEX-Mx/RP2350/Examples/pico2/build/Escapement{Hard,Soft,HardPA,_CoreQueue}.o
+        # Those the build made: under KERNEL=PA no example takes the queue between the
+        # cores, and Escapement_CoreQueue.o is not built.
+        run: |
+          python3 tools/check_order.py $(ls Escapement/CORTEX-Mx/RP2350/Examples/pico2/build/Escapement*.o |
+              grep -E '/Escapement(Hard|Soft|HardPA|_CoreQueue)\.o$')
 
       - name: Show that the check fails without each barrier
         if: strategy.job-index == 0

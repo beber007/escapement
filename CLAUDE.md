@@ -115,14 +115,20 @@ tools/endurance.sh pico SHA DIR [8h]          # a candidate's runs on one platfo
 tools/soak_emulated.sh OUT 60 1440 hard::1 soft:KERNEL=SOFT:2   # instances under Renode
 tools/soak_emulated_status.sh OUT [SHA]       # their sum, status emulation/soak
 
-# Pico 2 (RP2350, Cortex-M33) — no KERNEL=PA yet. Its Renode suite runs on a platform of
-# our own, on the Mac too (Renode 1.17 portable, robotframework 6.1 venv)
+# Pico 2 (RP2350, Cortex-M33) — KERNEL=PA on the Arm cores only (#23). Its Renode suite
+# runs on a platform of our own, on the Mac too (Renode 1.17 portable, robotframework
+# 6.1 venv)
 make -C Escapement/CORTEX-Mx/RP2350/Examples/pico2
 renode-test emulation/renode/escapement_pico2.robot
 make -C ...pico2 ARCH=riscv [KERNEL=SOFT]     # the same on its Hazard3 cores, in
                                               # SRAM, into build-riscv/ (docs/riscv.md);
                                               # pico2_check, _uart, _soak, _latency and
                                               # soak.py know such an image
+make -C ...pico2 KERNEL=PA [POWER=] [SLEEP_SPEED=0]   # DVFS at 12, 75 and 150 MHz, the
+                                              # core at 1.10 V; the examples the Pico
+                                              # builds under it, and BenchDVFSPico2
+renode-test --variable KERNEL:PA emulation/renode/escapement_pico2.robot
+PROBE=probe3 tools/pico2_check.py DIR --only BenchDVFSPico2   # the driver's times
 PROBE=probe3 tools/pico2_latency.py ELF...    # LatencyPico2: alarm to task, in cycles;
                                               # SuspendPico2: a suspension, in cycles
 OPENOCD=~/opt/openocd-rpi/bin/openocd PROBE=probe3 tools/pico2_check.py DIR   # on the UNO Q:

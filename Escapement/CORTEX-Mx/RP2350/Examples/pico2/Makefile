@@ -78,10 +78,23 @@ endif
 # Build variants, which the CI also runs:
 #   make SCHEDULER=DEADLINE_MONOTONIC_SCHEDULING    the other scheduling algorithm
 #   make KERNEL=SOFT                                the soft real-time kernel
+#   make KERNEL=PA                                  the power-aware kernel, Arm cores
+#   make KERNEL=PA POWER=DRA                        another power-management policy
 # Also: make TRACE=1, a trace of the scheduling in RAM (not built by the CI).
-# The power-aware kernel is not ported yet.
+# The power-aware kernel is not ported to the Hazard3 cores yet (#23).
+ifeq ($(ARCH)$(KERNEL),riscvPA)
+   $(error ARCH=riscv does not take KERNEL=PA: the power-aware kernel is not ported to \
+           the Hazard3 cores yet (issue #23))
+endif
+# Under it, only the examples the Pico has: SLEEP_GATE is IdlePico2's, DEEP, RUN, RUN_VSEL
+# and PHASE_PERIODS SleepPico2's, neither of which it builds.
 ifeq ($(KERNEL),PA)
-   $(error the power-aware kernel is not ported to the RP2350 yet)
+   PA_NOT = $(strip $(foreach o,SLEEP_GATE DEEP RUN RUN_VSEL PHASE_PERIODS, \
+              $(if $($(o)),$(o)=$($(o)))))
+   ifneq ($(PA_NOT),)
+      $(error KERNEL=PA does not take $(PA_NOT): it builds neither IdlePico2 nor \
+              SleepPico2, the images these options are for)
+   endif
 endif
 ifdef SCHEDULER
    CFLAGS += -DSCHEDULER_REAL_TIME_MODE=$(SCHEDULER)
@@ -90,6 +103,29 @@ endif
 ifeq ($(KERNEL),SOFT)
    CFLAGS += -DESCAPEMENT_VERSION_SOFT
    AFLAGS += -DESCAPEMENT_VERSION_SOFT
+endif
+ifeq ($(KERNEL),PA)
+   CFLAGS += -DESCAPEMENT_VERSION_HARD_PA
+   AFLAGS += -DESCAPEMENT_VERSION_HARD_PA
+endif
+# make KERNEL=PA POWER=DRA picks another power-management policy than OTE: DRA or DR_OTE,
+# which impose EDF*, or DM_SLACK, which imposes deadline-monotonic scheduling; another
+# SCHEDULER is refused with them (Options.mk, #96).
+ifdef POWER
+   CFLAGS += -DPOWER_MANAGEMENT=$(POWER)
+endif
+# make KERNEL=PA SLEEP_SPEED=0 lets the idle task sleep at 12 MHz rather than 150.
+ifdef SLEEP_SPEED
+   ifneq ($(KERNEL),PA)
+      $(error SLEEP_SPEED=$(SLEEP_SPEED) is not an option of $(if $(KERNEL),KERNEL=$(KERNEL),the \
+              hard kernel): give KERNEL=PA)
+   endif
+   # A point the port does not have was taken, and the idle task slept at whatever point
+   # the last task left.
+   ifneq ($(words $(SLEEP_SPEED))$(filter-out 0 1 2,$(SLEEP_SPEED)),1)
+      $(error SLEEP_SPEED=$(SLEEP_SPEED) is not an operating point of this port: give 0, 1 or 2 (12, 75, 150 MHz))
+   endif
+   CFLAGS += -DOS_SLEEP_SPEED=$(SLEEP_SPEED)
 endif
 # make FLASH=1 links the same examples into the flash, in build-flash/, for the bootrom to
 # boot them (RP2350_FLASH.ld, Escapement_ImageDef.S; tools/pico2_flash.sh writes them).
@@ -145,9 +181,9 @@ ifdef PHASE_PERIODS
 endif
 
 # The options taken here; any other is refused (CORTEX-Mx/Options.mk, #86).
-OPTIONS = ARCH DEEP FLASH KERNEL LIVE PHASE_PERIODS RUN RUN_VSEL SCHEDULER SLEEP_GATE \
-          TRACE WCET
-KERNELS = SOFT
+OPTIONS = ARCH DEEP FLASH KERNEL LIVE PHASE_PERIODS POWER RUN RUN_VSEL SCHEDULER \
+          SLEEP_GATE SLEEP_SPEED TRACE WCET
+KERNELS = SOFT PA
 ARCHS = riscv
 include ../../../Options.mk
 
@@ -198,7 +234,14 @@ else
    endif
 endif
 
-ifeq ($(ARCH),riscv)
+# Under KERNEL=PA, the examples the Pico builds under it, and BenchDVFSPico2. The others
+# are this chip's own, written for the hard and the soft kernel.
+ifeq ($(KERNEL),PA)
+all: $(B)/TaskLEDPico2.elf $(B)/UARTEchoPico2.elf $(B)/UARTSendersPico2.elf \
+     $(B)/TaskWrapPico2.elf $(B)/TestTimerEventPico2.elf $(B)/FourSlotCoresPico2.elf \
+     $(B)/IPCPico2.elf $(B)/SoakPico2.elf $(B)/StackGuardPico2.elf $(B)/SuspendPico2.elf \
+     $(B)/BenchDVFSPico2.elf
+else ifeq ($(ARCH),riscv)
 all: $(B)/TaskLEDPico2.elf $(B)/UARTEchoPico2.elf $(B)/TestTimerEventPico2.elf \
      $(B)/FourSlotCoresPico2.elf $(B)/ThreeSlotCoresPico2.elf $(B)/TaskWrapPico2.elf \
      $(B)/FIFOCoresPico2.elf $(B)/IPCPico2.elf $(B)/SoakPico2.elf $(B)/LitmusPico2.elf \
@@ -224,10 +267,18 @@ endif
 clean:
 	rm -f $(B)/*.o $(B)/*.elf $(B)/*.bin $(B)/*.d
 
+# Under KERNEL=PA, those of its examples only: ThreeSlotCoresPico2, FIFOCoresPico2 and
+# LitmusPico2 are not written for it.
+ifeq ($(KERNEL),PA)
+bin: all $(B)/TaskLEDPico2.bin $(B)/UARTEchoPico2.bin $(B)/TestTimerEventPico2.bin \
+     $(B)/FourSlotCoresPico2.bin $(B)/TaskWrapPico2.bin $(B)/IPCPico2.bin \
+     $(B)/SoakPico2.bin $(B)/UARTSendersPico2.bin
+else
 bin: all $(B)/TaskLEDPico2.bin $(B)/UARTEchoPico2.bin $(B)/TestTimerEventPico2.bin \
      $(B)/FourSlotCoresPico2.bin $(B)/ThreeSlotCoresPico2.bin $(B)/TaskWrapPico2.bin \
      $(B)/FIFOCoresPico2.bin $(B)/IPCPico2.bin $(B)/SoakPico2.bin $(B)/LitmusPico2.bin \
      $(B)/UARTSendersPico2.bin
+endif
 
 $(B)/%.bin : $(B)/%.elf
 	$(OBJCOPY) -O binary $< $@
@@ -317,6 +368,8 @@ $(B)/LitmusPico2.o : LitmusPico2.c
 	$(CC) $(CFLAGS) $(INCLUDE_ESCAPEMENT) -o $@ $<
 $(B)/SleepPico2.o : SleepPico2.c
 	$(CC) $(CFLAGS) $(INCLUDE_ESCAPEMENT) -o $@ $<
+$(B)/BenchDVFSPico2.o : BenchDVFSPico2.c
+	$(CC) $(CFLAGS) $(INCLUDE_ESCAPEMENT) -o $@ $<
 $(B)/IdlePico2.o : IdlePico2.c
 	$(CC) $(CFLAGS) $(INCLUDE_ESCAPEMENT) -o $@ $<
 $(B)/Escapement_SleepGate.o : ../../Escapement_SleepGate.c
@@ -369,6 +422,11 @@ $(B)/SleepPico2.elf : $(COMMON) $(B)/SleepPico2.o
 	$(CC) $(LDFLAGS) -o $@ $(COMMON) $(B)/SleepPico2.o -T$(LINKERFILE) -lgcc
 $(B)/IdlePico2.elf : $(COMMON) $(SLEEPGATE) $(B)/Escapement_TimerEvent.o $(B)/IdlePico2.o
 	$(CC) $(LDFLAGS) -o $@ $(COMMON) $(SLEEPGATE) $(B)/Escapement_TimerEvent.o $(B)/IdlePico2.o -T$(LINKERFILE) -lgcc
+
+# BenchDVFSPico2: the changes of operating point of the DVFS driver, timed, which only the
+# power-aware kernel builds (BenchDVFSPico2.c).
+$(B)/BenchDVFSPico2.elf : $(COMMON) $(B)/BenchDVFSPico2.o
+	$(CC) $(LDFLAGS) -o $@ $(COMMON) $(B)/BenchDVFSPico2.o -T$(LINKERFILE) -lgcc
 
 # The .d files produced by -MMD list the headers of each object: without them, a change
 # to Escapement_Config.h triggers no rebuild at all and the next test runs against a

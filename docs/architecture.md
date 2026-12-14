@@ -43,10 +43,10 @@ make KERNEL=SOFT                               # soft kernel, earliest deadline 
 make KERNEL=SOFT SCHEDULER=DEADLINE_MONOTONIC_SCHEDULING
 ```
 
-On the Pico and the NUCLEO-U385RG-Q, `make KERNEL=PA` also builds the power-aware
-kernel. On the Pico, `make KERNEL=PA UNDERVOLT=1` builds it to run below the specified
-core voltage. That build is for the measurement bench only (`power-aware.md`). No other
-port has the power-aware kernel.
+On the Pico, the NUCLEO-U385RG-Q and the Pico 2's Arm cores, `make KERNEL=PA` also
+builds the power-aware kernel. On the Pico, `make KERNEL=PA UNDERVOLT=1` builds it to
+run below the specified core voltage. That build is for the measurement bench only
+(`power-aware.md`). No other port has the power-aware kernel.
 
 ## Synchronisation
 
@@ -177,7 +177,7 @@ The hardware spinlocks of the SIO were no alternative. They are unreliable on th
 | Chip, board | Core, clock | Kernels | Checked on its board |
 |---|---|---|---|
 | RP2040, Raspberry Pi Pico | Cortex-M0+, 125 MHz | hard, soft, power-aware | yes |
-| RP2350, Raspberry Pi Pico 2 | Cortex-M33, 150 MHz | hard, soft | since 2026-09-28 |
+| RP2350, Raspberry Pi Pico 2 | Cortex-M33, 150 MHz | hard, soft, power-aware | since 2026-09-28 |
 | RP2350, Raspberry Pi Pico 2 | Hazard3 (RISC-V), 150 MHz | hard, soft | since 2026-11-06 |
 | STM32U585, Arduino UNO Q | Cortex-M33, 160 MHz | hard, soft | since 2026-09-26 |
 | STM32U385, NUCLEO-U385RG-Q | Cortex-M33, 96 MHz | hard, soft, power-aware | since 2026-10-10 |
@@ -212,9 +212,10 @@ checks them. Each is described below.
   board only. Renode shows that the examples it runs schedule, not that the clocks are
   programmed right. A Pico 2 showed the clocks right on 2026-09-28, and the bench checks
   them. Its clocks, the periods on a frequency counter, the UART and the 2^30 wrap on
-  the board are in `rp2040.md`, "The Pico 2 on the board". The power-aware kernel is not
-  ported. The same port runs on the RP2350's Hazard3 RISC-V cores, through the layer
-  under `Escapement/RISC-V/` (`riscv.md`).
+  the board are in `rp2040.md`, "The Pico 2 on the board". The power-aware kernel runs
+  on the Arm cores since 2026-12-14, not on the Hazard3 (`power-aware.md`, "The
+  RP2350's driver"). The same port runs on the RP2350's Hazard3 RISC-V cores, through
+  the layer under `Escapement/RISC-V/` (`riscv.md`).
 - **STM32U5** (the STM32U585 of the Arduino UNO Q): Cortex-M33, port under
   `Escapement/CORTEX-Mx/STM32U5/`. It was written anew on 2026-09-25, after the model of
   the RP2350 port. The clocks run at 160 MHz from the board's 16 MHz crystal. TIM2

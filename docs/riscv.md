@@ -79,8 +79,9 @@ keeps the base.
 
 The images run from SRAM only. `FLASH`, `TRACE`, `WCET`, `LIVE` and `SLEEP_GATE` are
 refused under `ARCH=riscv`. So are `DEEP`, `RUN`, `RUN_VSEL` and `PHASE_PERIODS`, which
-only `SleepPico2` reads, an image `ARCH=riscv` does not build (#90). The power-aware
-kernel is not ported to either pair of cores (#23).
+only `SleepPico2` reads, an image `ARCH=riscv` does not build (#90). So is `KERNEL=PA`:
+the power-aware kernel runs on the Arm cores since 2026-12-14, not yet on the Hazard3
+(#23).
 
 The CI builds the four variants with Ubuntu's GCC 14.2, and checks that a rebuild gives
 the same bytes (job `riscv`). Homebrew publishes no `riscv64-elf-gcc` for Linux.
@@ -177,10 +178,21 @@ DWT's CYCCNT on the Cortex-M33, `mcycle` on the Hazard3. It is built with
 | `LatencyPico2`, one task | 230 | 231 |
 
 These figures and those with the counters below come from before #154, which changed how
-a round closes; the Pico 2 has not been measured since. The rounds cost the same within
-3 %. The timer read 1.28 µs and 2.17 µs for the same rounds of `TaskLEDPico2`. The timer
-counts whole microseconds, and the round falls at a different phase against them on each
-core (#76).
+a round closes. The rounds cost the same within 3 %. The timer read 1.28 µs and 2.17
+µs for the same rounds of `TaskLEDPico2`. The timer counts whole microseconds, and the
+round falls at a different phase against them on each core (#76).
+
+On 2026-12-14, after #154, on the Cortex-M33 alone, 10 s of `TaskLEDPico2` under the
+hard kernel and under the power-aware one. A first run on 2026-12-09, on a base before
+release 0.2, gave the same but for 306.4 cycles under the hard kernel:
+
+| Kernel | Cortex-M33 |
+|---|---:|
+| hard, EDF | 306.3 cycles (min 271, max 937) |
+| power-aware, OTE | 367.0 cycles (min 331, max 1,009) |
+
+The power-aware kernel costs 61 cycles more a round. The Hazard3 has no power-aware
+kernel yet (#23), and was not measured again.
 
 **From the alarm to the task.** `LatencyPico2` counts the cycles from the alarm of an
 arrival to the first instruction of its task. Its idle task stores the cycle counter in

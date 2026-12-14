@@ -423,6 +423,13 @@ the CI built their images (`pico2_riscv` in the artifact, `docs/riscv.md`). The 
 tools load them: they know a RISC-V image by its ELF header. That part took 80 s more on
 2026-11-07.
 
+Last, when the CI built them (`pico2_pa` in the artifact, #23), the script runs three of
+these examples under the power-aware kernel, on the Arm cores: the 4-slot buffer,
+`IPCPico2` and the endurance test. With them, `BenchDVFSPico2` times each change of
+speed of the DVFS driver. Each change must take 1 µs at least, and at most about a
+quarter more than its mean of 2026-12-14 (`tools/pico2_check.py`). The wake-up path
+must stay shorter than the general change from the same speed.
+
 ### A long run on a NUCLEO-U575ZI-Q
 
 The checks of each commit interrupt the long run on the UNO Q. A NUCLEO-U575ZI-Q plugged

@@ -13,6 +13,12 @@
 ** frequency of the RP2350, which its core voltage after reset, 1.10 V, supports. The
 ** reference and peripheral clocks stay on the crystal.
 **
+** The power-aware variant moves the system clock between three operating points, as on
+** the RP2040. The voltage stays at 1.10 V at every point, and the driver changes the
+** frequency alone: the datasheet warns that the chip might not run reliably with its core
+** at another voltage than 1.1 V (6.3.2), though its operating conditions give 1.05 to
+** 1.16 V (14.9.5).
+**
 ** Platform version: RP2350 (Raspberry Pi Pico 2).
 */
 
@@ -60,6 +66,7 @@
 #define PLL_PWR_POSTDIVPD    (1u << 3)
 #define PLL_PWR_VCOPD        (1u << 5)
 #define PLL_PRIM_150MHZ      ((5u << 16) | (2u << 12))
+#define PLL_PRIM_75MHZ       ((5u << 16) | (4u << 12))
 
 /* Start-up delay of the crystal, in batches of 256 cycles: the millisecond of a 12 MHz
 ** crystal, 47, times the 6 the pico-sdk applies by default for slow-starting oscillators
@@ -138,6 +145,109 @@ void OSInitializeSystemClocks(void)
 } /* end of OSInitializeSystemClocks */
 
 
+#ifdef ESCAPEMENT_VERSION_HARD_PA
+
+/* The core's regulator in POWMAN: VSEL in 50 mV steps from 0.55 V, 11 for 1.10 V. Its
+** register is written with the key of POWMAN, once VREG_CTRL has unlocked it (RP2350
+** datasheet, POWMAN; pico-sdk, hardware/regs/powman.h). */
+#define POWMAN_VREG_CTRL_SET *((volatile UINT32 *)(0x40100000 + 0x2000 + 0x04))
+#define POWMAN_VREG          *((volatile UINT32 *)(0x40100000 + 0x0C))
+#define POWMAN_KEY           0x5AFE0000u
+#define VREG_UNLOCK          (1u << 13)
+#define VREG_UPDATING        (1u << 15)
+#define VREG_VSEL_MASK       (0x1Fu << 4)
+#define VSEL_1_10V           11u
+
+/* Work done at each operating point relative to the fastest, times 256, the fastest left
+** out. Rounded down, so that the kernel never credits a task with more work than it did. */
+const UINT8 _OSSlowdownRatios[] = {20,    /*  12 / 150 * 256 = 20.48 */
+                                   128};  /*  75 / 150 * 256 = 128   */
+
+static UINT8 CurrentSpeed = OS_MAX_SPEED;
+
+static void SetSystemClock(UINT8 speed);
+
+
+/* OSInitProcessorSpeed: Sets the core voltage to 1.10 V, that of every operating point.
+** It is the value after reset, but an image run before may have left another: SleepPico2
+** built with RUN_VSEL=9 leaves 1.00 V. */
+void OSInitProcessorSpeed(void)
+{
+  POWMAN_VREG_CTRL_SET = POWMAN_KEY | VREG_UNLOCK;
+  while (POWMAN_VREG & VREG_UPDATING);
+  POWMAN_VREG = POWMAN_KEY | (POWMAN_VREG & ~VREG_VSEL_MASK & 0xFFFFu) | (VSEL_1_10V << 4);
+  while (POWMAN_VREG & VREG_UPDATING);
+  CurrentSpeed = OS_MAX_SPEED;
+} /* end of OSInitProcessorSpeed */
+
+
+UINT8 OSGetProcessorSpeed(void)
+{
+  return CurrentSpeed;
+} /* end of OSGetProcessorSpeed */
+
+
+/* OSSetProcessorSpeed: Moves to another operating point. The kernel calls it from tasks
+** and from the timer handler alike, so the change is done with interrupts masked. There
+** is no lock of the PLL to wait for: it keeps running at 1500 MHz. */
+void OSSetProcessorSpeed(UINT8 speed)
+{
+  UINT32 primask = _OSMaskInterrupts();
+  if (speed != CurrentSpeed && speed <= OS_MAX_SPEED) {
+     OSTrace(OS_TRACE_SPEED,speed,CurrentSpeed);
+     SetSystemClock(speed);
+     CurrentSpeed = speed;
+  }
+  _OSRestoreInterrupts(primask);
+} /* end of OSSetProcessorSpeed */
+
+
+/* _OSRaiseSpeedOnWake: OSSetProcessorSpeed(OS_MAX_SPEED) for the interrupt that wakes the
+** idle task, everything of which runs at the sleep speed: only the tests the way up
+** needs, and from 12 MHz no parking of clk_sys on the reference, where it already is. The
+** flag of the idle task is tested and cleared with interrupts masked, so that an
+** interrupt of higher priority arriving meanwhile raises the speed itself rather than run
+** slow. */
+void _OSRaiseSpeedOnWake(void)
+{
+  UINT32 primask = _OSMaskInterrupts();
+  if (_OSIdleAsleep) {
+     _OSIdleAsleep = FALSE;
+     if (CurrentSpeed != OS_MAX_SPEED) {
+        OSTrace(OS_TRACE_SPEED,OS_MAX_SPEED,CurrentSpeed);
+        if (CurrentSpeed == OS_12MHZ_SPEED) {
+           /* clk_sys runs from the reference, with the PLL already its auxiliary source. */
+           PLL_PRIM = PLL_PRIM_150MHZ;
+           CLK_SYS_CTRL = CLK_SYS_AUXSRC_PLL | CLK_SYS_SRC_AUX;
+           while ((CLK_SYS_SELECTED & (1u << CLK_SYS_SRC_AUX)) == 0);
+        }
+        else
+           SetSystemClock(OS_MAX_SPEED);
+        CurrentSpeed = OS_MAX_SPEED;
+     }
+  }
+  _OSRestoreInterrupts(primask);
+} /* end of _OSRaiseSpeedOnWake */
+
+
+/* SetSystemClock: The PLL keeps running at 1500 MHz. clk_sys is parked on clk_ref, which
+** already is the 12 MHz operating point, then for the others the post divider is changed
+** while nothing uses it and the auxiliary source taken back, glitchlessly both ways, as
+** on the RP2040. */
+static void SetSystemClock(UINT8 speed)
+{
+  CLK_SYS_CTRL = CLK_SYS_AUXSRC_PLL | CLK_SYS_SRC_REF;
+  while ((CLK_SYS_SELECTED & (1u << CLK_SYS_SRC_REF)) == 0);
+  if (speed == OS_12MHZ_SPEED)
+     return;
+  PLL_PRIM = (speed == OS_75MHZ_SPEED) ? PLL_PRIM_75MHZ : PLL_PRIM_150MHZ;
+  CLK_SYS_CTRL = CLK_SYS_AUXSRC_PLL | CLK_SYS_SRC_AUX;
+  while ((CLK_SYS_SELECTED & (1u << CLK_SYS_SRC_AUX)) == 0);
+} /* end of SetSystemClock */
+
+#endif /* ESCAPEMENT_VERSION_HARD_PA */
+
+
 /* _OSLowerSystemClock: clk_sys onto clk_ref, the crystal, through the glitchless mux, the
 ** auxiliary one left on the PLL, then PLL_SYS powered down, its dividers kept. SLEEP with
 ** PLL_SYS running drew 4.5 mA on the Pico 2 at 5 V, 2.0 with it stopped (SleepPico2,
@@ -150,13 +260,18 @@ void _OSLowerSystemClock(void)
 } /* end of _OSLowerSystemClock */
 
 
-/* _OSRaiseSystemClock: PLL_SYS powered up on the dividers OSInitializeSystemClocks set,
-** its lock awaited before its post-dividers, then clk_sys back onto it. */
+/* _OSRaiseSystemClock: PLL_SYS powered up on the dividers it had, its lock awaited before
+** its post-dividers, then clk_sys back onto it, but left on the reference at the
+** power-aware kernel's 12 MHz point, which runs from it. */
 void _OSRaiseSystemClock(void)
 {
   PLL_PWR &= ~(PLL_PWR_PD | PLL_PWR_VCOPD);
   while ((PLL_CS & PLL_CS_LOCK) == 0);
   PLL_PWR &= ~PLL_PWR_POSTDIVPD;
+  #ifdef ESCAPEMENT_VERSION_HARD_PA
+     if (CurrentSpeed == OS_12MHZ_SPEED)
+        return;
+  #endif
   CLK_SYS_CTRL = CLK_SYS_AUXSRC_PLL | CLK_SYS_SRC_AUX;
   while ((CLK_SYS_SELECTED & (1u << CLK_SYS_SRC_AUX)) == 0);
 } /* end of _OSRaiseSystemClock */

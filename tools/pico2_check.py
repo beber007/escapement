@@ -20,6 +20,10 @@ the emulator sees (SCs failed, reservations cleared, helpers entered on another 
 are left out; the tests of the outputs need a witness on the pins, and those of the UART
 are tools/pico2_uart.py's.
 
+BenchDVFSPico2 (make KERNEL=PA), which times each change of speed of the DVFS driver, is
+run only when --only names it, as the board check does for the power-aware kernel's
+images: it prints the mean of each change, in microseconds.
+
 An image built for the Hazard3 cores (make ARCH=riscv, issue #77), known by its ELF
 header, is loaded from the Arm side and booted by the bootrom: a RAM image boot, asked
 for through the watchdog's scratch registers (RP2350 datasheet, the bootrom's watchdog
@@ -239,12 +243,43 @@ def litmus(r, overlap_needed=True):
     return checks
 
 
+DVFS_REPS = 10000   # BENCH_REPS of BenchDVFSPico2.c
+DVFS_ROWS = ["12 -> 150 MHz", "150 -> 12 MHz", "75 -> 150 MHz", "150 -> 75 MHz",
+             "12 -> 75 MHz", "75 -> 12 MHz",
+             "two reads at 12 MHz", "two reads at 75 MHz", "two reads at 150 MHz",
+             "wake from 12 MHz", "wake from 75 MHz"]
+
+
+# The most each change may take, in microseconds: the means of 2026-12-14
+# (docs/power-aware.md, "The RP2350's driver"),
+# two reads of the counter included, and about a quarter more, rounded up to the
+# microsecond, as board_ci.sh allows the Pico. None for the reads of the counter.
+DVFS_MOST = [6, 3, 5, 4, 6, 3, None, None, None, 5, 4]
+
+
+def dvfs(r):
+    """BenchDVFSPico2: Done, then the sums of each change over DVFS_REPS, two reads of
+    the counter included. Each change takes a microsecond at least, or it was not timed,
+    and at most DVFS_MOST; the wake-up path, which exists to be the shorter one, must
+    stay shorter than the general one from the same speed."""
+    us = [s / DVFS_REPS for s in r[1:]]
+    checks = [(r[0] == 1, f"done {r[0]}")]
+    checks += [(most is None or 1 <= us[k] <= most,
+                f"{DVFS_ROWS[k]}: {us[k]:.2f} us" + (f" (at most {most})" if most else ""))
+               for k, most in enumerate(DVFS_MOST)]
+    checks.append((us[9] < us[0] and us[10] < us[2],
+                   "the wake-up path shorter than the general one"))
+    return checks
+
+
 TESTS = [("FourSlotCoresPico2", 10, 10, lambda r: slot_buffer(r, "4-slot")),
          ("ThreeSlotCoresPico2", 10, 10, lambda r: slot_buffer(r, "3-slot")),
          ("FIFOCoresPico2", 3, 18, fifo_cores),
          ("IPCPico2", 5, 10, ipc),
          ("SoakPico2", 5, 19, soak),
          ("LitmusPico2", 20, 31, litmus)]
+# Run only when --only names it.
+ON_DEMAND = [("BenchDVFSPico2", 5, 12, dvfs)]
 
 
 def main():
@@ -256,7 +291,12 @@ def main():
 
     failed = 0
     build = args.build or (EXAMPLES + "-flash" if args.flash else EXAMPLES)
-    tests = [t for t in TESTS if not args.only or t[0] in args.only]
+    known = [t[0] for t in TESTS + ON_DEMAND]
+    unknown = [name for name in args.only or [] if name not in known]
+    if unknown:
+        sys.exit(f"no test {', '.join(unknown)}: --only takes {', '.join(known)}")
+    tests = TESTS if not args.only else \
+        [t for t in TESTS + ON_DEMAND if t[0] in args.only]
     missing = [t[0] for t in tests
                if not os.path.exists(os.path.join(build, t[0] + ".elf"))]
     if missing:

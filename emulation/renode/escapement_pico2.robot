@@ -22,6 +22,11 @@ Resource                      ${RENODEKEYWORDS}
 ${EXAMPLE}                    ${CURDIR}/../../Escapement/CORTEX-Mx/RP2350/Examples/pico2
 ${SLEEP_GATE}                 ${EMPTY}
 ${MONITOR}                    p = r'${CURDIR}'; import sys; p in sys.path or sys.path.insert(0, p); import rp2350_exclusive_monitor as m
+${CHECK}                      p = r'${CURDIR}'; import sys; p in sys.path or sys.path.insert(0, p); import rp2350_dvfs_check as c
+# How the examples were built, given by renode-test --variable: KERNEL:PA for make
+# KERNEL=PA, and POWER:DRA for make KERNEL=PA POWER=DRA, likewise for the other policies.
+${KERNEL}                     HARD
+${POWER}                      OTE
 
 *** Keywords ***
 Load Escapement
@@ -58,6 +63,12 @@ Play The Exclusive Monitor Of The RP2350
         Execute Command       sysbus.${cpu} AddHookAtInterruptBegin "${MONITOR}; m.exception(self)"
     END
 
+Check The DVFS Driver
+    [Documentation]           Hooks the writes to POWMAN's VREG and to CLK_SYS_CTRL to
+    ...                       rp2350_dvfs_check.py.
+    Execute Command           sysbus AddWatchpointHook 0x4010000C DoubleWord Write "${CHECK}; c.on_vreg(self, value)"
+    Execute Command           sysbus AddWatchpointHook 0x4001003C DoubleWord Write "${CHECK}; c.on_clk_sys_ctrl(self, value)"
+
 Monitor Count
     [Documentation]           One of the counts rp2350_exclusive_monitor.py keeps.
     [Arguments]               ${key}
@@ -82,7 +93,8 @@ The sleep gate releases the timer the bootrom left in reset
     ...                       (#165). Its task of period 100 ms and its timer event 40 ms on
     ...                       must then run. Skipped on an image built without the gate,
     ...                       but failed when run with --variable SLEEP_GATE:1, as the CI's
-    ...                       variant built for it does.
+    ...                       variant built for it does. Not built under KERNEL=PA.
+    Skip If                   '${KERNEL}' == 'PA'  not built under KERNEL=PA
     Load Escapement           IdlePico2
     ${found}  ${_}=           Run Keyword And Ignore Error  Execute Command  sysbus GetSymbolAddress "OSInitSleepGate"
     IF  $found != "PASS" and '${SLEEP_GATE}' == '1'
@@ -236,7 +248,8 @@ The 4-slot buffer crosses between the two cores
     ...                       millisecond. Renode runs the two cores by turns, finely enough
     ...                       for the plain array to tear: in 200 ms of emulated time no read
     ...                       of the buffer may mix two records or go backwards, and the plain
-    ...                       array, the negative control, must tear at least once.
+    ...                       array, the negative control, must tear at least once. Under
+    ...                       KERNEL=PA the reader runs every 2 ms, so half as many reads.
     Load Escapement           FourSlotCoresPico2
 
     Execute Command           emulation RunFor "0.2"
@@ -249,7 +262,8 @@ The 4-slot buffer crosses between the two cores
     ${backwards}=             Read Word  ${results + 12}
     ${plain_torn}=            Read Word  ${results + 24}
     Should Be True            ${written} > 1000
-    Should Be True            ${reads} > 5000
+    ${least}=                 Set Variable If  '${KERNEL}' == 'PA'  2500  5000
+    Should Be True            ${reads} > ${least}
     Should Be Equal As Integers  ${torn}  0
     Should Be Equal As Integers  ${backwards}  0
     Should Be True            ${plain_torn} > 0
@@ -267,6 +281,7 @@ The 3-slot buffer crosses between the two cores
     ...                       other core between an LL and its SC are the model's
     ...                       (test/model/threeslot.py): Renode seldom switches cores there.
     [Timeout]                 3 minutes
+    Skip If                   '${KERNEL}' == 'PA'  not built under KERNEL=PA
     Load Escapement           ThreeSlotCoresPico2
     Play The Exclusive Monitor Of The RP2350
 
@@ -427,6 +442,7 @@ The queue of Evéquoz crosses between the two cores
     ...                       failed through the other's stores: at its usual slice the two
     ...                       cores never overlap in the queue.
     [Timeout]                 3 minutes
+    Skip If                   '${KERNEL}' == 'PA'  not built under KERNEL=PA
     Load Escapement           FIFOCoresPico2
     Play The Exclusive Monitor Of The RP2350
     Execute Command           emulation SetGlobalQuantum "0.000001"
@@ -479,6 +495,7 @@ The litmus tests keep program order between the cores
     ...                       both orders of the two cores must show in every test, or the
     ...                       rounds proved nothing.
     [Timeout]                 3 minutes
+    Skip If                   '${KERNEL}' == 'PA'  not built under KERNEL=PA
     Load Escapement           LitmusPico2
     Execute Command           emulation SetGlobalQuantum "0.000001"
 
@@ -550,3 +567,36 @@ Tasks are created and deleted while the kernel runs
     Should Be Equal As Integers  ${ghosts}  0
     Should Be Equal As Integers  ${errors}  0
     Should Be Equal As Integers  ${blocks}  4
+
+The power-aware kernel scales the frequency
+    [Documentation]           Under the power-aware kernel the tasks of TaskLEDPico2, which
+    ...                       declare their execution times, leave the core idle most of the
+    ...                       time, and the kernel lowers the frequency whenever the deadlines
+    ...                       allow. Write hooks (rp2350_dvfs_check.py) count the switches of
+    ...                       clk_sys and the operating points of the PLL it takes, and check
+    ...                       that the core voltage stays at 1.10 V, the only one the
+    ...                       datasheet guarantees. The emulated core does not slow down with
+    ...                       clk_sys: this proves the registers are driven, not that any
+    ...                       energy is saved.
+    Skip If                   '${KERNEL}' != 'PA'  built without the power-aware kernel
+    Load Escapement           TaskLEDPico2
+    Check The DVFS Driver
+    Create Log Tester         0
+
+    Execute Command           emulation RunFor "0.1"
+
+    Should Not Be In Log      non existing peripheral at 0x40100
+    ${others}=                Read Word  0x40100104
+    Should Be Equal As Integers  ${others}  0
+    ${switches}=              Read Word  0x40100100
+    # DRA gives a task only the time left by instances of earlier deadline that have
+    # ended, and in TaskLEDPico2 nothing is left to it: it keeps the fastest speed, as on
+    # the Pico.
+    IF  '${POWER}' == 'DRA'
+        Should Be Equal As Integers  ${switches}  0
+        Pass Execution        DRA had nothing to reclaim and kept the fastest speed
+    END
+    Should Be True            ${switches} >= 100
+    # Both operating points on the PLL, 75 and 150 MHz, are taken.
+    ${speeds}=                Read Word  0x40100108
+    Should Be Equal As Integers  ${speeds}  6

@@ -96,6 +96,17 @@ mkdir -p "$OUT/pico2_riscv"
 for i in $PICO2_IMAGES; do cp "$PICO2/build-riscv/$i.elf" "$OUT/pico2_riscv/"; done
 make -s -C "$PICO2" ARCH=riscv clean >/dev/null
 echo "pico2_riscv: $PICO2_IMAGES (ARCH=riscv)"
+# Under the power-aware kernel, on its Arm cores (#23): three of those examples, and
+# BenchDVFSPico2, which times each change of speed.
+PICO2_PA_IMAGES="FourSlotCoresPico2 IPCPico2 SoakPico2 BenchDVFSPico2"
+make -s -C "$PICO2" KERNEL=PA clean >/dev/null
+# shellcheck disable=SC2046  # one target per image
+make -s -C "$PICO2" KERNEL=PA $(for i in $PICO2_PA_IMAGES; do echo "build/$i.elf"; done) \
+    >/dev/null
+mkdir -p "$OUT/pico2_pa"
+for i in $PICO2_PA_IMAGES; do cp "$PICO2/build/$i.elf" "$OUT/pico2_pa/"; done
+make -s -C "$PICO2" clean >/dev/null
+echo "pico2_pa: $PICO2_PA_IMAGES (KERNEL=PA)"
 # Not a check: SleepU5 alternating 30 s in Stop 2 and 30 s in Sleep, for the PPK2
 # (docs/stm32u5.md), built at each commit so that it is known to build, and at hand.
 make -s -C "$U5" PHASES=30 build/SleepU5.elf >/dev/null

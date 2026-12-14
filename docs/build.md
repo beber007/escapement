@@ -78,11 +78,11 @@ are chosen on the command line (`architecture.md`):
 |---|---|---|
 | `SCHEDULER=DEADLINE_MONOTONIC_SCHEDULING` | all four | deadline-monotonic scheduling |
 | `KERNEL=SOFT` | all four | the (m,k)-firm kernel |
-| `KERNEL=PA` | `pico`, `nucleo-u385` | the power-aware kernel |
-| `SCHEDULER=EARLIEST_DEADLINE_FIRST_STAR` | `pico`, `nucleo-u385`, with `KERNEL=PA` | EDF*, which `DRA` and `DR_OTE` build |
-| `POWER=NONE`, `DRA`, `DR_OTE`, `DM_SLACK` | `pico`, `nucleo-u385`, with `KERNEL=PA` | no power management (`NONE`), or another policy than OTE, the default. `DRA` and `DR_OTE` build EDF*, and `DM_SLACK` deadline-monotonic scheduling: these three refuse another `SCHEDULER` |
+| `KERNEL=PA` | `pico`, `nucleo-u385`, `pico2` (not with `ARCH=riscv`) | the power-aware kernel |
+| `SCHEDULER=EARLIEST_DEADLINE_FIRST_STAR` | `pico`, `nucleo-u385`, `pico2`, with `KERNEL=PA` | EDF*, which `DRA` and `DR_OTE` build |
+| `POWER=NONE`, `DRA`, `DR_OTE`, `DM_SLACK` | `pico`, `nucleo-u385`, `pico2`, with `KERNEL=PA` | no power management (`NONE`), or another policy than OTE, the default. `DRA` and `DR_OTE` build EDF*, and `DM_SLACK` deadline-monotonic scheduling: these three refuse another `SCHEDULER` |
 | `UNDERVOLT=1` | `pico`, with `KERNEL=PA` | below the specified core voltage, bench only |
-| `SLEEP_SPEED=0` | `pico`, `nucleo-u385`, with `KERNEL=PA` | the idle task's WFI at the slowest point, 12 MHz on the Pico, 48 on the U3 |
+| `SLEEP_SPEED=0` | `pico`, `nucleo-u385`, `pico2`, with `KERNEL=PA` | the idle task's WFI at the slowest point, 12 MHz on the Pico and the Pico 2, 48 on the U3; another point of the port by its number, any other value refused |
 | `MHZ=` | `nucleo-u575`, `nucleo-u385` | another system clock (80, 40 or 16 MHz on the U575 rather than 160, 48, 24 or 12 on the U385 rather than 96), not with `KERNEL=PA` |
 | `FLASH=1` | all four, not with `ARCH=riscv` | the images linked into the flash, in `build-flash/` |
 | `TRACE=1` | `pico`, `pico2`, `uno-q`, `nucleo-u385`, not with `ARCH=riscv` | a scheduling trace in RAM, not built by the CI |

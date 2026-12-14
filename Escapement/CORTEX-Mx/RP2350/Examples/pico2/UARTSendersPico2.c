@@ -44,12 +44,18 @@ int main(void)
      VTOR = (UINT32)CortexMxVectorTable;
   #endif
   OSInitializeSystemClocks();
+  #if defined(ESCAPEMENT_VERSION_HARD_PA)
+     OSInitProcessorSpeed();
+  #endif
   Results.Marker = MARKER;
   if (!OSInitUART(NB_NODE,NODE_SIZE,NULL,OS_IO_UART0))
      while (TRUE);
   #if defined(ESCAPEMENT_VERSION_SOFT)
      OSCreateTask(ATask,7000,0,10000,10000,1,1,0,NULL);
      OSCreateTask(BTask,50,0,500,500,1,1,0,NULL);
+  #elif defined(ESCAPEMENT_VERSION_HARD_PA)
+     OSCreateTask(ATask,7000,0,10000,10000,NULL);
+     OSCreateTask(BTask,50,0,500,500,NULL);
   #else
      OSCreateTask(ATask,0,10000,10000,NULL);
      OSCreateTask(BTask,0,500,500,NULL);
