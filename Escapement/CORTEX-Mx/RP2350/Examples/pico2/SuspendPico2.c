@@ -66,10 +66,18 @@ int main(void)
   ** leaves running. */
   WATCHDOG_CTRL_CLR = WATCHDOG_ENABLE;
   OSInitializeSystemClocks();
+  #if defined(ESCAPEMENT_VERSION_HARD_PA)
+     OSInitProcessorSpeed();
+  #endif
   Event = OSCreateEventDescriptor();
   #if defined(ESCAPEMENT_VERSION_SOFT)
      OSCreateTask(SignalTask,0,0,1000,1000,1,1,0,NULL);
      OSCreateSynchronousTask(SuspendTask,0,100,0,Event,NULL);
+  #elif defined(ESCAPEMENT_VERSION_HARD_PA)
+     /* Its speed changes as the policy decides: the hard kernel's figure is the one to
+     ** compare. */
+     OSCreateTask(SignalTask,50,0,1000,1000,NULL);
+     OSCreateSynchronousTask(SuspendTask,20,100,52,Event,NULL);
   #else
      OSCreateTask(SignalTask,0,1000,1000,NULL);
      OSCreateSynchronousTask(SuspendTask,100,Event,NULL);

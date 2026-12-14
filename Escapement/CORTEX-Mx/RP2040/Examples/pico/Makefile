@@ -71,6 +71,15 @@ ifdef POWER
 endif
 # make KERNEL=PA SLEEP_SPEED=0 lets the idle task sleep at 12 MHz rather than 125.
 ifdef SLEEP_SPEED
+   ifneq ($(KERNEL),PA)
+      $(error SLEEP_SPEED=$(SLEEP_SPEED) is not an option of $(if $(KERNEL),KERNEL=$(KERNEL),the \
+              hard kernel): give KERNEL=PA)
+   endif
+   # A point the port does not have was taken, and the idle task slept at whatever point
+   # the last task left.
+   ifneq ($(words $(SLEEP_SPEED))$(filter-out 0 1 2,$(SLEEP_SPEED)),1)
+      $(error SLEEP_SPEED=$(SLEEP_SPEED) is not an operating point of this port: give 0, 1 or 2 (12, 50, 125 MHz))
+   endif
    CFLAGS += -DOS_SLEEP_SPEED=$(SLEEP_SPEED)
 endif
 # make SLEEP_GATE=1 has TaskLEDPico and TestTimerEventPico sleep in SLEEP, every clock

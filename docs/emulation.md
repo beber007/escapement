@@ -9,7 +9,7 @@ It says nothing of energy: the board and an instrument decide that.
 | Chip | Platform | Renode | Suite, tests on 2026-10-11 | Builds in the CI |
 |---|---|---|---|---:|
 | RP2040 (Pico) | matgla/Renode_RP2040, with a fixed timer | 1.16.1, `linux-dotnet` | `escapement_pico.robot`, 12 | 11 |
-| RP2350 (Pico 2) | our own, `escapement_pico2.repl` | 1.17.0, portable | `escapement_pico2.robot`, 15 on 2026-12-10 | 9 on 2026-12-10, and 1 under GCC 14.2 |
+| RP2350 (Pico 2) | our own, `escapement_pico2.repl` | 1.17.0, portable | `escapement_pico2.robot`, 16 on 2026-12-14, the power-aware kernel's on a `KERNEL=PA` build with `--variable KERNEL:PA` | 15 on 2026-12-14, six of them the power-aware kernel's, and 1 under GCC 14.2 |
 | STM32U585 (UNO Q) | our own, `escapement_u5.repl` | 1.17.0, portable | `escapement_u5.robot`, 24 | 4 |
 | STM32U385 (NUCLEO-U385RG-Q) | our own, `escapement_u3.repl`, which checks the clock set-up and its replay after Stop 2 against RM0487 (`stm32u3.md`) | 1.17.0, portable | `escapement_u3.robot`, 30, those tagged `stop2` also at 48, 24 and 12 MHz, the whole on a `KERNEL=PA` build with `--variable KERNEL:PA` | 6 |
 

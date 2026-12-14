@@ -193,6 +193,24 @@ else:
     regs[r] = [request.Value, v ^ request.Value, v | request.Value, v & ~request.Value][(request.Offset >> 12) & 3] & 0xFFFFFFFF
 '''
 
+// POWMAN: VREG reads VSEL 11, 1.10 V, as after reset, and never busy. From 0x100, the
+// counts of rp2350_dvfs_check.py, which the hardware does not have.
+powman: Python.PythonPeripheral @ sysbus 0x40100000
+    size: 0x4000
+    initable: true
+    script: '''
+if request.IsInit:
+    regs = {0xC: 0xB0}
+    ready = {}
+elif request.IsRead:
+    r = request.Offset & 0xFFF
+    request.Value = regs.get(r, 0) | ready.get(r, 0)
+else:
+    r = request.Offset & 0xFFF
+    v = regs.get(r, 0)
+    regs[r] = [request.Value, v ^ request.Value, v | request.Value, v & ~request.Value][(request.Offset >> 12) & 3] & 0xFFFFFFFF
+'''
+
 // WATCHDOG: kept, never fires.
 watchdog: Python.PythonPeripheral @ sysbus 0x400D8000
     size: 0x4000

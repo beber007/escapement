@@ -17,7 +17,7 @@ against: `ESCAPEMENT_RELEASE`, "0.2.0", and its numbers `ESCAPEMENT_RELEASE_MAJO
 |---|---|---|---|
 | Hard | `EscapementHard.h` | `make` | every deadline met |
 | Soft | `EscapementSoft.h` | `make KERNEL=SOFT` | (m,k)-firm tasks: m deadlines met in any k instances |
-| Power-aware | `EscapementHardPA.h` | `make KERNEL=PA` (also on the NUCLEO-U385RG-Q) | hard deadlines, the speed lowered whenever they allow |
+| Power-aware | `EscapementHardPA.h` | `make KERNEL=PA` (also on the NUCLEO-U385RG-Q and the Pico 2's Arm cores) | hard deadlines, the speed lowered whenever they allow |
 
 Each kernel schedules by earliest deadline first (EDF) or by deadline-monotonic
 priorities (DM). The choice is made by `SCHEDULER_REAL_TIME_MODE` in the example's
@@ -552,7 +552,8 @@ C library: the code is built freestanding.
 ## On the Pico 2
 
 The Pico 2 takes the same calls, under `RP2350/Examples/pico2`, with its core at
-150 MHz. The power-aware kernel is not ported to it. A Pico 2 on the bench runs the six
+150 MHz. The power-aware kernel runs on its Arm cores since 2026-12-14 (`make
+KERNEL=PA`, #23), not yet on its Hazard3 cores. A Pico 2 on the bench runs the six
 examples that count in memory. It has run them on each new head of `main` since
 2026-09-28, and on each pull request from a branch of this repository since 2026-10-13.
 The periods of the two that toggle outputs were read on a frequency counter on

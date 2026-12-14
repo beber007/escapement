@@ -2,8 +2,10 @@
 
 The power-aware kernel, `EscapementHardPA`, lowers the frequency and the core voltage
 when the execution times the tasks declare leave room before the next deadline. It has
-two drivers. The RP2040's is described below. The STM32U3's has existed since 2026-10-11
-(`stm32u3.md`, "The power-aware kernel"). The kernel also runs in the host test
+three drivers. The RP2040's is described below. The STM32U3's has existed since
+2026-10-11 (`stm32u3.md`, "The power-aware kernel"). The RP2350's has existed since
+2026-12-14, on its Arm cores ("The RP2350's driver", below). The kernel also runs in the
+host test
 (`test/host`). This page says what the datasheets lead one to expect, what the bench has
 measured, and what emulation can and cannot show.
 
@@ -222,6 +224,47 @@ change, and reaches its lowest setting. The test shows that the registers are dr
 the right order. It says nothing about energy: none of the platforms used here ties the
 speed of the emulated core to its clock, and none models a supply voltage.
 
+## The RP2350's driver
+
+The RP2350's driver has existed since 2026-12-14, on the Arm cores of the Pico 2
+(`RP2350/Escapement_Processor.c`, #23). It is the RP2040's with other points:
+
+| Point | clk_sys |
+|---|---|
+| 12 MHz | the crystal, through clk_ref |
+| 75 MHz | the VCO of 1500 MHz divided by 5 and by 4 |
+| 150 MHz | the VCO divided by 5 and by 2 |
+
+The PLL keeps running at 1500 MHz. A change parks clk_sys on clk_ref, sets the post
+divider, and takes the PLL back. 37.5 MHz is not one of the points, though it saved some
+10 % on 2026-10-03, with a tenth of the processor busy and the idle task in SLEEP, where
+75 MHz saved some 5 % (`roadmap.md`, "Done"). No pair of post dividers of 1 to 7 makes
+1500 / 40: it would take the divider of clk_sys, which the driver does not use (#23).
+The core stays at 1.10 V at every point. The datasheet warns that the chip might not run
+reliably at another core voltage than 1.1 V (6.3.2), though its operating conditions
+give 1.05 to 1.16 V (14.9.5). `OSInitProcessorSpeed` still sets the regulator to 1.10 V:
+`SleepPico2` built with `RUN_VSEL=9` leaves it at 1.00 V.
+
+The changes, timed by `BenchDVFSPico2` on 2026-12-14, twice, 10,000 times each, two
+reads of the counter included; both runs gave the same means, and a first run on
+2026-12-09, on a base before release 0.2, the same within 0.01 µs:
+
+| Change | Mean |
+|---|---:|
+| 12 -> 150 MHz | 4.18 µs |
+| 150 -> 12 MHz | 1.91 µs |
+| 75 -> 150 MHz | 3.26 µs |
+| 150 -> 75 MHz | 3.19 µs |
+| 12 -> 75 MHz | 4.25 µs |
+| 75 -> 12 MHz | 2.09 µs |
+| wake from 12 MHz | 3.25 µs |
+| wake from 75 MHz | 2.85 µs |
+
+The two reads took 0.25 µs at 12 MHz, 0.04 at 75 and 0.02 at 150. The RP2040 took 3.9
+to 8.7 µs (2026-09-24). The board check `board/pico2` runs the bench at each commit,
+with bounds a quarter above these means, rounded up to the microsecond, 3 to 6 µs
+(`tools/pico2_check.py`).
+
 ## Targets weighed
 
 DVFS pays off where sleep is poor. The best low-power MCUs are therefore those where it
@@ -234,7 +277,7 @@ or its load is continuous and rules out sleeping.
 | Target | Why | Caveat |
 |---|---|---|
 | **RP2040** | Core voltage adjustable in 50 mV steps, though the datasheet only guarantees 1.05 to 1.16 V (see above). Clock programmable from a few kHz to 133 MHz. Above all, **poor sleep**: no 1 µA Stop mode, and dormant mode loses the clocks. SLEEP gates the clocks while the kernel's timer runs on. The datasheet's example gives it 0.39 mA typical, its PLLs stopped (roadmap, Done). Race-to-sleep is weak there, so DVFS has a niche. Cortex-M0+, covered by the generic layer. Measured on 2026-10-10: up to some 5 % with the idle task in WFI, nothing once it sleeps in SLEEP (above). | QSPI flash that does not follow the core voltage. The images run from SRAM, which leaves it idle, but it stays on the rail. |
-| **RP2350** | The RP2040's successor, on a board as cheap, the Pico 2. The same PLL scheme, so the clock half of the DVFS driver should largely carry over. 150 MHz. Its core regulator is a **switching** one, to be driven anew. That removes the caveat of the RP2040's linear regulator. Its Cortex-M33 is ARMv8-M, which the generic layer covers since 2026-09-24. The port exists, without a DVFS driver (`architecture.md`). | Sleep is better than on the RP2040, with a power manager, switchable domains and SRAM retention. The argument of poor sleep weakens. Measured on 2026-10-03: SLEEP 4.2 mA, DORMANT 0.36 mA, DVFS some 10 % at best (issues #23 and #6). QSPI flash as on the RP2040. Renode has no model of it: a platform of our own (`emulation.md`). |
+| **RP2350** | The RP2040's successor, on a board as cheap, the Pico 2. The same PLL scheme, so the clock half of the RP2040's DVFS driver carried over. 150 MHz. Its core regulator is a **switching** one, which removes the caveat of the RP2040's linear regulator; the driver does not move it. Its Cortex-M33 is ARMv8-M, which the generic layer covers since 2026-09-24. Its DVFS driver, since 2026-12-14, keeps the core at 1.10 V and changes the frequency alone ("The RP2350's driver", above). | Sleep is better than on the RP2040, with a power manager, switchable domains and SRAM retention. The argument of poor sleep weakens. Measured on 2026-10-03: SLEEP 4.2 mA, DORMANT 0.36 mA, DVFS some 10 % at best (issues #23 and #6). QSPI flash as on the RP2040. Renode has no model of it: a platform of our own (`emulation.md`). |
 | **Cortex-M7 (STM32H7…)** | Presumably the largest gain in absolute watts. At 400–550 MHz, switching should make up most of the budget, so V² would apply to most of it. This is not checked against a datasheet here. Typical workloads (audio, SDR, motor control) are **continuous** and cannot sleep. | Core not covered by the generic layer, which has the M0, M3, M4 and M33. |
 | **STM32L4** | Once the cheapest STM32 port: a Cortex-M4, which the generic layer covers, with wider voltage scaling than the L1. Set aside (`roadmap.md`). | Renode ships no L4 platform, so the emulation would have to be built along with the port. |
 | **STM32U5** | Four voltage ranges, a 40 nm process, less leakage than anything else here. Ported, without DVFS. | Stop 2 draws tens of µA or less, so race-to-sleep dominates. Measured on 2026-10-03: DVFS gains nothing (below). |

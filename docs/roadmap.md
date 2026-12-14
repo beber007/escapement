@@ -551,7 +551,7 @@ until then became these issues:
 | 12. Lock-free mechanisms beyond the slot buffers and the queues | #14, merged into #15 |
 | 13. The drivers, and the description of the boards | #15, #16 |
 | 14. Noticing an overrun as it happens | #17 |
-| 2 and 3. The power-aware kernel and DVFS on the RP2350 | #23, reopened on 2026-11-05 |
+| 2 and 3. The power-aware kernel and DVFS on the RP2350 | #23, reopened on 2026-11-05; the Arm cores done on 2026-12-14 |
 
 and, from "Not in 0.1", #18, #19 (done; its fuzzing dropped at the review of the open
 issues, 2026-11-29, `differential.py` already drawing the signals at random) and #20.
@@ -560,6 +560,18 @@ The items done are kept below, under Done.
 ## Done
 
 ### Issues closed
+
+- **The power-aware kernel on the Pico 2's Arm cores (#23, its first half),
+  2026-12-14.** #77 compares the RP2350's two pairs of cores, the power-aware kernel
+  included. The RP2350 now has a DVFS driver on the model of the RP2040's: 12, 75 and
+  150 MHz, the PLL kept at 1500 MHz. The core stays at 1.10 V, at which alone the
+  datasheet says the chip runs reliably (6.3.2), so the driver changes the frequency
+  alone. 37.5 MHz, which saved the most on 2026-10-03, would take the divider of
+  clk_sys: no pair of post dividers makes it. A change takes 1.9 to
+  4.3 µs on the board. A round costs 367.0 cycles under the power-aware kernel and
+  306.3 under the hard one (`riscv.md`). The board check `board/pico2` runs three
+  examples under it, and the times of the driver. Left, and #23 open for it: the Hazard3
+  cores.
 
 - **`tools/soak.py` refuses a status it cannot post (#200), 2026-12-14.** Without a
   token it posted nothing, and said nothing: the three endurance runs of 0.2 on home's

@@ -75,6 +75,9 @@ int main(void)
      VTOR = (UINT32)CortexMxVectorTable;
   #endif
   OSInitializeSystemClocks();
+  #if defined(ESCAPEMENT_VERSION_HARD_PA)
+     OSInitProcessorSpeed();
+  #endif
   RESETS_RESET &= ~(RESETS_IO_BANK0 | RESETS_PADS_BANK0);
   while ((RESETS_RESET_DONE & (RESETS_IO_BANK0 | RESETS_PADS_BANK0)) !=
          (RESETS_IO_BANK0 | RESETS_PADS_BANK0));
@@ -90,6 +93,16 @@ int main(void)
      event = OSCreateEventDescriptor();
      OSCreateSynchronousTask(ClearLed2Task,0,2000,0,event,NULL);
      OSCreateTask(SetLed2Task,0,0,10000,10000,1,1,0,event);
+  #elif defined(ESCAPEMENT_VERSION_HARD_PA)
+     /* Execution times at 150 MHz, generous. The workload of an event-driven task is its
+     ** execution time divided by the share of the processor left to it, here its delay;
+     ** the utilization of both, 20/1000 + 20/2000, is 8 in 256ths. */
+     event = OSCreateEventDescriptor();
+     OSCreateSynchronousTask(ClearLed1Task,20,1000,8,event,NULL);
+     OSCreateTask(SetLed1Task,20,0,5000,5000,event);
+     event = OSCreateEventDescriptor();
+     OSCreateSynchronousTask(ClearLed2Task,20,2000,8,event,NULL);
+     OSCreateTask(SetLed2Task,20,0,10000,10000,event);
   #else
      event = OSCreateEventDescriptor();
      OSCreateSynchronousTask(ClearLed1Task,1000,event,NULL);

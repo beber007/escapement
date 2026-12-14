@@ -149,11 +149,12 @@ SHA=$MAIN
 
 status() {   # state description [context, board/pico by default]
     # Kept for the comment on a pull request, the last of each context counting. A post
-    # that fails sets $unposted, which only skip_docs reads.
+    # that fails sets $unposted, which only skip_docs reads. GitHub refuses a description
+    # over 140 characters: it is cut there, as unoq_check.sh does.
     printf '%s\t%s\t%s\n' "${3:-board/pico}" "$1" "$2" >>"$DIR/posted"
     [ -r "$TOKEN" ] || return 0
     jq -n --arg s "$1" --arg d "$2" --arg c "${3:-board/pico}" \
-        '{state: $s, context: $c, description: $d}' |
+        '{state: $s, context: $c, description: $d[:140]}' |
     curl --silent --show-error --fail --output /dev/null -X POST \
         -H "Authorization: Bearer $(cat "$TOKEN")" -H "Accept: application/vnd.github+json" \
         --data @- "https://api.github.com/repos/$REPO/statuses/$SHA" || unposted=yes
@@ -667,7 +668,19 @@ board_pico2() {
             return 1
         fi
     fi
-    status success "slot buffers and queue across cores, IPC, endurance test, litmus tests$uart, on the CI's images$cores" \
+    # The power-aware kernel on the Arm cores, for the commits that build it (#23).
+    pa=""
+    if [ -f "$DIR/fw/pico2_pa/SoakPico2.elf" ]; then
+        pa=", power-aware and DVFS"
+        if ! (cd "$SRC" && PROBE=$PICO2_PROBE OPENOCD=$OPENOCD_RP2350 \
+                python3 tools/pico2_check.py "$DIR/fw/pico2_pa" --only FourSlotCoresPico2 \
+                IPCPico2 SoakPico2 BenchDVFSPico2); then
+            status failure "under the power-aware kernel, an example that counts in memory or the DVFS failed; see the bench's log" \
+                board/pico2
+            return 1
+        fi
+    fi
+    status success "slot buffers and queue across cores, IPC, endurance, litmus tests$uart, CI's images$cores$pa" \
         board/pico2
 }
 

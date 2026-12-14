@@ -61,6 +61,9 @@ static void ProbeTask(void *argument);
 #if defined(ESCAPEMENT_VERSION_SOFT)
    #define CreateTask(task,wcet,period,parameters) \
               OSCreateTask(task,wcet,0,period,period,1,1,0,parameters)
+#elif defined(ESCAPEMENT_VERSION_HARD_PA)
+   #define CreateTask(task,wcet,period,parameters) \
+              OSCreateTask(task,wcet,0,period,period,parameters)
 #else
    #define CreateTask(task,wcet,period,parameters) \
               OSCreateTask(task,0,period,period,parameters)
@@ -95,6 +98,9 @@ int main(void)
      VTOR = (UINT32)CortexMxVectorTable;
   #endif
   OSInitializeSystemClocks();
+  #if defined(ESCAPEMENT_VERSION_HARD_PA)
+     OSInitProcessorSpeed();
+  #endif
   RESETS_RESET &= ~(RESETS_IO_BANK0 | RESETS_PADS_BANK0);
   while ((RESETS_RESET_DONE & (RESETS_IO_BANK0 | RESETS_PADS_BANK0)) !=
          (RESETS_IO_BANK0 | RESETS_PADS_BANK0));
