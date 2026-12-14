@@ -16,13 +16,18 @@ released.
 
 ## Supported versions
 
-Each release keeps a stable branch, `release/X.Y`, that takes its fixes, tagged
-`vX.Y.Z`. A fix goes to the branch of the latest release, then to `main`.
+Each release keeps a stable branch, `release/X.Y`: until the next release, it takes
+the release's fixes, each tagged `vX.Y.Z`. A fix goes to the branch of the latest
+release, then to `main`.
 
 | Version | Fixes |
 | ------- | ----- |
-| 0.1.x (`release/0.1`) | yes |
+| 0.2.x (`release/0.2`) | yes |
+| 0.1.x (`release/0.1`) | no, since 0.2.0 |
 | `main` | yes |
+
+`release/0.1` never took a fix: the faults fixed on `main` after 0.1.0 ship with
+0.2.0 instead (#175).
 
 ## Verifying a release
 
@@ -49,8 +54,7 @@ sha256sum -c SHA256SUMS
 ```
 
 The check says which workflow, on which commit and tag, built the file. `v0.1.0` has no
-file attached, and no signature, nor will the tags of 0.1.x: `release/0.1` was made
-before the workflow.
+file attached and no signature: it was tagged before the workflow.
 
 ## Scope
 
