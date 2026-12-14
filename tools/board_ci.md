@@ -134,7 +134,7 @@ reference. `~/.config/escapement-probes`, and on the UNO Q the units under
 | Probe or port | Board | Role | Held by |
 |---|---|---|---|
 | probe1 | Pico W | the checks of each commit, `board/pico` | `board_ci.sh`, a minute of a check's 16, side by side with the others (2026-10-18) |
-| probe2 | Pico, off the bench since 2026-11-21, on home since 2026-12-10 (below) | the endurance test, `board/soak` on the UNO Q, its log alone on home; the PPK2 since 2026-10-10 (roadmap, task 9) | on home, `tools/soak.py` by hand or through `tools/endurance.sh`, under its lock; on the UNO Q, it was `escapement-soak-pico`. Its last run there, 14 days of `v0.1.0` from 2026-10-18 to 2026-11-01, counted one restart: the hub was unplugged on 2026-10-31 (#4, and the status `board/soak` of the tag `soak-pico`) |
+| probe2 | Pico, off the bench since 2026-11-21, on home since 2026-12-10 (below) | the endurance test, `board/soak` on the UNO Q; on home, `endurance/*` with a token, its log alone with `BOARD_SOAK_STATUS=none`; the PPK2 since 2026-10-10 (roadmap, task 9) | on home, `tools/soak.py` by hand or through `tools/endurance.sh`, under its lock; on the UNO Q, it was `escapement-soak-pico`. Its last run there, 14 days of `v0.1.0` from 2026-10-18 to 2026-11-01, counted one restart: the hub was unplugged on 2026-10-31 (#4, and the status `board/soak` of the tag `soak-pico`) |
 | probe3 | Pico 2, the probe's UART on GP0 and GP1 | the checks of each commit, `board/pico2`; since 2026-12-12, the endurance runs of a release (#179) | `board_ci.sh`; `tools/endurance.sh`, under its lock, while which `board_ci.sh` skips `board/pico2` |
 | probe4 | Pico 2, on home since 2026-12-10 (below) | the work by hand; no endurance run since 2026-12-12 (#179) | `tools/soak.py` by hand, under its lock |
 | STLINK-V3 | NUCLEO-U575ZI-Q | a run until stopped, `board/soak-nucleo` | `escapement-soak-nucleo` |
@@ -162,12 +162,14 @@ Pico 2 read it, as `tools/pico_flash.sh` does for an image in the plain Pico's f
 `tools/soak.py` loads one in its SRAM with the `openocd` of the PATH, Homebrew's.
 
 `tools/soak.py` takes the lock of its probe under `~/escapement-rp2040/board-ci` on home
-as on the UNO Q. Without a token (`~/.config/escapement-board-ci/token`), it posts no
-status: its log is the record. An endurance run of `tools/endurance.sh` on home thus
-leaves no status `endurance/*` on the commit: its logs, in the DIR it is given, are kept
-as the release's record. No endurance run starts on home while the mutants
-(`tools/mutants.py`) run there, nor the mutants during one (`CLAUDE.md`, "Rules that do
-not change").
+as on the UNO Q. Without a token (`~/.config/escapement-board-ci/token`), a run that
+names its status, as each run of `tools/endurance.sh` does, refuses to start since
+2026-12-14 (#200): the three runs of 0.2 on home's Pico posted nothing, and nothing said
+so. With `BOARD_SOAK_STATUS=none` it starts, and posts no status: its logs, in the DIR
+it is given, are then the release's record. A post GitHub refuses, a token without the
+permission, is said on the standard error, once until its error changes. No endurance
+run starts on home while the mutants (`tools/mutants.py`) run there, nor the mutants
+during one (`CLAUDE.md`, "Rules that do not change").
 
 `tools/bench_status.sh` reads a Linux bench, the UNO Q; it does not read home. It goes
 over SSH only when that lock directory is missing, and on home a run has made it: there,

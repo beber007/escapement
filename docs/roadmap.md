@@ -561,6 +561,15 @@ The items done are kept below, under Done.
 
 ### Issues closed
 
+- **`tools/soak.py` refuses a status it cannot post (#200), 2026-12-14.** Without a
+  token it posted nothing, and said nothing: the three endurance runs of 0.2 on home's
+  Pico left no status, and theirs were posted by hand. A run that names its status, by
+  `BOARD_SOAK_SHA` or `BOARD_SOAK_CONTEXT`, as `tools/endurance.sh` does, now refuses
+  to start without a token, unless `BOARD_SOAK_STATUS=none` makes its log the record. A
+  post GitHub refuses, such as a token without "Commit statuses", is said on the
+  standard error, once until its error changes. `--self-test` checks both, and failed
+  on `main`.
+
 - **Each release's files signed from its tag (#185), 2026-12-11.** `release.yml`, on a
   tag `vX.Y.Z` or `vX.Y.Z-rcN`, builds the source and the board images in the CI's
   image, writes their `SHA256SUMS`, signs them with a SLSA build provenance through
