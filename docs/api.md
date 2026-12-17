@@ -250,7 +250,8 @@ as before the option existed.
 `OSCreateTask` works only before `OSStartMultitasking`, and takes its blocks from
 `OSMalloc`. Under the hard kernel and EDF, a build with `ESCAPEMENT_LIVE_TASKS` defined
 to N keeps a pool of N periodic tasks. The examples of the Pico and the Pico 2 build the
-pool of four with `make LIVE=4`, and refuse another number (#91). A task, an interrupt
+pool of four with `make LIVE=4`, and refuse another number (#91); on the Pico 2's
+Hazard3 cores too, with `make ARCH=riscv LIVE=4` (`riscv.md`). A task, an interrupt
 handler or the overrun hook can create and delete them while the kernel runs (#45):
 
 ```c

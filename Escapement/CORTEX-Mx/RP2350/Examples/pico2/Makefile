@@ -49,9 +49,10 @@ LDFLAGS = -mcpu=$(CPU) -mthumb -mfloat-abi=soft -Wl,--gc-sections -nostdlib
 
 # make ARCH=riscv builds for the two Hazard3 cores of the RP2350 instead (issue #77), into
 # build-riscv/, through the RISC-V layer (../../../../RISC-V): the hard and soft kernels
-# from SRAM, the examples counted in memory and those of the UART. The base RV32IMAC,
-# which every RISC-V core of 32 bits with atomics runs; -mstrict-align, the Hazard3
-# having no misaligned access.
+# from SRAM, the examples counted in memory and those of the UART, and with LIVE=4,
+# under the hard kernel and EDF, LiveTasksPico2. The base RV32IMAC, which every RISC-V
+# core of 32 bits with atomics runs; -mstrict-align, the Hazard3 having no misaligned
+# access.
 ifeq ($(ARCH),riscv)
    RISCV_CROSS_COMPILE ?= riscv64-elf-
    CC = $(RISCV_CROSS_COMPILE)gcc
@@ -64,14 +65,16 @@ ifeq ($(ARCH),riscv)
    LINKERFILE = ../../../../RISC-V/RP2350/RP2350_SRAM.ld
    B = build-riscv
    INCLUDE_ESCAPEMENT = -I. -I../../ -I../../../../RISC-V -I../../../ -I../../../../
-   # Its images are built in SRAM without options so far (#77). DEEP, RUN, RUN_VSEL and
-   # PHASE_PERIODS are SleepPico2's only, which ARCH=riscv does not build (#90).
-   RISCV_NOT = $(strip $(foreach o,FLASH TRACE WCET LIVE SLEEP_GATE DEEP RUN RUN_VSEL \
+   # Its images are built in SRAM, KERNEL, SCHEDULER and LIVE their only options so far
+   # (#77). DEEP, RUN, RUN_VSEL and PHASE_PERIODS are SleepPico2's only, which
+   # ARCH=riscv does not build (#90).
+   RISCV_NOT = $(strip $(foreach o,FLASH TRACE WCET SLEEP_GATE DEEP RUN RUN_VSEL \
                  PHASE_PERIODS,$(if $($(o)),$(o)=$($(o)))))
    ifneq ($(RISCV_NOT),)
-      $(error ARCH=riscv does not take $(RISCV_NOT): its images are built in SRAM \
-              without options so far (issue #77), and it does not build SleepPico2, \
-              the image DEEP, RUN, RUN_VSEL and PHASE_PERIODS are for)
+      $(error ARCH=riscv does not take $(RISCV_NOT): its images are built in SRAM, \
+              KERNEL, SCHEDULER and LIVE their only options so far (issue #77), and it \
+              does not build SleepPico2, the image DEEP, RUN, RUN_VSEL and \
+              PHASE_PERIODS are for)
    endif
 endif
 
@@ -247,6 +250,9 @@ all: $(B)/TaskLEDPico2.elf $(B)/UARTEchoPico2.elf $(B)/TestTimerEventPico2.elf \
      $(B)/FIFOCoresPico2.elf $(B)/IPCPico2.elf $(B)/SoakPico2.elf $(B)/LitmusPico2.elf \
      $(B)/UARTSendersPico2.elf $(B)/LatencyPico2.elf $(B)/SuspendPico2.elf \
      $(B)/StackGuardPico2.elf
+ifneq ($(strip $(LIVE)),)
+all: $(B)/LiveTasksPico2.elf
+endif
 else
 all: $(B)/TaskLEDPico2.elf $(B)/UARTEchoPico2.elf $(B)/TestTimerEventPico2.elf \
      $(B)/FourSlotCoresPico2.elf $(B)/ThreeSlotCoresPico2.elf $(B)/TaskWrapPico2.elf \

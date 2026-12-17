@@ -31,6 +31,10 @@ the CFSR (MSPLIM). On the Hazard3 the PMP region below the stack refuses a store
 recursion, and the port's exception handler leaves mcause, mepc and mtval, which reads
 0, in _OSFault.
 
+LiveTasksPico2 (make LIVE=4), whose tasks are created and deleted while the kernel runs,
+is run only when --only names it as well, against escapement_pico2.robot's criteria
+scaled to the run's length.
+
 An image built for the Hazard3 cores (make ARCH=riscv, issue #77), known by its ELF
 header, is loaded from the Arm side and booted by the bootrom: a RAM image boot, asked
 for through the watchdog's scratch registers (RP2350 datasheet, the bootrom's watchdog
@@ -364,6 +368,22 @@ def stack_guard(r, riscv, recurse, entries=()):
     return checks
 
 
+def live_tasks(r, seconds=2):
+    """LiveTasksPico2, built by make LIVE=4 only: the criteria of escapement_pico2.robot,
+    for seconds of the manager's 2 ms: Cycles, Created, Deleted, Releases, Refused, Late,
+    Ghosts, Errors, Blocks, Fifths."""
+    return [(r[0] >= 495 * seconds, f"{r[0]} instances of the manager"),
+            (r[1] >= 150 * seconds and r[2] >= 150 * seconds,
+             f"{r[1]} created, {r[2]} deleted"),
+            (r[3] >= 1000 * seconds, f"{r[3]} instances of the workers"),
+            (r[9] > 0, f"{r[9]} fifth workers asked for, the four slots full"),
+            (r[4] == 0, f"{r[4]} refused"),
+            (r[5] == 0, f"{r[5]} late or early"),
+            (r[6] == 0, f"{r[6]} due after their deletion"),
+            (r[7] == 0, f"{r[7]} wrong answers"),
+            (r[8] == 4, f"{r[8]} blocks handed out (the pool's 4)")]
+
+
 TESTS = [("FourSlotCoresPico2", 10, 10, lambda r: slot_buffer(r, "4-slot")),
          ("ThreeSlotCoresPico2", 10, 10, lambda r: slot_buffer(r, "3-slot")),
          ("FIFOCoresPico2", 3, 18, fifo_cores),
@@ -372,7 +392,8 @@ TESTS = [("FourSlotCoresPico2", 10, 10, lambda r: slot_buffer(r, "4-slot")),
          ("LitmusPico2", 20, 31, litmus)]
 # Run only when --only names it.
 ON_DEMAND = [("BenchDVFSPico2", 5, 12, dvfs),
-             ("StackGuardPico2", 2, 0, stack_guard)]   # no Results: stack_guard_read
+             ("StackGuardPico2", 2, 0, stack_guard),   # no Results: stack_guard_read
+             ("LiveTasksPico2", 2, 10, live_tasks)]   # make LIVE=4
 
 
 def main():
@@ -409,6 +430,7 @@ def main():
             else:
                 values = run(elf, seed, seconds, words)
                 checks = litmus(values, False) if args.flash and judge is litmus \
+                    else live_tasks(values, seconds) if judge is live_tasks \
                     else judge(values)
             ok = all(passed for passed, _ in checks)
             failed += not ok

@@ -6,9 +6,9 @@
 # with its examples, and the host test. Each port is checked with its own include paths,
 # which give the kernels the target's types and macros; cppcheck then explores the
 # configurations of the #if it meets (hard, soft or power-aware kernel, EDF or
-# deadline-monotonic scheduling, Cortex-M0+ or M33). The Pico 2 is checked twice: on Arm,
+# deadline-monotonic scheduling, Cortex-M0+ or M33). The Pico 2 is checked on Arm,
 # __riscv undefined, and on its Hazard3 cores through the RISC-V layer, with the files
-# make ARCH=riscv builds (issue #77).
+# make ARCH=riscv builds (issue #77), then again with LIVE=4's pool and LiveTasksPico2.
 #
 # The level is warning, portability and performance: what may be a defect. At the style
 # level cppcheck reports mostly pointers that could be const, and a few false positives
@@ -48,6 +48,16 @@ cppcheck --quiet --error-exitcode=1 --inline-suppr --std=c99 -D__riscv \
     $(for e in TaskLED UARTEcho UARTSenders TestTimerEvent TaskWrap IPC Soak FourSlotCores \
                ThreeSlotCores FIFOCores Litmus Latency Suspend StackGuard; do
           echo "$P2/Examples/pico2/${e}Pico2.c"; done)
+# -D__riscv fixes the configuration: make ARCH=riscv LIVE=4's, the pool's, apart.
+echo "== $P2, RISC-V, LIVE=4"
+cppcheck --quiet --error-exitcode=1 --inline-suppr --std=c99 -D__riscv \
+    -DESCAPEMENT_LIVE_TASKS=4 --enable=warning,portability,performance \
+    --platform=unix32 -I "$P2/Examples/pico2" -I "$P2" -I "$R" -I "$M" -I "$K" \
+    "$K/EscapementHard.c" "$K/Escapement_Port.c" "$R"/*.c \
+    "$P2/Escapement_Interrupts.c" "$P2/Escapement_Timer.c" \
+    "$P2/Escapement_Processor.c" "$P2/Escapement_TimerEvent.c" "$P2/Escapement_UART.c" \
+    "$P2/Escapement_Core1.c" "$P2/Escapement_CoreQueue.c" \
+    "$P2/Examples/pico2/LiveTasksPico2.c"
 check "$M/STM32U5" "$M/STM32U5/Examples/uno-q" \
     "$M/STM32U5/Examples/uno-q"/*.c
 check "$M/STM32U3" "$M/STM32U3/Examples/nucleo-u385" \

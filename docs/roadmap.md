@@ -561,6 +561,16 @@ The items done are kept below, under Done.
 
 ### Issues closed
 
+- **Tasks created while the kernel runs, on the Hazard3 cores (#207, its second pull
+  request), 2026-12-17.** `ARCH=riscv` refused `LIVE`. `make ARCH=riscv LIVE=4` now
+  gives the hard kernel under EDF its pool of four tasks and builds `LiveTasksPico2`,
+  which only had to leave VTOR alone; the kernel's code for the pool is that of the Arm
+  cores. The CI builds it and checks its compiled order. `tools/pico2_check.py DIR
+  --only LiveTasksPico2` holds it to the criteria of `escapement_pico2.robot`; on the
+  bench's Pico 2 it passed on both pairs of cores, 654 tasks created and 654 deleted in
+  2.09 s on the Hazard3, none late, none due after its deletion (`riscv.md`, "Tasks
+  created while the kernel runs"). The board CI does not run it.
+
 - **`StackGuardPico2` on the Hazard3 cores (#207, its first pull request), 2026-12-17.**
   The example wrote VTOR and `ARCH=riscv` did not build it. It now builds there, its
   recursion not inlined, as in `StackGuardPico`; a level takes 528 bytes, where the
