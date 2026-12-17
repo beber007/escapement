@@ -11,6 +11,19 @@
 ** code, on the board on 2026-10-04 (docs/roadmap.md, Done, "A stack that faults"). Sentinel, the last global
 ** the linker places, kept its value both times there: it is no witness of the overrun,
 ** the stack pointer is.
+**
+** On the Hazard3 cores (make ARCH=riscv) the guard is a region of the PMP, no access,
+** over the 1 KB the linker script keeps between the globals and the stack
+** (Escapement_RISCV.c), as the MPU's on the RP2040. A store of the recursion into it is
+** refused: an exception, which the port's handler records in _OSFault, cause 7 (a store
+** refused) and the address of the instruction, before it stops there. The address
+** refused is not recorded: the Hazard3's mtval reads 0. On escapement-core's simulated
+** SoC, which runs the Hazard3's RTL with 64 KB of SRAM, on 2026-12-17: Depth 112,
+** _OSFault 7 at Recurse's store to frame[0], Sentinel kept. With the region left open,
+** the stack went three levels further, Sentinel was written over (0x73737373, level
+** 115) and the core ended on an illegal instruction, its code run over. On a Pico 2
+** the same day (tools/pico2_check.py, docs/riscv.md): Depth 996, cause 7 in Recurse,
+** Sentinel kept; under make, on the Cortex-M33, Depth 513, STKOF.
 ** Platform version: RP2350 (Raspberry Pi Pico 2).
 */
 
@@ -22,12 +35,20 @@ volatile UINT32 Depth;
 volatile UINT32 Sentinel;
 
 static void OverflowTask(void *argument);
-static UINT32 Recurse(UINT32 level);
+#ifdef __riscv
+   #define FRAME_BYTES 512
+   static UINT32 Recurse(UINT32 level) __attribute__((noinline));
+#else
+   #define FRAME_BYTES 1024
+   static UINT32 Recurse(UINT32 level);
+#endif
 
 int main(void)
 {
-  extern void (* const CortexMxVectorTable[])(void);
-  VTOR = (UINT32)CortexMxVectorTable;
+  #ifndef __riscv
+     extern void (* const CortexMxVectorTable[])(void);
+     VTOR = (UINT32)CortexMxVectorTable;
+  #endif
   OSInitializeSystemClocks();
   #if defined(ESCAPEMENT_VERSION_HARD_PA)
      OSInitProcessorSpeed();
@@ -46,11 +67,14 @@ int main(void)
 } /* end of main */
 
 
-/* Recurse: Takes 1 KB of stack a level, every byte of it written, so that a stack run
-** past its end writes over whatever lies below, Sentinel included; and never returns. */
+/* Recurse: Takes a little over FRAME_BYTES a level, its array written whole, so that a
+** stack run past its end writes over whatever lies below, Sentinel included; and never
+** returns.
+** On the Hazard3, an array of 512 bytes a level (528 with ra, aligned) and not inlined,
+** as StackGuardPico: a frame well under the guard's 1 KB does not step over it. */
 static UINT32 Recurse(UINT32 level)
 {
-  volatile UINT8 frame[1024];
+  volatile UINT8 frame[FRAME_BYTES];
   UINT32 i;
   for (i = 0; i < sizeof frame; i += 1)
      frame[i] = (UINT8)level;

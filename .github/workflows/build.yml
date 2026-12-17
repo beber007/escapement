@@ -88,8 +88,8 @@ jobs:
   riscv:
     # The Pico 2's Hazard3 cores (issue #77): every variant the RISC-V layer builds,
     # with Ubuntu's riscv64-unknown-elf-gcc 14.2, the image's one toolchain for RISC-V.
-    # No emulator has the RP2350's Hazard3 and its interrupt controller: the images run
-    # on the board, in board/pico2 (tools/board_ci.sh), not here.
+    # Neither Renode nor QEMU has the RP2350's Hazard3 and its interrupt controller: the
+    # images run on the board, in board/pico2 (tools/board_ci.sh), not here.
     name: rp2350-pico2 (Hazard3)
     runs-on: ubuntu-26.04
     container:

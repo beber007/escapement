@@ -88,8 +88,10 @@ the same bytes (job `riscv`). Homebrew publishes no `riscv64-elf-gcc` for Linux.
 
 ## On the board
 
-No emulator has the RP2350's Hazard3 and its interrupt controller. Renode and QEMU have
-neither. The board is the only check.
+Neither Renode nor QEMU has the RP2350's Hazard3 and its interrupt controller. The board
+is the check. escapement-core's simulated SoC runs the Hazard3's RTL with the RP2350's
+peripherals at their addresses, but with 64 KB of SRAM, not the RP2350's 520 KB: an
+image linked for it served once, before the board, for the stack's guard (below).
 
 A RISC-V image is loaded from the Arm side. The tools then ask the bootrom for a RAM
 image boot, through the watchdog's scratch registers. The bootrom finds the IMAGE_DEF in
@@ -162,6 +164,46 @@ stores `_OSNoSaveContext` after the task leaves the ready queue, and the check c
 it. The script has a mutant of
 that order since, "flag after the unlink". See `method.md`, "2026-12-05: the barriers
 on the Hazard3 cores".
+
+## The stack's guard
+
+`StackGuardPico2` overflows core 0's stack on purpose. Under `ARCH=riscv` a level takes
+528 bytes, an array of 512 as on the Pico and `ra`, aligned to 16: a frame well under
+the region's 1 KB does not step over it.
+The PMP region must refuse a store of the recursion. The port's exception handler then
+stores `mcause`, `mepc` and `mtval` in `_OSFault`, and stops there. The Hazard3's
+`mtval` reads 0, so the address refused is not recorded: the witness is the cause, 7,
+at an instruction of the recursion.
+
+On 2026-12-17 it ran first on the simulated SoC of escapement-core, which runs the
+Hazard3's RTL with its PMP, and has 64 KB of SRAM. The image was linked for that size,
+with no other change:
+
+| | `Depth` | `_OSFault` | `Sentinel` |
+|---|---:|---|---|
+| With the region | 112 | cause 7, a store refused, at the store to `frame[0]` | kept |
+| The region left open | 115 | cause 2, an illegal instruction, in the code run over | 0x73737373 |
+
+That was the hard kernel under EDF. With the region, the hard kernel under DM gave
+the same, 112 levels deep, and the soft kernel under EDF the same fault, 108 levels
+deep.
+
+Without the region the stack went three levels further, through the globals and into
+the code. On the Cortex-M33 `Sentinel` was no witness (roadmap, "A stack that faults");
+here it was written over.
+
+`tools/pico2_check.py DIR --only StackGuardPico2` reads the same on a board: `Depth`,
+`Sentinel`, and `_OSFault` on the Hazard3 or the CFSR and the HFSR on the Cortex-M33,
+where it wants STKOF and FORCED. The same day it passed on the Pico 2 of the bench
+(probe3), with the image of `make ARCH=riscv` and that of `make`, both under the hard
+kernel and EDF:
+
+| Cores | `Depth` | The fault | `Sentinel` |
+|---|---:|---|---|
+| Hazard3 | 996 | `mcause` 7, a store refused, `mepc` in `Recurse` | kept |
+| Cortex-M33 | 513 | HardFault, CFSR STKOF, HFSR FORCED | kept |
+
+The board CI does not run it.
 
 ## Measurements
 

@@ -561,6 +561,17 @@ The items done are kept below, under Done.
 
 ### Issues closed
 
+- **`StackGuardPico2` on the Hazard3 cores (#207, its first pull request), 2026-12-17.**
+  The example wrote VTOR and `ARCH=riscv` did not build it. It now builds there, its
+  recursion not inlined, as in `StackGuardPico`; a level takes 528 bytes, where the
+  Pico's takes 520; the Arm images are the same, byte for byte. On escapement-core's
+  simulated SoC, the PMP region stopped the overflow 112 levels deep in 64 KB, on a
+  store refused, `Sentinel` kept; with the region left open the stack ran through the
+  globals into the code (`riscv.md`, "The stack's guard"). `tools/pico2_check.py DIR
+  --only StackGuardPico2` judges the fault of either pair of cores, DIR holding the
+  images of one; on the bench's Pico 2 the same day it passed on both pairs, 996 levels
+  deep on the Hazard3 and 513 on the Cortex-M33. The board CI does not run it.
+
 - **The power-aware kernel on the Pico 2's Arm cores (#23, its first half),
   2026-12-14.** #77 compares the RP2350's two pairs of cores, the power-aware kernel
   included. The RP2350 now has a DVFS driver on the model of the RP2040's: 12, 75 and

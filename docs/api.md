@@ -518,10 +518,12 @@ Core 0's stack, if it reaches the globals, faults: MSPLIM on the Cortex-M33, a r
 the MPU over the 1 KB kept below the stack on the Cortex-M0+. On the Hazard3 cores a
 region of the PMP covers the 1 KB their own linker script keeps, and a store into it
 faulted (on the Pico 2, 2026-11-05), but no stack had been run past its end there by
-2026-12-10. A region catches only the accesses that land in it: a frame of about 1 KB or
-more, an interrupt's stacking below it included, may write below it unseen. On the
-RP2040 and the RP2350, the stack given to core 1 has no guard. There is no `free` and no
-C library: the code is built freestanding.
+2026-12-10. On 2026-12-17 `StackGuardPico2` ran one past it, in simulation and on a
+Pico 2, and the region stopped it (`riscv.md`, "The stack's guard"). A region catches
+only the accesses that land in it: a frame of about 1 KB or more, an interrupt's
+stacking below it included, may write below it unseen. On the RP2040 and the RP2350,
+the stack given to core 1 has no guard. There is no `free` and no C library: the code
+is built freestanding.
 
 ## On the Pico
 

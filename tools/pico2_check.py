@@ -24,6 +24,13 @@ BenchDVFSPico2 (make KERNEL=PA), which times each change of speed of the DVFS dr
 run only when --only names it, as the board check does for the power-aware kernel's
 images: it prints the mean of each change, in microseconds.
 
+StackGuardPico2, which overflows core 0's stack on purpose, is run only when --only
+names it too. It has no Results: the tool reads Depth, Sentinel and the fault the core
+recorded. On the Cortex-M33 that is a HardFault forced by a stack overflow, STKOF in
+the CFSR (MSPLIM). On the Hazard3 the PMP region below the stack refuses a store of the
+recursion, and the port's exception handler leaves mcause, mepc and mtval, which reads
+0, in _OSFault.
+
 An image built for the Hazard3 cores (make ARCH=riscv, issue #77), known by its ELF
 header, is loaded from the Arm side and booted by the bootrom: a RAM image boot, asked
 for through the watchdog's scratch registers (RP2350 datasheet, the bootrom's watchdog
@@ -70,6 +77,10 @@ WATCHDOG_SCRATCH2 = 0x400D8014
 # 2026-11-05: the bootrom found the IMAGE_DEF and ran the image on both Hazard3.
 RAM_IMAGE_BOOT = [0x20000000, 0x80000, 0xB007C0D3, 0xFFFFFFFE, 3, 0xB007C0D3]
 DEMCR = 0xE000EDFC   # the debugger's reset leaves VC_CORERESET set: it holds the core
+CFSR = 0xE000ED28    # then the HFSR, at 0xE000ED2C
+CFSR_STKOF = 1 << 20
+HFSR_FORCED = 1 << 30
+STORE_ACCESS_FAULT = 7   # mcause, "store/AMO access fault" (RISC-V privileged spec)
 
 
 def is_riscv(elf):
@@ -113,6 +124,18 @@ def symbol(elf, name):
     sys.exit(f"no {name} in {elf}")
 
 
+def function(elf, name):
+    """The first address of the function name and the one after its last. GCC renames
+    one it changes the arguments of: with GCC 16.2, Recurse is Recurse.isra.0."""
+    out = subprocess.run(["arm-none-eabi-nm", "-S", elf], capture_output=True,
+                         text=True, check=True).stdout
+    for line in out.splitlines():
+        parts = line.split()
+        if len(parts) == 4 and parts[3].split(".")[0] == name:
+            return int(parts[0], 16), int(parts[0], 16) + int(parts[1], 16)
+    sys.exit(f"no function {name} in {elf}")
+
+
 def build_seed(directory):
     """The stub, assembled: it only loads relative to the PC, so needs no linker, and
     binutils alone do (the bench has no arm-none-eabi-gcc)."""
@@ -151,15 +174,21 @@ def load(elf, seed):
         sys.exit(f"could not load {elf}:\n{out}")
 
 
+def memory_words(out):
+    """The words OpenOCD's mdw printed, in the order of the commands."""
+    values = []
+    for line in out.splitlines():
+        if line.startswith("0x") and ":" in line:
+            values += [int(w, 16) for w in line.split(":", 1)[1].split()]
+    return values
+
+
 def run(elf, seed, seconds, words):
     """Load elf (load), let it run, and return words words of its Results."""
     load(elf, seed)
     time.sleep(seconds)
     out = openocd([f"mdw {symbol(elf, 'Results'):#x} {words}"], core_of(elf))
-    values = []
-    for line in out.splitlines():
-        if line.startswith("0x") and ":" in line:
-            values += [int(w, 16) for w in line.split(":", 1)[1].split()]
+    values = memory_words(out)
     if len(values) < words:
         sys.exit(f"Results of {elf} not read back:\n{out}")
     return values[:words]
@@ -272,6 +301,69 @@ def dvfs(r):
     return checks
 
 
+def stack_guard_read(elf, seed, seconds):
+    """Load StackGuardPico2, let it overflow, and return Depth, Sentinel and the words
+    of the fault: CFSR and HFSR on the Cortex-M33, _OSFault's mcause, mepc and mtval on
+    the Hazard3. The core has stopped in its fault handler by then."""
+    load(elf, seed)
+    time.sleep(seconds)
+    riscv = is_riscv(elf)
+    fault = f"mdw {symbol(elf, '_OSFault'):#x} 3" if riscv else f"mdw {CFSR:#x} 2"
+    words = 5 if riscv else 4
+    out = openocd([f"mdw {symbol(elf, 'Depth'):#x} 1",
+                   f"mdw {symbol(elf, 'Sentinel'):#x} 1", fault], core_of(elf))
+    values = memory_words(out)
+    if len(values) < words:
+        sys.exit(f"Depth, Sentinel and the fault of {elf} not read back:\n{out}")
+    return values[:words]
+
+
+def stacking(elf):
+    """On the Hazard3, the ranges in which the port's two entries (Escapement_RISCV_a.S)
+    push the interrupted task's registers: ExternalHandler up to ExternalDispatch, its
+    frame; _OSContextSwapHandler up to SwapClearStack, its frame and, when it saves the
+    task preempted, the registers that task keeps. An interrupt taken as the stack
+    reaches the guard may fault there, not in Recurse. The C handlers ExternalHandler
+    calls, and the frame SwapCreateNewContext pushes for the new task, use the stack
+    too: they are not in these ranges."""
+    if not is_riscv(elf):
+        return []
+    return [(symbol(elf, "ExternalHandler"), symbol(elf, "ExternalDispatch")),
+            (symbol(elf, "_OSContextSwapHandler"), symbol(elf, "SwapClearStack"))]
+
+
+def stack_guard(r, riscv, recurse, entries=()):
+    """StackGuardPico2: Depth, Sentinel, then the fault. The task must have gone some
+    levels down and Sentinel be kept, though it is no witness of the overflow
+    (StackGuardPico2.c); the fault is. On the Cortex-M33, a HardFault forced by STKOF.
+    On the Hazard3, a store refused at an instruction of Recurse, recurse being its
+    first address and the one after its last. The Hazard3's mtval reads 0 always
+    (hazard3_csr.v, "Hardwired to 0"), so the address refused is not known: the word is
+    printed, not judged. An interrupt taken as the stack reaches the guard may fault
+    in its own stacking instead, entries giving those ranges: the guard held then too.
+    It may also fault further on, in a handler's C frames: that run fails, though the
+    guard held, and the line says so. That window is at most the last level above the
+    guard, its 512 stores, when that level leaves less room than a handler's frames
+    take; otherwise there is none."""
+    checks = [(r[0] > 0, f"{r[0]} levels deep"),
+              (r[1] == 0xA5A5A5A5, f"Sentinel {r[1]:#x}")]
+    if riscv:
+        checks += [(r[2] == STORE_ACCESS_FAULT,
+                    f"mcause {r[2]:#x} (a store refused: 0x7)"),
+                   (recurse[0] <= r[3] < recurse[1],
+                    f"mepc {r[3]:#x} (Recurse: {recurse[0]:#x} to {recurse[1]:#x})"
+                    + ("" if recurse[0] <= r[3] < recurse[1]
+                       or r[2] != STORE_ACCESS_FAULT else
+                       "; an interrupt's handler may have met the guard: run again"))
+                   if not any(lo <= r[3] < hi for lo, hi in entries) else
+                   (True, f"mepc {r[3]:#x}, in an interrupt's stacking"),
+                   (True, f"mtval {r[4]:#x}")]
+    else:
+        checks += [(r[2] & CFSR_STKOF != 0, f"CFSR {r[2]:#x} (STKOF: 0x100000)"),
+                   (r[3] & HFSR_FORCED != 0, f"HFSR {r[3]:#x} (FORCED: 0x40000000)")]
+    return checks
+
+
 TESTS = [("FourSlotCoresPico2", 10, 10, lambda r: slot_buffer(r, "4-slot")),
          ("ThreeSlotCoresPico2", 10, 10, lambda r: slot_buffer(r, "3-slot")),
          ("FIFOCoresPico2", 3, 18, fifo_cores),
@@ -279,7 +371,8 @@ TESTS = [("FourSlotCoresPico2", 10, 10, lambda r: slot_buffer(r, "4-slot")),
          ("SoakPico2", 5, 19, soak),
          ("LitmusPico2", 20, 31, litmus)]
 # Run only when --only names it.
-ON_DEMAND = [("BenchDVFSPico2", 5, 12, dvfs)]
+ON_DEMAND = [("BenchDVFSPico2", 5, 12, dvfs),
+             ("StackGuardPico2", 2, 0, stack_guard)]   # no Results: stack_guard_read
 
 
 def main():
@@ -308,9 +401,15 @@ def main():
             elf = os.path.join(build, name + ".elf")
             if name == "LitmusPico2" and is_riscv(elf):
                 words += 2   # Wait's steps, measured by the Hazard3's image
-            values = run(elf, seed, seconds, words)
-            checks = litmus(values, False) if args.flash and judge is litmus \
-                else judge(values)
+            if judge is stack_guard:
+                riscv = is_riscv(elf)
+                checks = stack_guard(stack_guard_read(elf, seed, seconds), riscv,
+                                     function(elf, "Recurse") if riscv else None,
+                                     stacking(elf))
+            else:
+                values = run(elf, seed, seconds, words)
+                checks = litmus(values, False) if args.flash and judge is litmus \
+                    else judge(values)
             ok = all(passed for passed, _ in checks)
             failed += not ok
             print(f"{'ok  ' if ok else 'FAIL'} {name}")

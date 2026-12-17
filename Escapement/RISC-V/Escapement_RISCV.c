@@ -73,9 +73,10 @@ void _OSResetHandler(void)
   ** PMPCFGM0). The other regions are left as the bootrom set them. pmpaddr0 reads back
   ** its two low bits cleared, yet the region is the whole 1 KB: on the Pico 2 a store
   ** to its first and last words faulted, one on each side of it did not (2026-11-05);
-  ** no stack had been run past its end on these cores by 2026-12-10. As on the RP2040,
-  ** a frame of about 1 KB or more, an interrupt handler's stacking below it included,
-  ** may write below it without touching it, and core 1's stack has no guard. */
+  ** a stack run past its end faulted there, cause 7 (StackGuardPico2, 2026-12-17). As
+  ** on the RP2040, a frame of about 1 KB or more, an interrupt handler's stacking below
+  ** it included, may write below it without touching it, and core 1's stack has no
+  ** guard. */
   __asm volatile ("csrw pmpaddr0, %0" ::
                   "r"(((UINT32)&_OSStackGuard | (1024u / 2 - 1)) >> 2) : "memory");
   __asm volatile ("csrc pmpcfg0, %0" :: "r"(0xFFu) : "memory");

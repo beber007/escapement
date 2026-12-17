@@ -9,8 +9,8 @@
 ** 1 KB aligned on its size, _OSStackGuard, which the PMP keeps from any access
 ** (_OSResetHandler): a store there faults, so that a stack run past its end should
 ** fault rather than write over them, unless it writes below the 1 KB without touching
-** it; no stack had been run past its end on these cores by 2026-12-10
-** (Escapement_RISCV.c).
+** it; a stack run past its end faulted there (StackGuardPico2, on the Pico 2 on
+** 2026-12-17).
 */
 
 ENTRY(_OSRamEntry)
