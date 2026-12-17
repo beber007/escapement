@@ -69,6 +69,7 @@ cd Escapement/CORTEX-Mx/RP2350/Examples/pico2
 make ARCH=riscv                         # hard kernel, EDF, into build-riscv/
 make ARCH=riscv KERNEL=SOFT             # the soft kernel
 make ARCH=riscv SCHEDULER=DEADLINE_MONOTONIC_SCHEDULING
+make ARCH=riscv LIVE=4                  # the pool of live tasks, and LiveTasksPico2
 make ARCH=riscv RISCV_CROSS_COMPILE=riscv64-unknown-elf-   # Ubuntu's toolchain
 ```
 
@@ -77,14 +78,16 @@ runs it. The Hazard3 has more extensions, which the pico-sdk uses (Zba, Zbb, Zbs
 Zca, Zcb, Zcmp). With them, the images are 1.1 to 1.5 % smaller (2026-11-06). The port
 keeps the base.
 
-The images run from SRAM only. `FLASH`, `TRACE`, `WCET`, `LIVE` and `SLEEP_GATE` are
-refused under `ARCH=riscv`. So are `DEEP`, `RUN`, `RUN_VSEL` and `PHASE_PERIODS`, which
-only `SleepPico2` reads, an image `ARCH=riscv` does not build (#90). So is `KERNEL=PA`:
+The images run from SRAM only. `FLASH`, `TRACE`, `WCET` and `SLEEP_GATE` are refused
+under `ARCH=riscv`, as are `DEEP`, `RUN`, `RUN_VSEL` and `PHASE_PERIODS`, which only
+`SleepPico2` reads, an image `ARCH=riscv` does not build (#90). So is `KERNEL=PA`:
 the power-aware kernel runs on the Arm cores since 2026-12-14, not yet on the Hazard3
-(#23).
+(#23). `LIVE=4` is taken, and builds `LiveTasksPico2` ("Tasks created while the kernel
+runs" below).
 
-The CI builds the four variants with Ubuntu's GCC 14.2, and checks that a rebuild gives
-the same bytes (job `riscv`). Homebrew publishes no `riscv64-elf-gcc` for Linux.
+The CI builds the four variants, and `LIVE=4`, with Ubuntu's GCC 14.2, and checks that
+a rebuild gives the same bytes (job `riscv`). Homebrew publishes no `riscv64-elf-gcc`
+for Linux.
 
 ## On the board
 
@@ -153,17 +156,16 @@ elsewhere and need another row.
 `tools/check_order.py` reads the RISC-V objects too, since 2026-11-07 (#78). It turns
 each RISC-V instruction into the Arm one it already reads. `fence rw,rw` is the barrier.
 A call is an `auipc` and a `jalr`. A variable is named by its relocations. The CI runs
-it on the four variants, built with GCC 14.2. `tools/check_order_mutants.sh` with
-`ARCH=riscv` removes each barrier in turn. It also moves or removes the stores of a task
-that the timer interrupt relies on. On 2026-11-07, with GCC 16.2, the check caught the
-9 barriers of the slot buffers, the 7 of the queue, and the 5 mutants of the stores.
-On 2026-12-05, the compiler barriers of the hard and the soft kernel were left out in
-turn on these builds. One of those marked as equivalent is needed there, on the
-Hazard3 cores only: without the second barrier of the hard kernel's `OSEndTask`, GCC
-stores `_OSNoSaveContext` after the task leaves the ready queue, and the check catches
-it. The script has a mutant of
-that order since, "flag after the unlink". See `method.md`, "2026-12-05: the barriers
-on the Hazard3 cores".
+it on the four variants and `LIVE=4`, built with GCC 14.2.
+`tools/check_order_mutants.sh` with `ARCH=riscv` removes each barrier in turn. It also
+moves or removes the stores of a task that the timer interrupt relies on. On 2026-11-07,
+with GCC 16.2, the check caught the 9 barriers of the slot buffers, the 7 of the queue,
+and the 5 mutants of the stores. On 2026-12-05, the compiler barriers of the hard and
+the soft kernel were left out in turn on these builds. One of those marked as equivalent
+is needed there, on the Hazard3 cores only: without the second barrier of the hard
+kernel's `OSEndTask`, GCC stores `_OSNoSaveContext` after the task leaves the ready
+queue, and the check catches it. The script has a mutant of that order since, "flag
+after the unlink". See `method.md`, "2026-12-05: the barriers on the Hazard3 cores".
 
 ## The stack's guard
 
@@ -202,6 +204,23 @@ kernel and EDF:
 |---|---:|---|---|
 | Hazard3 | 996 | `mcause` 7, a store refused, `mepc` in `Recurse` | kept |
 | Cortex-M33 | 513 | HardFault, CFSR STKOF, HFSR FORCED | kept |
+
+The board CI does not run it.
+
+## Tasks created while the kernel runs
+
+`make ARCH=riscv LIVE=4` gives the hard kernel under EDF its pool of four tasks
+created and deleted while it runs (`EscapementHard.h`, "LIVE TASKS") and builds
+`LiveTasksPico2`, as on the Arm cores: the kernel's code for the pool is the same, and
+the example needed only to leave `VTOR` alone. `tools/pico2_check.py DIR --only
+LiveTasksPico2` holds it to the criteria of `escapement_pico2.robot`. On the Pico 2 of
+the bench (probe3), 2026-12-17, read by an OpenOCD started 2 s after the load: 1,046
+instances of the 2 ms manager on the Hazard3, 2.09 s; 1,056 on the Cortex-M33, 2.11 s.
+
+| Cores | Created | Deleted | Instances of the workers | Fifths refused, slot creations refused | Late, ghosts, errors | Blocks |
+|---|---:|---:|---:|---|---|---:|
+| Hazard3 | 654 | 654 | 6,148 | 131, 0 | 0, 0, 0 | 4 |
+| Cortex-M33 | 661 | 659 | 6,202 | 132, 0 | 0, 0, 0 | 4 |
 
 The board CI does not run it.
 

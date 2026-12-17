@@ -121,9 +121,10 @@ tools/soak_emulated_status.sh OUT [SHA]       # their sum, status emulation/soak
 make -C Escapement/CORTEX-Mx/RP2350/Examples/pico2
 renode-test emulation/renode/escapement_pico2.robot
 make -C ...pico2 ARCH=riscv [KERNEL=SOFT]     # the same on its Hazard3 cores, in
-                                              # SRAM, into build-riscv/ (docs/riscv.md);
-                                              # pico2_check, _uart, _soak, _latency and
-                                              # soak.py know such an image
+                                              # SRAM, into build-riscv/ (docs/riscv.md),
+                                              # LIVE=4 taken too; pico2_check, _uart,
+                                              # _soak, _latency and soak.py know such an
+                                              # image
 make -C ...pico2 KERNEL=PA [POWER=] [SLEEP_SPEED=0]   # DVFS at 12, 75 and 150 MHz, the
                                               # core at 1.10 V; the examples the Pico
                                               # builds under it, and BenchDVFSPico2

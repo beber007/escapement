@@ -146,13 +146,16 @@ for o in SLEEP_GATE=1 DEEP=1 RUN=1 RUN_VSEL=9 PHASE_PERIODS=20; do
 done
 check refused "$P2" ARCH=riscv B=build-riscv KERNEL=PA
 check taken "$P2" ARCH=riscv B=build-riscv KERNEL=SOFT
-# Under ARCH=riscv, the images are built in SRAM without options so far (#77). Only
-# SleepPico2 reads DEEP, RUN, RUN_VSEL and PHASE_PERIODS, and ARCH=riscv does not build
-# it (#90).
-for o in FLASH=1 TRACE=1 WCET=1 LIVE=4 SLEEP_GATE=1 DEEP=1 RUN=1 RUN_VSEL=9 \
+# Under ARCH=riscv, the images are built in SRAM, KERNEL, SCHEDULER and LIVE their only
+# options so far (#77): LIVE since LiveTasksPico2 passed on the Pico 2's Hazard3 cores
+# (2026-12-17). Only SleepPico2 reads DEEP, RUN, RUN_VSEL and PHASE_PERIODS, and
+# ARCH=riscv does not build it (#90).
+for o in FLASH=1 TRACE=1 WCET=1 SLEEP_GATE=1 DEEP=1 RUN=1 RUN_VSEL=9 \
          PHASE_PERIODS=20; do
     check refused "$P2" ARCH=riscv B=build-riscv "$o"
 done
+check taken "$P2" ARCH=riscv B=build-riscv LIVE=4
+check refused "$P2" ARCH=riscv B=build-riscv LIVE=2
 check taken "$P2" ARCH=riscv B=build-riscv FLASH= TRACE= WCET= LIVE= SLEEP_GATE= DEEP= \
     RUN= RUN_VSEL= PHASE_PERIODS=
 check refused "$P2" ARCH=arm

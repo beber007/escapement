@@ -10,15 +10,17 @@
 ** period of its own, 500, 700, 1100 or 1300 us. The worker of slot 3 is never deleted by
 ** the manager: it deletes itself at its fifth instance, inside it, and its block comes
 ** back at its next release, 1.3 ms later, before the manager comes round to the slot
-** again: Refused stays 0 (on the Pico W and under Renode, 2026-10-24). Slot 0's first
-** worker is created in main, before the kernel starts.
+** again: Refused stays 0 (on the Pico W and under Renode, 2026-10-24; on both pairs of
+** cores of the Pico 2, 2026-12-17). Slot 0's first worker is created in main, before
+** the kernel starts.
 ** Whenever the four slots are full, the manager asks for a fifth worker, which the pool of
 ** four must refuse.
 **
 ** Each worker checks its own instances against the time it was created at: an instance
 ** due at the creation plus a whole number of periods, started within LATE_US of it. One
-** due after its deletion returned is a ghost. Results counts them, for escapement_pico2.robot
-** or a debugger to read: Refused, Late, Ghosts and Errors must stay 0.
+** due after its deletion returned is a ghost. Results counts them, for
+** escapement_pico2.robot, tools/pico2_check.py or a debugger to read: Refused, Late,
+** Ghosts and Errors must stay 0.
 ** Platform version: RP2350 (Raspberry Pi Pico 2).
 */
 
@@ -114,8 +116,10 @@ static BOOL Create(UINT32 slot, INT32 now)
 
 int main(void)
 {
-  extern void (* const CortexMxVectorTable[])(void);
-  VTOR = (UINT32)CortexMxVectorTable;
+  #ifndef __riscv
+     extern void (* const CortexMxVectorTable[])(void);
+     VTOR = (UINT32)CortexMxVectorTable;
+  #endif
   OSInitializeSystemClocks();
   OSCreateTask(ManagerTask,0,MANAGER_US,MANAGER_US,NULL);
   /* Before the start: released at the first time the timer's handler reads. */
