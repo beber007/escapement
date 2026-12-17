@@ -146,11 +146,11 @@ void FinalizeContextSwitchPreparation(void)
 **      below the stack, which faults an access into it below the HardFault's priority
 **      (StackGuardPico, on the Pico on 2026-10-05). On the Hazard3 cores a region of
 **      the PMP covers the 1 KB their linker script keeps (Escapement_RISCV.c): a store
-**      into it faulted (on the Pico 2 on 2026-11-05), but no stack had been run past
-**      its end there by 2026-12-10. A region catches only the accesses that land in
-**      it: a frame of about 1 KB or more, an interrupt's stacking below it included,
-**      may write below it unseen. On the RP2040 and the RP2350, core 1's stack has no
-**      guard. ZottaOS's comment claimed no corruption at all;
+**      into it faulted (on the Pico 2 on 2026-11-05), and so did a stack run past
+**      its end (StackGuardPico2, on 2026-12-17). A region catches only the accesses
+**      that land in it: a frame of about 1 KB or more, an interrupt's stacking below
+**      it included, may write below it unseen. On the RP2040 and the RP2350, core 1's
+**      stack has no guard. ZottaOS's comment claimed no corruption at all;
 **  (3) The run-time stack occupies its largest possible size.
 **
 ** OSMalloc: This function can only be used while the main function is active. Allocation

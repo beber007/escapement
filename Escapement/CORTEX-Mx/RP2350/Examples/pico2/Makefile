@@ -245,7 +245,8 @@ else ifeq ($(ARCH),riscv)
 all: $(B)/TaskLEDPico2.elf $(B)/UARTEchoPico2.elf $(B)/TestTimerEventPico2.elf \
      $(B)/FourSlotCoresPico2.elf $(B)/ThreeSlotCoresPico2.elf $(B)/TaskWrapPico2.elf \
      $(B)/FIFOCoresPico2.elf $(B)/IPCPico2.elf $(B)/SoakPico2.elf $(B)/LitmusPico2.elf \
-     $(B)/UARTSendersPico2.elf $(B)/LatencyPico2.elf $(B)/SuspendPico2.elf
+     $(B)/UARTSendersPico2.elf $(B)/LatencyPico2.elf $(B)/SuspendPico2.elf \
+     $(B)/StackGuardPico2.elf
 else
 all: $(B)/TaskLEDPico2.elf $(B)/UARTEchoPico2.elf $(B)/TestTimerEventPico2.elf \
      $(B)/FourSlotCoresPico2.elf $(B)/ThreeSlotCoresPico2.elf $(B)/TaskWrapPico2.elf \

@@ -184,8 +184,9 @@ The hardware spinlocks of the SIO were no alternative. They are unreliable on th
 
 The bench checks each board on `main`, and on each pull request from a branch of this
 repository since 2026-10-13 (`tools/board_ci.md`). All four also run under Renode in the
-CI, except the Hazard3 cores of the RP2350: no emulator has them, so only the bench
-checks them. Each is described below.
+CI, except the Hazard3 cores of the RP2350: neither Renode nor QEMU has them, so the CI
+builds them, checks that a rebuild is the same and checks their compiled order, and the
+bench runs them. Each is described below.
 
 - **Raspberry Pi RP2040** (Pico): Cortex-M0+, port under `Escapement/CORTEX-Mx/RP2040/`.
   Its 64-bit timer has four alarms. It is clocked **independently of the core clock**.
