@@ -1,7 +1,9 @@
 # The scheduler on the host
 
 The three kernels also build for the machine that runs the tests. This page lists what
-those tests check, the defects they have caught, and what they cannot see.
+those tests check, the defects they have caught, and what they cannot see. It ends with
+a model of hardware that is tested alone, before a kernel is built on it:
+[the model of Xh3edf](#the-model-of-xh3edf).
 
 ```sh
 make -C test/host run
@@ -269,3 +271,105 @@ context switch is not tested here. The defect of the Cortex-M0 context switch th
 the idle task's type showed only once its assembler ran, under Renode. The kernel's own
 code and each change of speed take no time here either: the test checks the policy, not
 its cost on a processor.
+
+## The model of Xh3edf
+
+Xh3edf is the unit of escapement-core's Hazard3 that schedules tasks by earliest
+deadline first: the core releases the tasks, selects one and preempts. A kernel built
+for it has no ready queue, no arrival queue and no timer handler of its own to test
+here. So the host needs the unit. `xh3edf_model.c` is a model of it in C, written from
+the unit's Verilog, `hazard3/hdl/hazard3_edf.v` of escapement-core at commit c187de2.
+No kernel uses it yet: this is the first step of that target, and `test_xh3edf` tests
+the model alone.
+
+A kernel reaches the unit through two macros, a read and a write of one of its CSRs. On
+the host they will call `HostXh3edfRead` and `HostXh3edfWrite`. The test moves the time
+with `HostXh3edfTick`, and reads the lines the unit raises with `HostXh3edfRequest` and
+`HostXh3edfOverrun` (`xh3edf_model.h`).
+
+The model holds:
+
+- the slots, 8 as on escapement-core's bench and SoC, periodic or event-driven;
+- the arrivals, deadlines and overruns of periodic slots, as the unit handles them: a
+  bit of `EDFOVR`, the release skipped, the deadline kept;
+- early release (`EDFLEAD`, `EDFSTART`);
+- the total bandwidth server of event-driven slots: a release by `EDFREL`, one that
+  waits for its slot's last deadline, one kept for the end of the instance, which is
+  the unit's SIGNAL per slot, and the next one lost;
+- the selection, the lowest slot among equal deadlines, and `EDFCTRL` bit 1;
+- the stack of running tasks, the claim (`EDFNEXT`) and the end (`EDFDONE`).
+
+It leaves out the budgets (`EDFBUD`, `EDFUSED`, `EDFMAX`, `EDFRUN`), and with them the
+high half of `EDFOVR`, their overruns, which reads 0 here and takes no write;
+`EDFPHASE`; the register windows (`MWINDOWS`); the debugger's halt and U-mode. An access
+to a register it does not have stops the test.
+
+### The order within a tick
+
+The unit works by cycles, the model by ticks. What the unit does in the cycles of one
+tick happens in the model at one instant, in this order:
+
+1. the time moves on by one;
+2. every periodic slot whose arrival has come is released, or overruns;
+3. the releases that waited for a deadline now passed are made, the lowest slot first,
+   each taking the server in its turn;
+4. then the kernel's accesses, in the order of its calls.
+
+On the unit, 2 takes the first cycle of the tick and 3 one cycle a slot from that same
+cycle on. So 4 is what a kernel sees, unless it writes within those first cycles.
+
+The model does not show three things, which only the unit does:
+
+- In one cycle the unit makes one event-driven release: that of `EDFREL` or `EDFDONE`
+  first, then the waiting slot of lowest number. An `EDFREL` written in the first
+  cycles of a tick, while two slots wait, comes between them and takes the server
+  before the second. In the model it always comes after both.
+- The unit's selection is registered, one cycle old at a claim. The model's is that of
+  the instant.
+- A periodic slot whose arrival is several periods behind the time catches up one
+  period a cycle on the unit. The model does it at once.
+
+`tools/check_edf.py` of escapement-core checks the unit itself, to the cycle.
+
+### The runs
+
+| Run | What it checks |
+|---|---|
+| `test_xh3edf` | the unit's rules through the CSR accesses a kernel makes: the reset and the count of slots; periodic slots; equal deadlines; overruns; the server, a release waiting, kept and lost; the order within a tick; `EDFCFG` cleared on an instance released; `EDFLEAD`; the time across its 32 bits; what the unit drops; then six tasks, two of them event-driven, over 30,000 ticks across the wrap, every deadline kept and every instance run |
+| `script xh3edf/*.txt` | eight scripts of CSR accesses, each read held to the value the script expects (`xh3edf/README.md`). escapement-core's `tools/xh3edf_replay.sh` replays the same scripts on the unit |
+| `trace <ticks> [phase]` | tasks read on the standard input, in the lines of `test_scheduler`'s `trace` less `F` and `B`, run by a loop that stands for the unit's handler; prints who ran when for `tools/differential.py`. A phase starts the unit's time short of the wrap of its 32 bits |
+
+`tools/differential.py` draws its task sets for the model too, as `xh3_model`, and
+checks each trace against EDF as it does `hard_edf`'s. Of the releases made at one
+instant, it takes the unit's order: those that waited for a deadline first, then the
+signals in the order written, where the kernels take the signals by task. In half of the
+sets with two event-driven tasks or more, the first two are drawn to be first signalled
+at one instant, kept so unless a signal would then come while its task's previous one
+waits, and the signals of one instant are written in a drawn order. On 2026-12-17, 300
+sets and 100 that overrun held, 1,069 releases skipped, 62 sets with signals at one
+instant. In 29 of the 62 the order written was not the tasks', and each of those 29
+traces failed when checked by the kernels' order instead. The checks that the timer
+interrupts only at a release, and once at an instant, are off for it: the unit releases
+the tasks, and its timer interrupt only tells overruns. Its sets that overrun take no
+interrupt at a kernel's barriers either, the model having none.
+
+### What was checked, and what was not
+
+On 2026-12-17, 27 faults were planted by hand in the model, one at a time: a tie to
+the highest slot, waiting slots taken highest first, a signal not kept, an overrun not
+skipped, and so on. `test_xh3edf` caught all 27, the scripts 26, `differential.py` 13.
+
+The model was written from the unit's Verilog, and so were the scripts' values: until
+both are run on the unit, they share their author's reading of it. On 2026-12-17 the
+eight scripts, and 300 random ones whose 1,582,501 reads the model had filled in, were
+replayed on `hazard3_edf.v` at c187de2 under Verilator 5.054, the time held and the unit
+left 600 cycles to settle after each step. Every read agreed. Left 16 cycles, the eight
+scripts still agreed, and 88 of the 300 random ones did not: the first read to differ
+was an arrival in 75 of them, a slot still catching up, the third limit above; an
+overrun bit in 7 and a deadline in 6, which were not traced further. That harness was a
+throwaway one. Its place is taken by escapement-core's `tools/xh3edf_replay.sh DIR`, on
+its branch `xh3edf-replay`, under Icarus Verilog: on 2026-12-18 the eight scripts agreed
+on the unit, every read, left 600 cycles and left 16.
+
+No kernel runs on the model yet. What it will add to check is the kernel's own code:
+its records, its event queues in software, and the order of its accesses.

@@ -1,0 +1,35 @@
+# Copyright (c) 2026 Bertrand Hurst. Part of Escapement, distributed under the terms of
+# LICENSE at the root of this repository.
+#
+# Three slots of one deadline: the lowest is selected, and with EDFCTRL bit 1 each
+# preempts the one before. Then bit 1 cleared: a slot of the running task's deadline
+# waits for its end.
+w EDFSEL 3
+w EDFPER 100
+w EDFDL 40
+w EDFCFG 1
+w EDFSEL 1
+w EDFPER 100
+w EDFDL 40
+w EDFCFG 1
+w EDFSEL 6
+w EDFPER 100
+w EDFDL 40
+w EDFCFG 1
+w EDFCTRL 3
+r EDFNEXT 1
+i 1 0
+r EDFNEXT 3
+r EDFNEXT 6
+r EDFDONE 0x603
+r EDFNEXT 0x80000000
+w EDFDONE 0
+w EDFDONE 0
+w EDFDONE 0
+w EDFCTRL 1
+t 100                  # all three again, due at 140
+r EDFNEXT 1
+i -1 0
+r EDFNEXT 0x80000000
+w EDFDONE 0
+r EDFNEXT 3

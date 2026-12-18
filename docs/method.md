@@ -862,7 +862,9 @@ Two faulty traces now must fail, a speed of 2 on a task of `hard_edf` and a spee
 on the idle task of `soft_edf`; each was seen to pass first. The fault would be the host
 test's, not a kernel's: no kernel prints this field. The self-test's own trace of
 `hard_edf`, written by hand, had its task at speed 2, where the build prints 0. It now
-has 0, as the kernel's trace. The self-test catches 30 faulty traces.
+has 0, as the kernel's trace. The self-test caught 30 faulty traces; with the two of
+the order of releases made at one instant, which the model of Xh3edf brought on
+2026-12-17 (`self_test()` in `tools/differential.py`), it catches 32.
 
 ### Every small task set (#19)
 
@@ -995,8 +997,8 @@ kernel kept every deadline, each task responding in 12. The fault was in the ref
 `tools/response_times.py` gave no busy period at a load of 1, so no bound, and
 `differential.py` failed the trace as past it. EDF schedules such a set, and its busy
 period ends. The analysis was corrected (#186), and its self-test holds the set. Of
-the 6,300 sets `differential.py` draws by default, 300 a build, none loads the
-processor to exactly 1.
+the 6,300 sets `differential.py` drew by default, 300 a build, none loaded the processor
+to exactly 1; none of the 300 of `xh3_model`, drawn since 2026-12-17, does either.
 
 The sets leave out (m,k)-firm tasks, the overruns, and the timer interrupt taken at the
 kernel's barriers. `differential.py` still draws all three. AFL++ is not in the CI's
