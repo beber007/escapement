@@ -70,6 +70,7 @@ make ARCH=riscv                         # hard kernel, EDF, into build-riscv/
 make ARCH=riscv KERNEL=SOFT             # the soft kernel
 make ARCH=riscv SCHEDULER=DEADLINE_MONOTONIC_SCHEDULING
 make ARCH=riscv LIVE=4                  # the pool of live tasks, and LiveTasksPico2
+make ARCH=riscv KERNEL=XH3EDF           # the kernel on escapement-core's Xh3edf
 make ARCH=riscv RISCV_CROSS_COMPILE=riscv64-unknown-elf-   # Ubuntu's toolchain
 ```
 
@@ -85,16 +86,24 @@ the power-aware kernel runs on the Arm cores since 2026-12-14, not yet on the Ha
 (#23). `LIVE=4` is taken, and builds `LiveTasksPico2` ("Tasks created while the kernel
 runs" below).
 
-The CI builds the four variants, and `LIVE=4`, with Ubuntu's GCC 14.2, and checks that
-a rebuild gives the same bytes (job `riscv`). Homebrew publishes no `riscv64-elf-gcc`
-for Linux.
+`KERNEL=XH3EDF` builds the kernel that gives scheduling to Xh3edf, the EDF unit of
+escapement-core's Hazard3 (#207, `api.md`, "On escapement-core's Hazard3"). The
+RP2350 has no such unit: its images run on escapement-core's SoC, not on the Pico 2.
+It takes only EDF, without `LIVE`, and builds the four examples of periodic tasks
+alone: `TaskLED`, `TaskWrap`, `Latency` and `StackGuard`.
+
+The CI builds the four variants, `LIVE=4` and `KERNEL=XH3EDF`, with Ubuntu's GCC 14.2,
+and checks that a rebuild gives the same bytes (job `riscv`). Homebrew publishes no
+`riscv64-elf-gcc` for Linux.
 
 ## On the board
 
 Neither Renode nor QEMU has the RP2350's Hazard3 and its interrupt controller. The board
 is the check. escapement-core's simulated SoC runs the Hazard3's RTL with the RP2350's
-peripherals at their addresses, but with 64 KB of SRAM, not the RP2350's 520 KB: an
-image linked for it served once, before the board, for the stack's guard (below).
+peripherals at their addresses, but with 64 KB of SRAM, not the RP2350's 520 KB. An
+image linked for it served before the board for the stack's guard (below), and the
+images of the kernel on Xh3edf, which the RP2350 cannot run, run there ("The kernel on
+Xh3edf" below).
 
 A RISC-V image is loaded from the Arm side. The tools then ask the bootrom for a RAM
 image boot, through the watchdog's scratch registers. The bootrom finds the IMAGE_DEF in
@@ -156,7 +165,7 @@ elsewhere and need another row.
 `tools/check_order.py` reads the RISC-V objects too, since 2026-11-07 (#78). It turns
 each RISC-V instruction into the Arm one it already reads. `fence rw,rw` is the barrier.
 A call is an `auipc` and a `jalr`. A variable is named by its relocations. The CI runs
-it on the four variants and `LIVE=4`, built with GCC 14.2.
+it on the four variants, `LIVE=4` and `KERNEL=XH3EDF`, built with GCC 14.2.
 `tools/check_order_mutants.sh` with `ARCH=riscv` removes each barrier in turn. It also
 moves or removes the stores of a task that the timer interrupt relies on. On 2026-11-07,
 with GCC 16.2, the check caught the 9 barriers of the slot buffers, the 7 of the queue,
@@ -223,6 +232,41 @@ instances of the 2 ms manager on the Hazard3, 2.09 s; 1,056 on the Cortex-M33, 2
 | Cortex-M33 | 661 | 659 | 6,202 | 132, 0 | 0, 0, 0 | 4 |
 
 The board CI does not run it.
+
+## The kernel on Xh3edf
+
+escapement-core's Hazard3 has Xh3edf, a unit that schedules by earliest deadline first.
+`make ARCH=riscv KERNEL=XH3EDF` builds `EscapementHardXh3edf.c` on it (#207, `api.md`,
+"On escapement-core's Hazard3"), with a layer of its own in `Escapement/RISC-V/`:
+
+- `Escapement_Xh3edf_a.S`, the handler, derived from escapement-core's `sw/edf/edf_a.S`.
+  The external interrupt serves the devices through `_OSIOHandler`, and claims the
+  unit's lines: the tasks run inside it, on one stack, each preempted by the line of
+  the depth above. `OSEndTask` calls `_OSXh3edfEndTask` masked, which ends the task on
+  top and claims the next. The core's timer interrupt, which the unit's overruns raise,
+  takes them to `_OSXh3edfOverrun`, above the devices.
+- `Escapement_Xh3edf.c` sets the lines, that of depth d at the core's priority d, 0 to
+  7, and `Escapement_RISCV.h` gives the devices 8 to 15. `Escapement_RISCV.c` leaves
+  the soft timer interrupt out.
+- `RP2350/Escapement_Xh3edf_Timer.c` reads the kernel's time from the unit's.
+
+The RP2350 has no such unit: the images run on escapement-core's SoC, which its
+`make -C sw/edf port PORT_KERNEL=XH3EDF` builds from this Makefile with a linker script
+of 64 KiB. A tick is 150 cycles. On the SoC, at 18.75 MHz, that is 8 us, the unit's
+time and not TIMER0's. On 2026-12-19, the images of this code, on its simulated SoC
+(`soc_sim`):
+
+| Image | Result |
+|---|---|
+| `LatencyPico2` | 100 instances, 68.0 cycles from the idle loop's stamp to the task, 68 to 69; the soft timer's port of v0.2.0, hard kernel, took 460.0 there on 2026-12-15 (escapement-core's `docs/results.md`) |
+| `TaskLEDPico2`, 3.5 million cycles | the probe's 1,000 ticks exact, counted in ticks (escapement-core's `tools/check_gpio.py --cycles-per-us 150`); the LED and the tasks' pins as on the soft timer's port |
+| `StackGuardPico2` | Depth 112, `_OSFault` 7 at `Recurse`'s store, Sentinel kept, as on the soft timer's port |
+
+On escapement-core's `sim/rp2350` `tb-edf`, one core on the RP2350's bus, its wait
+states and the contention of the core's two ports, `LatencyPico2` linked for the RP2350
+measured 70.8 cycles, 70 to 72, the same day, on the same code. `TaskWrapPico2` was
+not run: the kernel's time, the unit's read modulo 2^30, crosses 2^30 after 2^30 ticks,
+2.4 h of the SoC.
 
 ## Measurements
 

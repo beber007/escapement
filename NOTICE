@@ -53,14 +53,20 @@ source files:
     emulation/renode/Escapement_RP2350_Timer.cs, which carries its logic over to the
     timer of the RP2350.
 
+  * escapement-core, Apache License 2.0, Copyright 2026 Bertrand Hurst: the handler of
+    Escapement/RISC-V/Escapement_Xh3edf_a.S is derived from sw/edf/edf_a.S of
+    beber007/escapement-core. Its author, Escapement's, puts that code under
+    Escapement's terms here; the file says so in its header. Its loop over the external
+    interrupts comes from the pico-sdk, below, and keeps the pico-sdk's notice.
+
   * pico-sdk, BSD-3-Clause, Copyright (c) 2020 Raspberry Pi (Trading) Ltd.: the
-    external interrupt handler of Escapement/RISC-V/Escapement_RISCV_a.S is derived
-    from isr_riscv_machine_external_irq of src/rp2_common/pico_crt0/crt0_riscv.S of
-    raspberrypi/pico-sdk; its notice and license text are kept in that file's header,
-    after the project's own.
+    external interrupt handlers of Escapement/RISC-V/Escapement_RISCV_a.S and
+    Escapement_Xh3edf_a.S are derived from isr_riscv_machine_external_irq of
+    src/rp2_common/pico_crt0/crt0_riscv.S of raspberrypi/pico-sdk; its notice and
+    license text are kept in each file's header, after the project's own.
 
     That notice and license text, which a redistribution in binary form must
-    reproduce, as that file's header gives them:
+    reproduce, as those files' headers give them:
 
         Copyright (c) 2020 Raspberry Pi (Trading) Ltd.
 

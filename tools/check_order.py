@@ -54,6 +54,11 @@ none, and the task waits for the next one (test/model/suspend.py, "late"). The i
 is raised by the store of PENDSTSET to ICSR on the Cortex-M, by a csrs of MEIFA on the
 Hazard3 (_OSGenerateSoftTimerInterrupt).
 
+The kernel on Xh3edf (#207, make ARCH=riscv KERNEL=XH3EDF), an object that defines
+_OSXh3edfOverrun, has none of these sequences nor buffers yet. Its OSEndTask hands the
+end and the next claim to the port's handler, _OSXh3edfEndTask, which runs them masked:
+on every path, a csrci of mstatus.MIE, then the call.
+
 The variables are recognised by the relocations of the literals that hold their
 addresses, the TCBs as what _OSActiveTask, _OSQueueHead and _OSQueueTail point to, and
 the values stored from the constants moved or or-ed into a register.
@@ -107,6 +112,8 @@ ICSR, PENDSTSET = 0xE000ED04, 1 << 26   # the soft timer raised on the Cortex-M
 MEIFA, SOFT_TIMER_IRQ = "0xbe2", 46     # and on the Hazard3 (Xh3irq)
 SOFT_TIMER_MEIFA = SOFT_TIMER_IRQ // 16 | 1 << SOFT_TIMER_IRQ % 16 << 16
 RAISED = "soft timer raised"
+MASKED = "interrupts masked"                # csrci mstatus, 8
+XH3EDF_END = "_OSXh3edfEndTask called"
 SLACK_CALL = "DMSlackCalculateSlack called"
 INSTALL_CALL = "DMSlackUpdateSlack called"
 
@@ -415,6 +422,8 @@ NEXT_STORE = ("task->Next", store_to("*_OSActiveTask+0"))
 REQUEST_STORE = ("SuspendRequest = task", store_to("SuspendRequest+0"))
 ENDING_STORE = ("DMSlackEndings = &ending", store_to("DMSlackEndings+0"))
 RAISE = ("the soft timer raised", lambda e: e == RAISED)
+MASK = ("interrupts masked", lambda e: e == MASKED)
+XH3EDF_END_CALL = ("_OSXh3edfEndTask called", lambda e: e == XH3EDF_END)
 
 # (functions, sequence, first only): on each path, each store of the last kind comes
 # after the others in their order, with no second store of a later kind in between.
@@ -426,6 +435,9 @@ TASK_RULES = {
                   (ACTIVATE_STORE, HEAD_STORE, TAIL_STORE, NEXT_STORE, INIT_STORE), False),
     "drop, EDF": (("ScheduleNextTask",), (TAIL_STORE, ZOMBIE_STORE), False),
     "suspension request": (("OSSuspendSynchronousTask",), (REQUEST_STORE, RAISE), True),
+    # The kernel on Xh3edf (#207): the end and the next claim are the handler's, which
+    # an interrupt taken in between would enter on a stack the end then drops.
+    "task end, Xh3edf": (("OSEndTask",), (MASK, XH3EDF_END_CALL), True),
 }
 
 
@@ -481,6 +493,8 @@ def check_ending(events):
 
 def task_rules(functions):
     """The rules that apply to this kernel, as the object shows it."""
+    if "_OSXh3edfOverrun" in functions:
+        return ["task end, Xh3edf"]
     events = " ".join(" ".join(p) for name in TASK_FUNCTIONS if name in functions
                       for p in paths(functions[name], {}, 1))
     rules = ["task end", "suspension request"]
@@ -532,6 +546,8 @@ def step(insn, regs, queue=False):
         r0 = regs.get("r0")
         if target == "DMSlackCalculateSlack":
             events.append(SLACK_CALL)
+        elif target == "_OSXh3edfEndTask":
+            events.append(XH3EDF_END)
         elif target == "DMSlackUpdateSlack":
             events.append(INSTALL_CALL)
         if target == "OSUINT8_LL" and r0 and r0.base == BUFFER and r0.off == READING3 \
@@ -552,6 +568,8 @@ def step(insn, regs, queue=False):
         else:
             regs.pop(parts[0], None)
         return events
+    if op == "csrci" and parts == ["mstatus", "8"]:
+        return [MASKED]
     if op == "csrs" and len(parts) == 2:
         v = regs.get(parts[1])
         if parts[0] == MEIFA and v is not None and v.const == SOFT_TIMER_MEIFA:
@@ -856,6 +874,9 @@ def check(path, tasks_only=False):
         return check_queue(path, functions)
     if "OSEndTask" not in functions:
         return None       # a kernel the build did not select compiles to nothing
+    if "_OSXh3edfOverrun" in functions:
+        # The kernel on Xh3edf: its slot buffers come with its event-driven tasks (#207).
+        return sorted(set(check_task_order(path, functions)))
     if tasks_only:
         return sorted(set(check_task_order(path, functions)))
     present = [f for f in FUNCTIONS if f in functions]

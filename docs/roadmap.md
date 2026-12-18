@@ -564,6 +564,15 @@ The items done are kept below, under Done.
 
 ### Issues closed
 
+- **The kernel on Xh3edf ported to escapement-core's Hazard3 (#207, one of its pull
+  requests), 2026-12-19.** `make ARCH=riscv KERNEL=XH3EDF` builds it with
+  `Escapement/RISC-V/Escapement_Xh3edf_a.S`, a handler derived from escapement-core's
+  `sw/edf/edf_a.S`: the tasks run inside the external interrupt, which claims the
+  unit's lines, and the core's timer interrupt brings the unit's overruns. Three of
+  its four examples of periodic tasks ran on escapement-core's simulated SoC, all but
+  `TaskWrapPico2`: `LatencyPico2` 68.0 cycles from the idle loop to the task, where
+  the soft timer's port of v0.2.0 took 460 (`docs/riscv.md`, "The kernel on Xh3edf").
+
 - **A kernel on Xh3edf, its periodic tasks, on the host (#207, one of its pull
   requests), 2026-12-18.** `Escapement/EscapementHardXh3edf.c` keeps
   `EscapementHard.h`'s calls and leaves the releases, the choice of the task that runs

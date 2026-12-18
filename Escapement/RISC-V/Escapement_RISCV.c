@@ -37,7 +37,7 @@
    #error "the execution times (make WCET=1) are not measured on RISC-V yet"
 #endif
 
-extern void _OSVectorTable(void);   // defined in Escapement_RISCV_a.S
+extern void _OSVectorTable(void);   // in Escapement_RISCV_a.S, or Escapement_Xh3edf_a.S
 
 void _OSResetHandler(void); // Called by _OSRamEntry, with sp set
 extern void _OSSoftTimerInterrupt(void); // defined in Escapement_Port.c
@@ -45,8 +45,9 @@ extern void _OSSoftTimerInterrupt(void); // defined in Escapement_Port.c
 #define OS_CSR_WRITE(csr,value) \
    __asm volatile ("csrw " OS_CSR_XSTR(csr) ", %0" :: "r"((UINT32)(value)) : "memory")
 
-/* The fault of the last exception, which ExceptionHandler (Escapement_RISCV_a.S) stores
-** before it stops: mcause, mepc and mtval, for the debugger to read. */
+/* The fault of the last exception, which ExceptionHandler (Escapement_RISCV_a.S, or
+** Escapement_Xh3edf_a.S) stores before it stops: mcause, mepc and mtval, for the debugger
+** to read. */
 volatile UINT32 _OSFault[3];
 
 /* _OSResetHandler: The globals set, then the processor: the stack's guard, the trap
@@ -85,27 +86,35 @@ void _OSResetHandler(void)
   /* Vectored traps; mcycle counting, for the measurements to come. */
   __asm volatile ("csrw mtvec, %0" :: "r"((UINT32)_OSVectorTable | 1u) : "memory");
   __asm volatile ("csrci mcountinhibit, 1" ::: "memory");
-  /* Every external interrupt disabled and at the highest level, as the NVIC leaves them
-  ** at 0 on the Cortex-M; the soft timer's at the lowest, 0, and enabled. 13 windows of
-  ** 4 levels. */
+  /* The RP2350's external interrupts disabled and at the highest level, as the NVIC
+  ** leaves them at 0 on the Cortex-M; the soft timer's at the lowest, 0, and enabled,
+  ** except under the kernel on Xh3edf, which has none and whose unit's lines
+  ** _OSXh3edfInitialize sets. 13 windows of 4 levels. */
   for (i = 0; i < (OS_IRQ_COUNT + 15) / 16; i++) {
      OS_CSR_WRITE(OS_CSR_MEIEA, i);
      OS_CSR_WRITE(OS_CSR_MEIFA, i);
   }
   for (i = 0; i < OS_IRQ_COUNT / 4; i++)
      OS_CSR_WRITE(OS_CSR_MEIPRA, i | 0xFFFF0000u);
-  _OSCSRClear(OS_CSR_MEIPRA, (OS_IRQ_SOFT_TIMER / 4) |
-                             ((0xFu << (4 * (OS_IRQ_SOFT_TIMER % 4))) << 16));
-  _OSIRQEnable(_OS_IRQ_WORD(OS_IRQ_SOFT_TIMER), _OS_IRQ_BIT(OS_IRQ_SOFT_TIMER));
-  /* The external interrupts and the software one, which is the context switch; the
-  ** timer of the core (mtip) is not used. */
-  __asm volatile ("csrw mie, %0" :: "r"(0x808u) : "memory");
+  #ifdef ESCAPEMENT_VERSION_HARD_XH3EDF
+     /* No soft timer nor context switch: the unit's lines and the core's timer interrupt,
+     ** its overruns, are set by _OSXh3edfInitialize (Escapement_Xh3edf.c). */
+     __asm volatile ("csrw mie, %0" :: "r"(0x800u) : "memory");
+  #else
+     _OSCSRClear(OS_CSR_MEIPRA, (OS_IRQ_SOFT_TIMER / 4) |
+                                ((0xFu << (4 * (OS_IRQ_SOFT_TIMER % 4))) << 16));
+     _OSIRQEnable(_OS_IRQ_WORD(OS_IRQ_SOFT_TIMER), _OS_IRQ_BIT(OS_IRQ_SOFT_TIMER));
+     /* The external interrupts and the software one, which is the context switch; the
+     ** timer of the core (mtip) is not used. */
+     __asm volatile ("csrw mie, %0" :: "r"(0x808u) : "memory");
+  #endif
   __asm volatile ("call main");
 } /* end of _OSResetHandler */
 
 
-/* _OSIOHandler: Called by the external interrupt handler of Escapement_RISCV_a.S with the
-** number of the interrupt meinext gave it. The soft timer's runs the kernel, any other
+/* _OSIOHandler: Called by the external interrupt handler of Escapement_RISCV_a.S, or of
+** Escapement_Xh3edf_a.S, with the number of the interrupt meinext gave it. The soft
+** timer's runs the kernel, except under the kernel on Xh3edf, which has none; any other
 ** the handler of its descriptor in _OSTabDevice. No reservation of an LL needs clearing:
 ** the Hazard3 clears it on the way into and out of the trap. */
 void _OSIOHandler(UINT32 irq)
@@ -115,10 +124,12 @@ void _OSIOHandler(UINT32 irq)
   } MinimalIODescriptor;
   extern void *_OSTabDevice[];
   MinimalIODescriptor *peripheralIODescriptor;
-  if (irq == OS_IRQ_SOFT_TIMER) {
-     _OSSoftTimerInterrupt();
-     return;
-  }
+  #ifndef ESCAPEMENT_VERSION_HARD_XH3EDF
+     if (irq == OS_IRQ_SOFT_TIMER) {
+        _OSSoftTimerInterrupt();
+        return;
+     }
+  #endif
   peripheralIODescriptor = _OSTabDevice[irq];
   #ifdef DEBUG_MODE
      if (peripheralIODescriptor == NULL) {

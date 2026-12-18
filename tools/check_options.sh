@@ -158,6 +158,16 @@ check taken "$P2" ARCH=riscv B=build-riscv LIVE=4
 check refused "$P2" ARCH=riscv B=build-riscv LIVE=2
 check taken "$P2" ARCH=riscv B=build-riscv FLASH= TRACE= WCET= LIVE= SLEEP_GATE= DEEP= \
     RUN= RUN_VSEL= PHASE_PERIODS=
+# KERNEL=XH3EDF, escapement-core's Hazard3 (#207): under ARCH=riscv only, EDF only, and
+# no LIVE yet; no other Makefile names it.
+check taken "$P2" ARCH=riscv B=build-riscv KERNEL=XH3EDF
+check taken "$P2" ARCH=riscv B=build-riscv KERNEL=XH3EDF SCHEDULER=EARLIEST_DEADLINE_FIRST
+check refused "$P2" KERNEL=XH3EDF
+check refused "$P2" ARCH=riscv B=build-riscv KERNEL=XH3EDF "$DM"
+check refused "$P2" ARCH=riscv B=build-riscv KERNEL=XH3EDF LIVE=4
+for d in "$P" "$U3" "$U5" "$Q"; do
+    check refused "$d" KERNEL=XH3EDF
+done
 check refused "$P2" ARCH=arm
 check refused "$P2" UNDERVOLT=1
 check refused "$P2" POWER=DRA

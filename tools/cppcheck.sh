@@ -8,8 +8,9 @@
 # configurations of the #if it meets (hard, soft or power-aware kernel, EDF or
 # deadline-monotonic scheduling, Cortex-M0+ or M33). The Pico 2 is checked on Arm,
 # __riscv undefined, and on its Hazard3 cores through the RISC-V layer, with the files
-# make ARCH=riscv builds (issue #77), then again with LIVE=4's pool and LiveTasksPico2.
-# The kernel on Xh3edf, which no port builds yet, is checked with the host test.
+# make ARCH=riscv builds (issue #77), then again with LIVE=4's pool and LiveTasksPico2,
+# and with the kernel on Xh3edf, make ARCH=riscv KERNEL=XH3EDF's (#207). That kernel is
+# checked with the host test too, on its model of the unit.
 #
 # The level is warning, portability and performance: what may be a defect. At the style
 # level cppcheck reports mostly pointers that could be const, and a few false positives
@@ -59,6 +60,16 @@ cppcheck --quiet --error-exitcode=1 --inline-suppr --std=c99 -D__riscv \
     "$P2/Escapement_Processor.c" "$P2/Escapement_TimerEvent.c" "$P2/Escapement_UART.c" \
     "$P2/Escapement_Core1.c" "$P2/Escapement_CoreQueue.c" \
     "$P2/Examples/pico2/LiveTasksPico2.c"
+echo "== $P2, RISC-V, KERNEL=XH3EDF"
+# shellcheck disable=SC2046  # one file per example
+cppcheck --quiet --error-exitcode=1 --inline-suppr --std=c99 -D__riscv \
+    -DESCAPEMENT_VERSION_HARD_XH3EDF --enable=warning,portability,performance \
+    --platform=unix32 -I "$P2/Examples/pico2" -I "$P2" -I "$R" -I "$M" -I "$K" \
+    "$K/EscapementHardXh3edf.c" "$K/Escapement_Port.c" "$R"/*.c \
+    "$R/RP2350/Escapement_Xh3edf_Timer.c" "$P2/Escapement_Interrupts.c" \
+    "$P2/Escapement_Processor.c" \
+    $(for e in TaskLED TaskWrap Latency StackGuard; do
+          echo "$P2/Examples/pico2/${e}Pico2.c"; done)
 check "$M/STM32U5" "$M/STM32U5/Examples/uno-q" \
     "$M/STM32U5/Examples/uno-q"/*.c
 check "$M/STM32U3" "$M/STM32U3/Examples/nucleo-u385" \
@@ -68,8 +79,7 @@ cppcheck --quiet --error-exitcode=1 --inline-suppr --std=c99 \
     --enable=warning,portability,performance \
     -I test/host -I "$K" test/host/*.c "$K/EscapementHard.c" \
     "$M/RP2350/Escapement_CoreQueue.c"
-# The kernel on Xh3edf has no port yet (#207): it is checked on the model of the unit,
-# with its test.
+# The kernel on Xh3edf on the model of the unit, with its test (#207).
 echo "== host test, the kernel on Xh3edf"
 cppcheck --quiet --error-exitcode=1 --inline-suppr --std=c99 -DHOST_KERNEL_XH3EDF \
     --enable=warning,portability,performance -I test/host -I "$K" \

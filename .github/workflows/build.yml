@@ -90,7 +90,9 @@ jobs:
     # with Ubuntu's riscv64-unknown-elf-gcc 14.2, the image's one toolchain for RISC-V.
     # Neither Renode nor QEMU has the RP2350's Hazard3 and its interrupt controller:
     # eight images of the first variant run on the board, in board/pico2
-    # (tools/board_ci.sh, board_images.sh), none here.
+    # (tools/board_ci.sh, board_images.sh), none here. KERNEL=XH3EDF, the kernel on
+    # escapement-core's Hazard3 (#207), is built, its images run in escapement-core's
+    # simulations of that core, not on a Pico 2.
     name: rp2350-pico2 (Hazard3)
     runs-on: ubuntu-26.04
     container:
@@ -112,7 +114,8 @@ jobs:
           shopt -s nullglob
           n=0
           for v in "" "SCHEDULER=DEADLINE_MONOTONIC_SCHEDULING" "KERNEL=SOFT" \
-                   "KERNEL=SOFT SCHEDULER=DEADLINE_MONOTONIC_SCHEDULING" "LIVE=4"; do
+                   "KERNEL=SOFT SCHEDULER=DEADLINE_MONOTONIC_SCHEDULING" "LIVE=4" \
+                   "KERNEL=XH3EDF"; do
             n=$((n + 1))
             out=build-riscv-$n
             make ARCH=riscv B=$out $v
@@ -134,9 +137,9 @@ jobs:
       - name: The compiled order of each variant, against the models (#78)
         run: |
           set -e
-          for n in 1 2 3 4 5; do
+          for n in 1 2 3 4 5 6; do
             python3 tools/check_order.py $(ls "$DIR"/build-riscv-$n/Escapement*.o |
-                grep -E '/Escapement[A-Za-z]*\.o$|/Escapement_CoreQueue\.o$')
+                grep -E '/Escapement[A-Za-z0-9]*\.o$|/Escapement_CoreQueue\.o$')
           done
 
       - name: Each barrier removed is caught, and each mutant of the task-level stores
@@ -192,7 +195,7 @@ jobs:
             make -s -C "$dir" clean
             make -s -C "$dir" "$@" >/dev/null
             python3 tools/check_order.py $opt $(ls "$dir"/build/Escapement*.o |
-                grep -E '/Escapement[A-Za-z]*\.o$|/Escapement_CoreQueue\.o$')
+                grep -E '/Escapement[A-Za-z0-9]*\.o$|/Escapement_CoreQueue\.o$')
           }
           P=Escapement/CORTEX-Mx/RP2040/Examples/pico
           for v in "" SCHEDULER=DEADLINE_MONOTONIC_SCHEDULING KERNEL=SOFT \
