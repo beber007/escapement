@@ -10,9 +10,12 @@
 ** The idle task does not sleep: it stores the cycle counter into IdleStamp without end,
 ** a loop of three instructions on each architecture. The alarm interrupts that loop. The
 ** task, alone, of period 1 ms, reads the counter as it starts: the difference is the
-** latency, to within one turn of the loop. The cycle counter is the DWT's CYCCNT on the
-** Cortex-M33, which main starts, and mcycle on the Hazard3, which the RISC-V layer
-** starts.
+** latency, to within one turn of the loop. Under KERNEL=XH3EDF the unit's line takes the
+** alarm's place, and the task runs inside its interrupt, without a context switch
+** (docs/riscv.md, "The kernel on Xh3edf"); its period of 1,000 ticks is 8 ms on
+** escapement-core's SoC, a tick 150 cycles of its 18.75 MHz. The cycle counter is the
+** DWT's CYCCNT on the Cortex-M33, which main starts, and mcycle on the Hazard3, which
+** the RISC-V layer starts.
 **
 ** Results holds the instances, then the sum, the least and the most of their latencies,
 ** the first ten left out, and the last one. tools/pico2_latency.py reads it over SWD.

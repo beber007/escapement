@@ -52,8 +52,9 @@ for options in -DESCAPEMENT_LIVE_TASKS=4 "-DESCAPEMENT_LIVE_TASKS=4 -DESCAPEMENT
     SCHEDULERS=EARLIEST_DEADLINE_FIRST analyze cortex-m0plus "$M/RP2040" "$M/RP2040/Examples/pico" HARD
     SCHEDULERS=EARLIEST_DEADLINE_FIRST analyze cortex-m33+nofp "$M/RP2350" "$M/RP2350/Examples/pico2" HARD
 done
-# The kernel on Xh3edf, which no port builds yet (#207): with the host test's layer, whose
-# macros reach the model of the unit.
+# The kernel on Xh3edf (#207), which only escapement-core's Hazard3 runs, make ARCH=riscv
+# KERNEL=XH3EDF, where this script builds for the Arm cores: with the host test's layer,
+# whose macros reach the model of the unit.
 echo "== cortex-m33+nofp, the kernel on Xh3edf, the host test's layer"
 $CC -mcpu=cortex-m33+nofp -mthumb -mfloat-abi=soft -ffreestanding -O2 -fno-strict-aliasing \
     -fanalyzer -DHOST_KERNEL_XH3EDF -Itest/host -I"$K" -c "$K/EscapementHardXh3edf.c" \

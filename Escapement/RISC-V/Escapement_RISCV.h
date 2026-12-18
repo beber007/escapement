@@ -68,6 +68,13 @@
 #define OS_IRQ_SOFT_TIMER 46           /* SPARE_IRQ_0 */
 #define OS_IRQ_COUNT      52
 
+/* The kernel on Xh3edf (#207) has none of the three levels at the head of this file: the
+** unit's lines, its handler and its end of a task are its own (Escapement_Xh3edf.h, _a.S,
+** .c). */
+#ifdef ESCAPEMENT_VERSION_HARD_XH3EDF
+   #include "Escapement_Xh3edf.h"
+#endif
+
 #ifndef _ASM_
 
 #define OS_CSR_STR(x) #x
@@ -116,11 +123,19 @@ void _OSIOHandler(UINT32 irq);
 #define _OSIRQClearPending(word,bits) OS_XH3IRQ_CLEAR(OS_CSR_MEIFA,word,bits)
 /* _OSIRQSetPriority: Level 0 is the highest, as on the Cortex-M. The Xh3irq counts the
 ** other way, 15 the highest (3.8.6.1.4), and keeps level 0 for the soft timer interrupt
-** alone: a peripheral's level n becomes 15 - n, at least 1. The field is cleared before
-** it is set, as the pico-sdk does (irq_set_priority): there is no write of one field. */
+** alone: a peripheral's level n becomes 15 - n, at least 1. Under the kernel on Xh3edf
+** the unit's lines take 0 to 7, and a peripheral's level at least 8, levels 7 to 14 of
+** the application then one (_OSXh3edfInitialize). The field is cleared before it is
+** set, as the pico-sdk does (irq_set_priority): there is no write of one field. */
+#ifdef ESCAPEMENT_VERSION_HARD_XH3EDF
+   #define OS_IRQ_LOWEST_LEVEL 7u
+#else
+   #define OS_IRQ_LOWEST_LEVEL 14u
+#endif
 #define _OSIRQSetPriority(irq,level) \
    do { \
-     UINT32 n = (irq), p = 15u - ((level) > 14u ? 14u : (level)); \
+     UINT32 n = (irq), \
+            p = 15u - ((level) > OS_IRQ_LOWEST_LEVEL ? OS_IRQ_LOWEST_LEVEL : (level)); \
      _OSCSRClear(OS_CSR_MEIPRA, (n >> 2) | ((0xFu << (4 * (n & 3))) << 16)); \
      _OSCSRSet(OS_CSR_MEIPRA, (n >> 2) | ((p << (4 * (n & 3))) << 16)); \
    } while (0)

@@ -1,10 +1,10 @@
 # Architecture and targets
 
-Escapement has three kernels, and a fourth on escapement-core's Hazard3 (#207), which
-only the host's tests build so far, two scheduling algorithms and a few lock-free
-mechanisms to pass data. This page says how they fit together. It lists the chips they
-run on, how far each port is checked, and where the sources live. How to use the
-kernels is in `api.md`. How to build them is in `build.md`.
+Escapement has three kernels, and a fourth on escapement-core's Hazard3 (#207, its
+images run in escapement-core's simulations, `riscv.md`), two scheduling algorithms and
+a few lock-free mechanisms to pass data. This page says how they fit together. It lists
+the chips they run on, how far each port is checked, and where the sources live. How to
+use the kernels is in `api.md`. How to build them is in `build.md`.
 
 ## Kernel variants
 
@@ -276,7 +276,7 @@ Escapement/
   EscapementSoft.{c,h}      (m,k)-firm real-time kernel
   EscapementHardPA.{c,h}    power-aware hard real-time kernel
   EscapementHardXh3edf.c    hard real-time kernel on escapement-core's Xh3edf, with
-  EscapementXh3edf.h        what it shares with its port, which comes later (#207)
+  EscapementXh3edf.h        what it shares with its port, RISC-V/Escapement_Xh3edf*
   Escapement_Modes.h        names of the scheduling algorithms
   CORTEX-Mx/                ARM port: generic Cortex-M layer, RP2040, RP2350, STM32U5,
                             STM32U3

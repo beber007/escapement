@@ -379,11 +379,12 @@ queues in software when it has them, and the order of its accesses
 
 `EscapementHardXh3edf.c` keeps the hard kernel's calls and leaves the scheduling to the
 unit (`docs/api.md`, "On escapement-core's Hazard3"). So far it holds the periodic
-tasks, their overruns, the start and the idle loop (#207). No port builds it yet: it
-runs here only, on the model, with the host's layer (`Escapement_Processor.h`), which
+tasks, their overruns, the start and the idle loop (#207). Its port to escapement-core's
+Hazard3 is `make ARCH=riscv KERNEL=XH3EDF` (`docs/riscv.md`); here it runs on the model,
+with the host's layer (`Escapement_Processor.h`), which
 turns its two macros into the model's calls. `test_xh3kernel` stands for the port: its
 handler of the unit's lines claims while a slot preempts, calls the task, and claims
-again once `OSEndTask` has ended it, by `longjmp`, as the port's handler will take its
+again once `OSEndTask` has ended it, by `longjmp`, as the port's handler takes its
 stack back. The interrupts are taken at each tick unless masked, the timer's, the
 overruns, first; the unit's lines also when the kernel unmasks them, and as soon as a
 claim lets them in, where a slot of the same deadline preempts the task before it runs.

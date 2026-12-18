@@ -123,9 +123,11 @@ SLACK_LATE = ("     DMSlackEndings = ending.Previous;\n"
               "     DMSlackCalculateSlack(_OSActiveTask);\n")
 REQUEST = ("  SuspendRequest = (ETCB *)_OSActiveTask;\n"
            "  _OSGenerateSoftTimerInterrupt();\n")
+XH3EDF_END = "  _OSDisableInterrupts();\n  _OSXh3edfEndTask();\n"
 mutations = {
     "raise before the request": (REQUEST, "\n".join(reversed(REQUEST.rstrip("\n").split("\n"))) + "\n"),
     "no request": (REQUEST, "  _OSGenerateSoftTimerInterrupt();\n"),
+    "end before the mask": (XH3EDF_END, "  _OSXh3edfEndTask();\n  _OSDisableInterrupts();\n"),
     "zombie after the flag": (END, END + "  CompilerBarrier();\n" + ZOMBIE),
     "flag after the unlink": (UNLINK, UNLINK + "  CompilerBarrier();\n  _OSNoSaveContext = TRUE;\n"),
     "no promotion mark": ("                 _OSActiveTask->TaskState |= STATE_ACTIVATE;\n", ""),
@@ -161,19 +163,25 @@ open(mutant, "w").write(text.replace(old, new, 1))
 PY
 }
 while IFS=: read -r kernel scheduler name; do
-    case $kernel in Hard) flags="" ;; Soft) flags="KERNEL=SOFT" ;; HardPA) flags="KERNEL=PA" ;; esac
+    case $kernel in Hard) flags="" ;; Soft) flags="KERNEL=SOFT" ;; HardPA) flags="KERNEL=PA" ;;
+        HardXh3edf) flags="KERNEL=XH3EDF" ;; esac
     # DM_SLACK, the one policy that names the ending task, brings its scheduling (#136).
     case $scheduler in
         DM) flags="$flags SCHEDULER=DEADLINE_MONOTONIC_SCHEDULING" ;;
         DM_SLACK) flags="$flags POWER=DM_SLACK" ;;
     esac
     # shellcheck disable=SC2086
-    # Only the power-aware kernel may be missing, on the ports that have none yet; the
-    # hard and the soft kernels skipped would have let a failing make pass for a catch.
+    # Only the power-aware kernel may be missing, on the ports that have none yet, and the
+    # kernel on Xh3edf on the Arm cores, the Pico 2's Makefile building it under ARCH=riscv
+    # alone, where it must build; the hard and the soft kernels skipped would have let a
+    # failing make pass for a catch.
     if ! COMMAND=$(make -s -C "$EXAMPLE" -n -B "$OUT/Escapement$kernel.o" $flags \
             $ARCH_FLAG 2>/dev/null |
             grep -m1 "Escapement$kernel\.c"); then
-        [ "$kernel" = HardPA ] && continue
+        case $kernel in
+            HardPA) continue ;;
+            HardXh3edf) [ -z "$ARCH_FLAG" ] && continue ;;
+        esac
         echo "$kernel $scheduler, $name: NOT BUILT"; missed=$((missed + 1)); continue
     fi
     # A Makefile that drops SCHEDULER builds EDF, where a mutant of the DM code is never
@@ -216,5 +224,6 @@ Soft:EDF:raise before the request
 HardPA:EDF:raise before the request
 Hard:DM:raise before the request
 Hard:EDF:no request
+HardXh3edf:EDF:end before the mask
 MUTANTS
 exit "$missed"

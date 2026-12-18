@@ -111,6 +111,27 @@ ifeq ($(KERNEL),PA)
    CFLAGS += -DESCAPEMENT_VERSION_HARD_PA
    AFLAGS += -DESCAPEMENT_VERSION_HARD_PA
 endif
+# make ARCH=riscv KERNEL=XH3EDF builds for escapement-core's Hazard3, whose unit Xh3edf
+# schedules the tasks by EDF (EscapementHardXh3edf.c, #207): in escapement-core's
+# simulations of that core and of its SoC, not on a Pico 2, whose cores have no such
+# unit. Periodic tasks only so far: the
+# examples that have no other.
+ifeq ($(KERNEL),XH3EDF)
+   ifneq ($(ARCH),riscv)
+      $(error KERNEL=XH3EDF is not a kernel of the Arm cores but of escapement-core's \
+              Hazard3: give ARCH=riscv too)
+   endif
+   ifneq ($(filter-out EARLIEST_DEADLINE_FIRST,$(SCHEDULER)),)
+      $(error SCHEDULER=$(SCHEDULER) is not a scheduler of KERNEL=XH3EDF, whose unit \
+              schedules by EDF: give none)
+   endif
+   ifneq ($(strip $(LIVE)),)
+      $(error KERNEL=XH3EDF does not take LIVE=$(LIVE): its tasks created as it runs \
+              come later (issue #207))
+   endif
+   CFLAGS += -DESCAPEMENT_VERSION_HARD_XH3EDF
+   AFLAGS += -DESCAPEMENT_VERSION_HARD_XH3EDF
+endif
 # make KERNEL=PA POWER=DRA picks another power-management policy than OTE: DRA or DR_OTE,
 # which impose EDF*, or DM_SLACK, which imposes deadline-monotonic scheduling; another
 # SCHEDULER is refused with them (Options.mk, #96).
@@ -186,7 +207,7 @@ endif
 # The options taken here; any other is refused (CORTEX-Mx/Options.mk, #86).
 OPTIONS = ARCH DEEP FLASH KERNEL LIVE PHASE_PERIODS POWER RUN RUN_VSEL SCHEDULER \
           SLEEP_GATE SLEEP_SPEED TRACE WCET
-KERNELS = SOFT PA
+KERNELS = SOFT PA XH3EDF
 ARCHS = riscv
 include ../../../Options.mk
 
@@ -208,7 +229,18 @@ endif
 
 # The objects every image links, defined before any rule, as on the Pico: make expands
 # a prerequisite when it reads the rule (#98).
-ifeq ($(ARCH),riscv)
+ifeq ($(KERNEL),XH3EDF)
+   COMMON = $(B)/Escapement_RamEntry_rv.o \
+             $(B)/Escapement_RISCV.o \
+             $(B)/Escapement_Port.o \
+             $(B)/Escapement_Xh3edf_a.o \
+             $(B)/Escapement_Xh3edf.o \
+             $(B)/Escapement_Atomic_rv.o \
+             $(B)/Escapement_Interrupts.o \
+             $(B)/Escapement_Xh3edf_Timer.o \
+             $(B)/Escapement_Processor.o \
+             $(B)/EscapementHardXh3edf.o
+else ifeq ($(ARCH),riscv)
    COMMON = $(B)/Escapement_RamEntry_rv.o \
              $(B)/Escapement_RISCV.o \
              $(B)/Escapement_Port.o \
@@ -237,9 +269,13 @@ else
    endif
 endif
 
-# Under KERNEL=PA, the examples the Pico builds under it, and BenchDVFSPico2. The others
-# are this chip's own, written for the hard and the soft kernel.
-ifeq ($(KERNEL),PA)
+# Under KERNEL=XH3EDF, the examples of its periodic tasks. Under KERNEL=PA, the examples
+# the Pico builds under it, and BenchDVFSPico2. The others are this chip's own, written
+# for the hard and the soft kernel.
+ifeq ($(KERNEL),XH3EDF)
+all: $(B)/TaskLEDPico2.elf $(B)/TaskWrapPico2.elf $(B)/LatencyPico2.elf \
+     $(B)/StackGuardPico2.elf
+else ifeq ($(KERNEL),PA)
 all: $(B)/TaskLEDPico2.elf $(B)/UARTEchoPico2.elf $(B)/UARTSendersPico2.elf \
      $(B)/TaskWrapPico2.elf $(B)/TestTimerEventPico2.elf $(B)/FourSlotCoresPico2.elf \
      $(B)/IPCPico2.elf $(B)/SoakPico2.elf $(B)/StackGuardPico2.elf $(B)/SuspendPico2.elf \
@@ -275,8 +311,11 @@ clean:
 	rm -f $(B)/*.o $(B)/*.elf $(B)/*.bin $(B)/*.d
 
 # Under KERNEL=PA, those of its examples only: ThreeSlotCoresPico2, FIFOCoresPico2 and
-# LitmusPico2 are not written for it.
-ifeq ($(KERNEL),PA)
+# LitmusPico2 are not written for it. Under KERNEL=XH3EDF, its four.
+ifeq ($(KERNEL),XH3EDF)
+bin: all $(B)/TaskLEDPico2.bin $(B)/TaskWrapPico2.bin $(B)/LatencyPico2.bin \
+     $(B)/StackGuardPico2.bin
+else ifeq ($(KERNEL),PA)
 bin: all $(B)/TaskLEDPico2.bin $(B)/UARTEchoPico2.bin $(B)/TestTimerEventPico2.bin \
      $(B)/FourSlotCoresPico2.bin $(B)/TaskWrapPico2.bin $(B)/IPCPico2.bin \
      $(B)/SoakPico2.bin $(B)/UARTSendersPico2.bin
@@ -297,6 +336,14 @@ $(B)/Escapement_RISCV.o : ../../../../RISC-V/Escapement_RISCV.c
 $(B)/Escapement_RISCV_a.o : ../../../../RISC-V/Escapement_RISCV_a.S
 	$(CC) $(AFLAGS) $(INCLUDE_ESCAPEMENT) -o $@ $<
 $(B)/Escapement_Atomic_rv.o : ../../../../RISC-V/Escapement_Atomic.c
+	$(CC) $(CFLAGS) $(INCLUDE_ESCAPEMENT) -o $@ $<
+$(B)/Escapement_Xh3edf_a.o : ../../../../RISC-V/Escapement_Xh3edf_a.S
+	$(CC) $(AFLAGS) $(INCLUDE_ESCAPEMENT) -o $@ $<
+$(B)/Escapement_Xh3edf.o : ../../../../RISC-V/Escapement_Xh3edf.c
+	$(CC) $(CFLAGS) $(INCLUDE_ESCAPEMENT) -o $@ $<
+$(B)/Escapement_Xh3edf_Timer.o : ../../../../RISC-V/RP2350/Escapement_Xh3edf_Timer.c
+	$(CC) $(CFLAGS) $(INCLUDE_ESCAPEMENT) -o $@ $<
+$(B)/EscapementHardXh3edf.o : ../../../../EscapementHardXh3edf.c
 	$(CC) $(CFLAGS) $(INCLUDE_ESCAPEMENT) -o $@ $<
 
 $(B)/Escapement_RamEntry.o : ../../Escapement_RamEntry.S

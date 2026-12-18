@@ -32,6 +32,9 @@
 ** faster, so a tick is a nanosecond and the boundary comes after 1.07 s; the periods
 ** below are scaled by the same factor, leaving the kernel with the load it would have on
 ** the board. On a board this image runs a thousand times slower than intended.
+** Under KERNEL=XH3EDF the kernel's time is the unit's, read modulo 2^30
+** (Escapement_Xh3edf_Timer.c), and no alarm marks the boundary; the image was not run
+** there (docs/riscv.md).
 **
 ** The outputs are those of TaskLEDPico: GPIO 25, 2 and 3 for three tasks of 100, 200 and
 ** 600 ms, and GPIO 4 for a probe toggled every 50 ms, whose period is timed after the

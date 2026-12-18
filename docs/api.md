@@ -572,10 +572,11 @@ to 1.
 escapement-core's Hazard3 has a unit, Xh3edf, that schedules by earliest deadline first
 in hardware. `EscapementHardXh3edf.c` is a hard kernel on it, under
 `ESCAPEMENT_VERSION_HARD_XH3EDF`: the unit releases the tasks, picks the one that runs,
-and counts the overruns, and the kernel keeps `EscapementHard.h`'s calls (#207). No
-example builds it yet: its port to the Hazard3 comes next, and it runs on the host
-only, on a model of the unit (`test/host/README.md`, "The kernel on Xh3edf"). So far it
-takes:
+and counts the overruns, and the kernel keeps `EscapementHard.h`'s calls (#207). The
+Pico 2's Makefile builds it for that core, `make ARCH=riscv KERNEL=XH3EDF`, its images
+running on escapement-core's SoC (`docs/riscv.md`, "The kernel on Xh3edf"), and the host
+tests run it on a model of the unit (`test/host/README.md`, "The kernel on Xh3edf"). So
+far it takes:
 
 - Periodic tasks, one a slot of the unit, `XH3EDF_SLOTS` at most (eight on
   escapement-core's Hazard3). `OSCreateTask` refuses one more, a period of 2^31 ticks
@@ -597,9 +598,10 @@ Where it schedules otherwise than `EscapementHard.c`:
   instance unfinished, and skips that release. It keeps a bit a slot: two overruns of
   one task before the kernel reads them count as one.
 - The overrun hook runs in the core's timer interrupt, which the unit raises. That
-  interrupt is outside the levels of the interrupt controller, and the port is to keep
-  it above the devices' handlers too (escapement-core's `docs/step9.md`): a long hook
-  delays the devices' handlers as well as the tasks.
+  interrupt is outside the levels of the interrupt controller, and the port keeps it
+  above the devices' handlers too (`Escapement_Xh3edf_a.S`): a long hook delays the
+  devices' handlers as well as the tasks. The hook leaves the interrupts masked: the
+  handler does not save what a nested trap would overwrite.
 
 ## On the Arduino UNO Q
 

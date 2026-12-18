@@ -1,0 +1,58 @@
+/* Copyright (c) 2026 Bertrand Hurst. All rights reserved.
+** Escapement - Lightweight Power-Aware Real-Time OS.
+** Distributed under the terms of LICENSE at the root of this repository.
+*/
+/* File Escapement_Xh3edf.h: What the RISC-V layer gives the kernel on Xh3edf
+** (EscapementHardXh3edf.c, EscapementXh3edf.h), the unit of escapement-core's Hazard3
+** that schedules by earliest deadline first (#207). Escapement_RISCV.h includes it under
+** ESCAPEMENT_VERSION_HARD_XH3EDF.
+**
+** The CSRs' numbers are those of hazard3/hdl/hazard3_csr_addr.vh of escapement-core at
+** commit c187de2, the unit's hazard3_edf.v at the same commit; neither has changed up to
+** 2e4bab6, its branch integration on 2026-12-18. The unit and its lines are the core's
+** under sim/rp2350/config_rp2350.vh with ESCAPEMENT_EDF: EDF_SLOTS 8, EDF_IRQ_BASE 64,
+** 80 interrupts in all.
+**
+** Platform version: Hazard3 (RV32IMAC) of escapement-core, with Xh3edf.
+*/
+
+#ifndef _ESCAPEMENT_XH3EDF_PORT_H_
+#define _ESCAPEMENT_XH3EDF_PORT_H_
+
+#define XH3EDF_EDFCTRL 0xbc0   /* enable, ties preempt (bit 1), cycles a tick less one */
+#define XH3EDF_EDFTIME 0xbc1   /* the time, in ticks */
+#define XH3EDF_EDFSEL  0xbc2   /* the slot the next five registers address */
+#define XH3EDF_EDFARR  0xbc3
+#define XH3EDF_EDFPER  0xbc4
+#define XH3EDF_EDFDL   0xbc5
+#define XH3EDF_EDFABS  0xbc6
+#define XH3EDF_EDFCFG  0xbc7
+#define XH3EDF_EDFOVR  0xbc8   /* the overruns, a bit a slot, written 1 to clear */
+#define XH3EDF_EDFNEXT 0xbc9   /* read: claims the slot that preempts, bit 31 if none */
+#define XH3EDF_EDFDONE 0xbca   /* written: ends the task on top; read: the depth */
+
+#define XH3EDF_CTRL_ENABLE  1u
+#define XH3EDF_CTRL_TIES    2u
+#define XH3EDF_CFG_PERIODIC 1u
+
+/* The unit's slots, and its lines: line d, interrupt XH3EDF_IRQ_BASE + d, raised while a
+** slot preempts the task at depth d (hazard3_edf.v). */
+#define XH3EDF_SLOTS    8
+#define XH3EDF_IRQ_BASE 64
+
+/* The core's cycles in a tick: 150, a microsecond at the RP2350's 150 MHz, TIMER0's tick
+** there; on escapement-core's simulated SoC, at 18.75 MHz, 8 us, as its own images take
+** it. */
+#ifndef XH3EDF_TICK_CYCLES
+   #define XH3EDF_TICK_CYCLES 150
+#endif
+
+#ifndef _ASM_
+   /* The number of a CSR is part of the instruction: each is a macro, never a value. */
+   #define _OSXh3edfRead(csr) __extension__ ({ UINT32 v_; \
+              __asm volatile ("csrr %0, " OS_CSR_XSTR(csr) : "=r"(v_) :: "memory"); v_; })
+   #define _OSXh3edfWrite(csr,value) \
+      __asm volatile ("csrw " OS_CSR_XSTR(csr) ", %0" :: "r"((UINT32)(value)) : "memory")
+#endif
+
+#endif /* _ESCAPEMENT_XH3EDF_PORT_H_ */
