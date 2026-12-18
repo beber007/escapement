@@ -565,6 +565,42 @@ since 2026-09-30 (`tools/board_ci.md`). Since 2026-11-21 the check also halts th
 while 64 bytes come, twice the receive FIFO: the echo's count of overruns must go from 0
 to 1.
 
+## On escapement-core's Hazard3
+
+escapement-core's Hazard3 has a unit, Xh3edf, that schedules by earliest deadline first
+in hardware. `EscapementHardXh3edf.c` is a hard kernel on it, under
+`ESCAPEMENT_VERSION_HARD_XH3EDF`: the unit releases the tasks, picks the one that runs,
+and counts the overruns, and the kernel keeps `EscapementHard.h`'s calls (#207). No
+example builds it yet: its port to the Hazard3 comes next, and it runs on the host
+only, on a model of the unit (`test/host/README.md`, "The kernel on Xh3edf"). So far it
+takes:
+
+- Periodic tasks, eight at most, one a slot of the unit. `OSCreateTask` refuses a ninth,
+  a period of 2^31 ticks or more (`periodCycles` above 1), and any creation once the
+  kernel runs.
+- EDF only. Deadline-monotonic scheduling, the pool of tasks created as the kernel runs,
+  the execution times and the trace stop its compilation; event-driven tasks, the
+  queues and the slot buffers are not defined yet, and a program that calls them does
+  not link.
+
+Where it schedules otherwise than `EscapementHard.c`:
+
+- Of two tasks of one deadline released at one instant, the hard kernel runs the one
+  created first, the unit the one created last: with ties on, as the start sets them,
+  each slot of that deadline preempts the one claimed before it before it runs. Two
+  tasks of two ticks, a period and deadline of ten, showed it on the host on
+  2026-12-18, the hard kernel's trace against `test_xh3kernel`'s. A task arriving with
+  the deadline of the one running preempts it, on both.
+- The unit counts an overrun as the hard kernel does, at the release that finds the
+  instance unfinished, and skips that release. It keeps a bit a slot: two overruns of
+  one task before the kernel reads them count as one.
+- The overrun hook runs in the core's timer interrupt, which the unit raises. That
+  interrupt is outside the levels of the interrupt controller, and the port is to keep
+  it above the devices' handlers too (escapement-core's `docs/step9.md`): a long hook
+  will delay them as much as the tasks.
+- `f`, the function `OSStartMultitasking` calls, runs with the unit's time stopped at 0.
+  Every task is released at 0 once `f` has returned.
+
 ## On the Arduino UNO Q
 
 The STM32U585 of the UNO Q takes the same calls too, under `STM32U5/Examples/uno-q`,

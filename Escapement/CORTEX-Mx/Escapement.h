@@ -61,7 +61,8 @@
 
 #endif /* _ASM_ */
 
-#if defined(ESCAPEMENT_VERSION_HARD)
+/* The kernel on Xh3edf (EscapementHardXh3edf.c) keeps the hard kernel's API. */
+#if defined(ESCAPEMENT_VERSION_HARD) || defined(ESCAPEMENT_VERSION_HARD_XH3EDF)
    #include "EscapementHard.h"
 #elif defined(ESCAPEMENT_VERSION_SOFT)
    #include "EscapementSoft.h"

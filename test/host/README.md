@@ -1,9 +1,9 @@
 # The scheduler on the host
 
-The three kernels also build for the machine that runs the tests. This page lists what
-those tests check, the defects they have caught, and what they cannot see. It ends with
-a model of hardware that is tested alone, before a kernel is built on it:
-[the model of Xh3edf](#the-model-of-xh3edf).
+The four kernels also build for the machine that runs the tests, the one on Xh3edf on a
+model of its unit. This page lists what those tests check, the defects they have caught,
+and what they cannot see. It ends with a model of hardware, [the model of
+Xh3edf](#the-model-of-xh3edf), and [the kernel on it](#the-kernel-on-xh3edf).
 
 ```sh
 make -C test/host run
@@ -232,7 +232,7 @@ kernel survived every run:
 ## Coverage
 
 Coverage is a check (`python3 tools/coverage.py`, in CI since 2026-10-04). Every line of
-the three kernels and of the queue between the cores that some build compiles must run
+the four kernels and of the queue between the cores that some build compiles must run
 in one of the builds. Otherwise the line must say, where it stands, why it cannot run,
 with `COVERAGE-LINE` or `COVERAGE-OFF` ... `COVERAGE-ON` in a comment. An excluded line
 that runs fails as well. Branches must not fall below `coverage-floor`. The test
@@ -279,11 +279,11 @@ deadline first: the core releases the tasks, selects one and preempts. A kernel 
 for it has no ready queue, no arrival queue and no timer handler of its own to test
 here. So the host needs the unit. `xh3edf_model.c` is a model of it in C, written from
 the unit's Verilog, `hazard3/hdl/hazard3_edf.v` of escapement-core at commit c187de2.
-No kernel uses it yet: this is the first step of that target, and `test_xh3edf` tests
-the model alone.
+`test_xh3edf` tests the model alone, and `test_xh3kernel` runs a kernel on it,
+`EscapementHardXh3edf.c` ([below](#the-kernel-on-xh3edf)).
 
 A kernel reaches the unit through two macros, a read and a write of one of its CSRs. On
-the host they will call `HostXh3edfRead` and `HostXh3edfWrite`. The test moves the time
+the host they call `HostXh3edfRead` and `HostXh3edfWrite`. The test moves the time
 with `HostXh3edfTick`, and reads the lines the unit raises with `HostXh3edfRequest` and
 `HostXh3edfOverrun` (`xh3edf_model.h`).
 
@@ -371,5 +371,43 @@ throwaway one. Its place is taken by escapement-core's `tools/xh3edf_replay.sh D
 its branch `xh3edf-replay`, under Icarus Verilog: on 2026-12-18 the eight scripts agreed
 on the unit, every read, left 600 cycles and left 16.
 
-No kernel runs on the model yet. What it will add to check is the kernel's own code:
-its records, its event queues in software, and the order of its accesses.
+The kernel that runs on the model adds its own code to check: its records, its event
+queues in software when it has them, and the order of its accesses
+([below](#the-kernel-on-xh3edf)).
+
+## The kernel on Xh3edf
+
+`EscapementHardXh3edf.c` keeps the hard kernel's calls and leaves the scheduling to the
+unit (`docs/api.md`, "On escapement-core's Hazard3"). So far it holds the periodic
+tasks, their overruns, the start and the idle loop (#207). No port builds it yet: it
+runs here only, on the model, with the host's layer (`Escapement_Processor.h`), which
+turns its two macros into the model's calls. `test_xh3kernel` stands for the port: its
+handler of the unit's lines claims while a slot preempts, calls the task, and claims
+again once `OSEndTask` has ended it, by `longjmp`, as the port's handler will take its
+stack back. The interrupts are taken at each tick unless masked, the timer's, the
+overruns, first; the unit's lines also when the kernel unmasks them, and as soon as a
+claim lets them in, where a slot of the same deadline preempts the task before it runs.
+
+| Run | What it checks |
+|---|---|
+| `test_xh3kernel` | six periodic tasks over 30,000 ticks: each instance released at its arrival, ended by its deadline, called with its argument; none overruns; tasks preempt one another; each ends masked |
+| `create` | what `OSCreateTask` refuses: a period of 2^31 ticks or more, the bounds of the hard kernel, a task more than the kernel's slots, `XH3EDF_SLOTS` (the start checks that the unit has them, `slots`); what it takes at the edges |
+| `start` | on a unit an image before left enabled, its time and three slots armed, their arrivals not come: `f` called masked, after the lines are set, the time stopped at 0, no slot armed, the one of a task `f` creates among them; then each task released at 0, the time running, ties on; a creation once the kernel runs refused |
+| `overrun` | a task two and a half times as long as its period: each release that finds it running counted, told to the hook masked, with its argument, and skipped; the counts of each task |
+| `overrunstop` | the same without a hook, with one that stops, and with one that unmasks and stops, in a child process: the kernel stops, masked |
+| `slots` | `test_xh3kernel_few` and `_more`, the unit given 4 slots under a kernel of 8, and 8 under one of 4: the start refuses, and runs no task |
+| `trace <ticks>` | `test_xh3edf`'s mode trace through the kernel, less the lines of event-driven tasks; the phase must be 0, the kernel starting its unit's time there |
+
+For one set, `test_xh3kernel trace` and `test_xh3edf trace` print the same trace: the
+second lays the slots out by hand under the same handler's loop. On 2026-12-18, five
+sets gave the same lines, among them three run with the overruns going on, and one of
+eight tasks, three of them of one deadline. `tools/differential.py xh3_edf` runs the
+sets it draws for `xh3_edf`, by `hard_edf`'s law, less their event-driven tasks, from
+the phase 0. On 2026-12-18, 300 sets and 100 that overrun held, 732 releases skipped.
+`tools/mutants.py xh3` planted 87 mutants in the kernel on the same day, and the host
+test or `differential.py` killed each. On 2026-12-19, the start disarming every slot of
+the unit before `f`, 92: 91 killed, and one declared equivalent
+(`equivalent-mutants.jsonl`), the loop that disarms them writing one slot past the
+unit's, a write the unit and the model ignore. The start takes the rest of the unit as
+its reset leaves it: an instance an image before released and did not end, the
+overruns, the stack of tasks claimed. No test leaves those set.

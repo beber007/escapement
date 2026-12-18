@@ -17,8 +17,9 @@ preprocessor's lines:
         not used
 
 It is compiled into a directory of its own and run with the builds of its kernel
-(test/host, make run BUILDS=... IPC=... UNIT=), then with tools/differential.py on the
-same builds. A mutant is killed when a test fails or stops, survives when every test
+(test/host, make run BUILDS=... IPC=... UNIT= XH3=; the kernel on Xh3edf, xh3, with
+make run BUILDS= IPC= UNIT= and its XH3), then with tools/differential.py on the same
+builds. A mutant is killed when a test fails or stops, survives when every test
 passes, and is invalid when it does not compile; the score is the share killed of the
 valid. A survivor is a behaviour no test checks, or a mutant that changes nothing (an
 equivalent one): each is to be read.
@@ -33,6 +34,7 @@ those not declared equivalent.
   python3 tools/mutants.py soft --jobs 2        two at a time, each nice'd
   python3 tools/mutants.py hard --list          the mutants only, none run
   python3 tools/mutants.py hard --only 120-180  the mutants of those lines
+  python3 tools/mutants.py xh3                  the kernel on Xh3edf
   python3 tools/mutants.py hard --survivors R.jsonl   those that survived a run, again
   python3 tools/mutants.py pa --sets 300        differential.py on 300 task sets a build,
                                                 as the CI runs it, not 100
@@ -66,7 +68,12 @@ KERNELS = {
                                         "pa_drote", "pa_dmslack", "pa_edf_u3",
                                         "pa_dm_u3", "pa_edfstar_u3", "pa_dra_u3",
                                         "pa_drote_u3", "pa_dmslack_u3"]),
+    "xh3": ("EscapementHardXh3edf.c", "XH3EDF", ["xh3_edf"]),
 }
+# The kernel on Xh3edf has neither test_scheduler nor test_ipc yet: its host test is
+# test_xh3kernel, in the builds XH3 of test/host/Makefile, and its build of
+# differential.py xh3_edf.
+XH3 = ["xh3kernel", "xh3kernel_few", "xh3kernel_more"]
 LIMIT = 600            # seconds a mutant may take, its build included
 
 OPERATORS = [
@@ -245,8 +252,13 @@ def run_mutant(kernel, mutant, sets=100):
     build = os.path.relpath(os.path.join(work, "build"), HOST)
     make = ["nice", "-n", "10", "make", "-s", "-C", HOST, "BUILD=" + build,
             "%s=%s" % (variable, os.path.join(work, source))]
-    targets = ["%s/test_scheduler_%s" % (build, b) for b in builds] + \
-              ["%s/test_ipc_%s" % (build, kernel)]
+    if kernel == "xh3":
+        targets = ["%s/test_%s" % (build, b) for b in XH3]
+        tests = ["BUILDS=", "IPC=", "XH3=" + " ".join(XH3)]
+    else:
+        targets = ["%s/test_scheduler_%s" % (build, b) for b in builds] + \
+                  ["%s/test_ipc_%s" % (build, kernel)]
+        tests = ["BUILDS=" + " ".join(builds), "IPC=" + kernel, "XH3="]
     try:
         if run(make + targets, timeout=LIMIT).returncode:
             record["verdict"] = "invalid"
@@ -254,8 +266,8 @@ def run_mutant(kernel, mutant, sets=100):
         # A mutant may print memory as it is, the host's 0xA5 among it: decoded with
         # replacement, rather than stop the run on the first byte that is not UTF-8.
         # UNIT empty: the models of hardware test/host runs alone link no kernel.
-        test = run(make + ["run", "BUILDS=" + " ".join(builds), "IPC=" + kernel, "UNIT="],
-                   text=True, errors="replace", timeout=LIMIT)
+        test = run(make + ["run", "UNIT="] + tests, text=True, errors="replace",
+                   timeout=LIMIT)
         if test.returncode:
             failed = [l for l in test.stdout.splitlines() if "FAILED" in l]
             record["verdict"], record["by"] = "killed", (failed or ["host test"])[0].strip()

@@ -17,8 +17,8 @@
 # measuring or not (*_live*); test_ipc three times, once per kernel.
 #
 # test_xh3edf links no kernel: it exercises the model of Xh3edf, the scheduling unit of
-# escapement-core's Hazard3 (xh3edf_model.c), which a kernel built for that unit will
-# run on here, and replays the scripts of xh3edf/ on it.
+# escapement-core's Hazard3 (xh3edf_model.c), which the kernel on that unit runs on here
+# (test_xh3kernel), and replays the scripts of xh3edf/ on it.
 #
 #   make -C test/host run
 #   make -C test/host refused     a scheduler or a policy the kernels do not name, and
@@ -44,6 +44,7 @@ CFLAGS = -I. -I../../Escapement -Wall $(OPT) -fno-strict-aliasing -g -fsanitize=
 # What OSMalloc hands out is never freed, by design; Linux would report it as leaked.
 export ASAN_OPTIONS = detect_leaks=0
 HARD = ../../Escapement/EscapementHard.c
+XH3EDF = ../../Escapement/EscapementHardXh3edf.c
 SOFT = ../../Escapement/EscapementSoft.c
 PA = ../../Escapement/EscapementHardPA.c
 COREQUEUE = ../../Escapement/CORTEX-Mx/RP2350/Escapement_CoreQueue.c
@@ -53,13 +54,19 @@ HEADERS = Escapement.h Escapement_Config.h Escapement_Types.h Escapement_Process
 BUILDS = hard_edf hard_dm soft_edf soft_dm pa_edf pa_dm pa_edfstar pa_dra pa_drote pa_dmslack \
          pa_edf_u3 pa_dm_u3 pa_edfstar_u3 pa_dra_u3 pa_drote_u3 pa_dmslack_u3 \
          hard_edf_wcet hard_dm_wcet soft_edf_wcet soft_dm_wcet hard_edf_live hard_edf_live_wcet
-# The kernels test_ipc runs on; BUILDS and IPC narrowed, and UNIT emptied, a run covers
-# one kernel, as tools/mutants.py has it:
-#   make run BUILDS="hard_edf hard_dm" IPC=hard UNIT=
+# The kernels test_ipc runs on; BUILDS and IPC narrowed, and UNIT and XH3 emptied, a run
+# covers one kernel, as tools/mutants.py has it:
+#   make run BUILDS="hard_edf hard_dm" IPC=hard UNIT= XH3=
 IPC = hard soft pa
 # The models of hardware tested alone, no kernel linked: tools/mutants.py leaves them
 # out (UNIT=), a mutant of a kernel changing nothing there.
 UNIT = xh3edf
+# The kernel on Xh3edf, on the model of the unit (test_xh3kernel.c), and twice more, the
+# unit given fewer slots than the kernel or more, where the start refuses.
+XH3 = xh3kernel xh3kernel_few xh3kernel_more
+FLAGS_xh3_edf = -DHOST_KERNEL_XH3EDF
+FLAGS_xh3kernel_few  = -DHOST_XH3EDF_SLOTS=4 -DHOST_KERNEL_SLOTS=8
+FLAGS_xh3kernel_more = -DHOST_KERNEL_SLOTS=4
 FLAGS_hard_edf = -DHOST_SCHEDULER=1
 FLAGS_hard_dm  = -DHOST_SCHEDULER=2
 FLAGS_soft_edf = -DHOST_SCHEDULER=1 -DHOST_KERNEL_SOFT
@@ -126,7 +133,7 @@ $(shell mkdir -p $(BUILD))
 # an end count in the time of the instance ended until the switch, as on the target,
 # and the check of the times read would see them.
 run: $(BUILDS:%=$(BUILD)/test_scheduler_%) $(IPC:%=$(BUILD)/test_ipc_%) \
-     $(UNIT:%=$(BUILD)/test_%)
+     $(UNIT:%=$(BUILD)/test_%) $(XH3:%=$(BUILD)/test_%)
 	@for b in $(BUILDS); do \
 	   echo; echo "=== $$b"; \
 	   ./$(BUILD)/test_scheduler_$$b && ./$(BUILD)/test_scheduler_$$b create && \
@@ -232,14 +239,23 @@ run: $(BUILDS:%=$(BUILD)/test_scheduler_%) $(IPC:%=$(BUILD)/test_ipc_%) \
 	   printf 'P 2 10 10 2\nE 3 20\nS 4 1\n' | ./$(BUILD)/test_$$u trace 30 | \
 	      grep -q '^T 30' || exit 1; \
 	done
+	@case " $(XH3) " in *" xh3kernel "*) echo; echo "=== xh3_edf"; \
+	   for m in "" create start overrun overrunstop; do \
+	      ./$(BUILD)/test_xh3kernel $$m || exit 1; done; \
+	   printf 'P 2 10 10 2\n' | ./$(BUILD)/test_xh3kernel trace 30 | grep -q '^T 30' || exit 1;; \
+	esac
+	@for k in $(filter-out xh3kernel,$(XH3)); do echo; echo "=== $$k"; \
+	   ./$(BUILD)/test_$$k slots || exit 1; done
 
 # make refused: a scheduler or a policy that a kernel does not name is refused when it
 # is compiled (#92). The preprocessor reads an unknown name as 0 in each #if:
 # SCHEDULER=DM built parts of EDF and parts of DM, POWER=DRAA no power management,
 # without a word. Each refused case must stop on the #error it names; EDF* (3) and NONE
-# under the power-aware kernel must compile. The host tests refuse NONE themselves: they
-# need a policy under the power-aware kernel (#126). The CI runs this target as a step
-# of its own: run, which tools/mutants.py runs on each mutant, does not include it.
+# under the power-aware kernel must compile, and the kernel on Xh3edf refuses
+# deadline-monotonic scheduling, the unit scheduling by EDF. The host tests refuse NONE
+# themselves: they need a policy under the power-aware kernel (#126). The CI runs this
+# target as a step of its own: run, which tools/mutants.py runs on each mutant, does not
+# include it.
 refused:
 	@of= && check() { want=$$1 what=$$2 k=$$3; shift 3; \
 	   if $(CC) $(CFLAGS) -fsyntax-only "$$@" $$k 2>$(BUILD)/refused.txt; then got=taken; \
@@ -260,6 +276,10 @@ refused:
 	check taken - $(PA) -DHOST_KERNEL_PA -DPOWER_MANAGEMENT=NONE && \
 	check taken - $(PA) -DHOST_KERNEL_PA -DHOST_SCHEDULER=2 -DPOWER_MANAGEMENT=NONE && \
 	check taken - $(PA) -DHOST_KERNEL_PA -DHOST_SCHEDULER=3 -DPOWER_MANAGEMENT=NONE && \
+	check refused scheduler $(XH3EDF) -DHOST_KERNEL_XH3EDF -DHOST_SCHEDULER=2 && \
+	check refused scheduler $(XH3EDF) -DHOST_KERNEL_XH3EDF -DHOST_SCHEDULER=DM && \
+	check refused scheduler $(XH3EDF) -DHOST_KERNEL_XH3EDF -DHOST_SCHEDULER=3 && \
+	check taken - $(XH3EDF) -DHOST_KERNEL_XH3EDF -DHOST_SCHEDULER=1 && \
 	of="the host tests" && \
 	check refused policy test_scheduler.c -DHOST_KERNEL_PA -DHOST_SCHEDULER=1 \
 	      -DPOWER_MANAGEMENT=NONE && \
@@ -285,6 +305,11 @@ $(BUILD)/test_ipc_pa: test_ipc.c host_port.c $(PA) $(COREQUEUE) $(HEADERS)
 
 $(BUILD)/test_xh3edf: test_xh3edf.c xh3edf_model.c xh3edf_model.h Escapement_Types.h
 	$(CC) $(CFLAGS) -o $@ test_xh3edf.c xh3edf_model.c
+
+$(XH3:%=$(BUILD)/test_%): $(BUILD)/test_%: test_xh3kernel.c host_port.c xh3edf_model.c \
+                          xh3edf_model.h $(XH3EDF) ../../Escapement/EscapementXh3edf.h $(HEADERS)
+	$(CC) $(CFLAGS) $(FLAGS_xh3_edf) $(FLAGS_$*) -o $@ test_xh3kernel.c host_port.c \
+	   xh3edf_model.c $(XH3EDF)
 
 clean:
 	rm -rf $(BUILD)
