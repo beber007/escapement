@@ -25,7 +25,9 @@ DVFS driver would save some 10 % at best, less than sleeping deeper does (items 
 issues #23 and #6). The RP2350 also has two Hazard3 RISC-V cores. Their port was begun
 on 2026-11-05, to compare the two architectures on one chip (#77, `riscv.md`). It was
 merged on 2026-11-07 (#79), with the hard and the soft kernel. The
-power-aware kernel is part of that comparison, so #23 was reopened on 2026-11-05.
+power-aware kernel is part of that comparison, so #23 was reopened on 2026-11-05. A
+kernel target for escapement-core, a Hazard3 core whose unit Xh3edf schedules earliest
+deadline first, was begun on 2026-12-17 (#207), with a model of that unit on the host.
 
 Among the STM32, the **STM32U5** is the one kept. Its port was begun on 2026-09-25, for
 the STM32U585 of the Arduino UNO Q (`stm32u5.md`). It was written anew in the manner of
@@ -560,6 +562,17 @@ The items done are kept below, under Done.
 ## Done
 
 ### Issues closed
+
+- **A model of Xh3edf on the host (#207, one of its pull requests), 2026-12-17.** A
+  kernel built for escapement-core's scheduling unit has no ready queue, no arrival
+  queue and no timer handler of its own: the host needs the unit to test it.
+  `test/host/xh3edf_model.c` models it in C from `hazard3_edf.v` at escapement-core's
+  c187de2, the budgets among what it leaves out. `test_xh3edf` tests the model alone and
+  replays eight scripts of CSR accesses, which escapement-core's
+  `tools/xh3edf_replay.sh` runs on the unit too; `tools/differential.py xh3_model`
+  checks it against EDF with the unit's order of releases made at one instant. Of 27
+  faults planted in the model, the test caught 27. No kernel uses it yet
+  (`test/host/README.md`, "The model of Xh3edf").
 
 - **Tasks created while the kernel runs, on the Hazard3 cores (#207, its second pull
   request), 2026-12-17.** `ARCH=riscv` refused `LIVE`. `make ARCH=riscv LIVE=4` now

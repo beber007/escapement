@@ -28,11 +28,13 @@ times; the trace counts time from the start. At every instant of a trace:
 - it ends by its deadline: the task sets are drawn schedulable, by density for EDF and
   by response-time analysis for deadline-monotonic scheduling, the power-aware kernels
   having to keep that at the speeds they pick;
-- under EDF at the fastest speed (hard_edf, soft_edf), within the worst response
-  Spuri's analysis gives its task (tools/response_times.py, without the kernel's costs,
-  which the host does not have);
+- under EDF at the fastest speed (hard_edf, soft_edf, their _wcet builds, hard_edf_live
+  and the builds of UNIT_ORDER), every task periodic and none overrunning, within the
+  worst response Spuri's analysis gives its task (tools/response_times.py, without the
+  kernel's costs, which the host does not have);
 - the timer interrupts only at a release, and once at an instant (lines "I"): the kernel
-  has no periodic tick.
+  has no periodic tick. Not on the builds of UNIT_ORDER, where a unit of the processor
+  releases the tasks and its timer interrupt only tells overruns.
 - an optional instance of an (m,k)-firm task starts only if it passes the soft kernel's
   admission test (admission_test()), and, every instance taking its WCET, ends by its
   deadline; the second run of each such set gives each instance a time of its own, and
@@ -52,7 +54,17 @@ tools/speed_reference.py computes the speed of each dispatch from the policy's
 specification, and a speed other than its own fails, a policy that runs faster than it
 needs among them, which keeps every deadline.
 
+xh3_model is no kernel: test/host's model of Xh3edf, the scheduling unit of
+escapement-core's Hazard3, alone under a loop that stands for its handler
+(test/host/test_xh3edf.c). Its sets are checked as hard_edf's, with the unit's order of
+the releases made at one instant (instances(), written): in half of those that hold two
+event-driven tasks or more, the first signals of the first two are drawn to come at one
+instant, kept so unless a signal would then come while its task's previous one waits
+(coalesces()), and signals of one instant are written in a drawn order. A kernel built
+on that model will join UNIT_ORDER.
+
   python3 tools/differential.py                 every build, 300 task sets each
+  python3 tools/differential.py xh3_model       the model of Xh3edf alone
   python3 tools/differential.py hard_edf 2000   one build, more sets
   python3 tools/differential.py --self-test     faulty traces must be caught
   BUILD=build-O2 python3 tools/differential.py  the binaries of another build of test/host
@@ -87,6 +99,13 @@ BUILDS = ["hard_edf", "hard_dm", "soft_edf", "soft_dm", "pa_edf", "pa_dm", "pa_e
           "pa_dra", "pa_drote", "pa_dmslack", "hard_edf_wcet", "hard_dm_wcet",
           "soft_edf_wcet", "soft_dm_wcet", "hard_edf_live", "pa_edf_u3", "pa_dm_u3",
           "pa_edfstar_u3", "pa_dra_u3", "pa_drote_u3", "pa_dmslack_u3"]
+# The builds scheduled by Xh3edf, on test/host's model of it, and the binary of each. Of
+# the releases made at one instant the unit serves those waiting for a deadline first,
+# as the kernels do, then the signals in the order they are written, where the kernels'
+# order is that of the tasks (instances()). Run after BUILDS, and no build of
+# tools/exhaustive.py, which takes its own from BUILDS.
+UNIT_ORDER = ["xh3_model"]
+BINARIES = {"xh3_model": "test_xh3edf"}
 DEADLINE_MONOTONIC = {"hard_dm", "soft_dm", "pa_dm", "pa_dmslack", "hard_dm_wcet",
                       "soft_dm_wcet", "pa_dm_u3", "pa_dmslack_u3"}
 # The work done per tick at each operating point of a power-aware build is in
@@ -254,13 +273,14 @@ def edge_signals(rng, tasks, phase, deadline_monotonic):
     return more if load <= 1 else tasks
 
 
-def coalesces(tasks, dm):
+def coalesces(tasks, dm, written=None):
     """Whether a signal of an event-driven task may come while the previous one still
     waits for its release: the kernel keeps one signal pending per event and drops the
     next (test/host, TestSignals), which depends on when instances end, and instances()
-    counts every signal. Such sets are left out rather than checked loosely."""
+    counts every signal. Such sets are left out rather than checked loosely. written,
+    the order of the signals for a build of UNIT_ORDER, as instances() takes it."""
     released = {}
-    for i, r, _, _, _ in instances(tasks, dm):
+    for i, r, _, _, _ in instances(tasks, dm, written=written):
         if tasks[i]["kind"] == "E":
             released.setdefault(i, []).append(r)
     return any(s < r for i, rs in released.items()
@@ -287,7 +307,7 @@ def response_times_hold(tasks):
     return True
 
 
-def instances(tasks, dm, duration=DURATION):
+def instances(tasks, dm, duration=DURATION, written=None):
     """Every instance the run must hold, from the specification of the algorithms rather
     than the kernels: (task, release, deadline, key), the key what decides between waiting
     instances, the absolute deadline under EDF, the relative one under DM. A periodic task
@@ -295,7 +315,9 @@ def instances(tasks, dm, duration=DURATION):
     at its signal, or a workload after its previous release if that is later, its deadline
     a workload after; under EDF the event-driven tasks share a total bandwidth server
     (Spuri and Buttazzo, 1996): an instance released at r gets the deadline
-    D = max(D, r) + workload, D the last deadline given to any of them."""
+    D = max(D, r) + workload, D the last deadline given to any of them. written, for a
+    build of UNIT_ORDER: the signals as (time, task) in the order run() writes them,
+    which is the order the server takes those of one instant in."""
     out = []
     for i, t in enumerate(tasks):
         if t["kind"] in "PF":
@@ -319,24 +341,44 @@ def instances(tasks, dm, duration=DURATION):
     # Under EDF the server gives deadlines in the order of the releases, not of the
     # signals: a signal before its task's last deadline is released at that deadline, after
     # signals of other tasks that came later. Releases at one instant: one deferred to a
-    # deadline first (the timer's arrival queue), then signals by task.
+    # deadline first (the timer's arrival queue), then signals by task. On Xh3edf
+    # (written): those deferred first too, the unit making them as the tick comes, the
+    # lowest slot first, a slot being a task here; then signals in the order written.
+    place = {}                                    # (task, n-th signal) -> where written
+    if written is not None:
+        seen = {}
+        for at, (s, i) in enumerate(written):
+            n = seen.get(i, 0)
+            if n >= len(tasks[i]["signals"]) or tasks[i]["signals"][n] != s:
+                raise Failure("signal %d of task %d is written at %d, not at its time" %
+                              (n, i, s))
+            place[(i, n)] = at
+            seen[i] = n + 1
+        if len(place) != sum(len(t["signals"]) for t in tasks if t["kind"] == "E"):
+            raise Failure("not every signal is written")
     server, ahead = 0, []
     for i, t in enumerate(tasks):
         if t["kind"] == "E" and t["signals"]:
-            heapq.heappush(ahead, (t["signals"][0], 1, i, 0))
+            heapq.heappush(ahead, (t["signals"][0], 1, place.get((i, 0), i), i, 0))
     while ahead:
-        r, _, i, n = heapq.heappop(ahead)
+        r, _, _, i, n = heapq.heappop(ahead)
         w = tasks[i]["workload"]
         server = server + w if server > r else r + w
         out.append((i, r, server, server, False))
         if n + 1 < len(tasks[i]["signals"]):
             s = tasks[i]["signals"][n + 1]
-            heapq.heappush(ahead, (max(s, server), 0 if s < server else 1, i, n + 1))
+            heapq.heappush(ahead, (max(s, server),) +
+                           ((0, i) if s < server else (1, place.get((i, n + 1), i))) +
+                           (i, n + 1))
     return sorted(out, key=lambda x: (x[1], x[0]))
 
 
-def run(build, tasks, phase=0, overruns=False, barriers=False, duration=DURATION):
-    binary = os.path.join(HOST, os.environ.get("BUILD", "build"), "test_scheduler_" + build)
+def run(build, tasks, phase=0, overruns=False, barriers=False, duration=DURATION,
+        written=None):
+    """The trace of tasks run by build. written: the signals as (time, task) in the
+    order to write them, by time; those of one instant by task if not given."""
+    binary = os.path.join(HOST, os.environ.get("BUILD", "build"),
+                          BINARIES.get(build, "test_scheduler_" + build))
     lines = (["H"] if overruns else []) + (["B"] if barriers else [])
     for t in tasks:
         if t["kind"] == "P":
@@ -346,8 +388,10 @@ def run(build, tasks, phase=0, overruns=False, barriers=False, duration=DURATION
                                                   t["takes"], t["m"], t["k"]))
         else:
             lines.append("E %d %d" % (t["takes"], t["workload"]))
-    for s, i in sorted((s, i) for i, t in enumerate(tasks) if t["kind"] == "E"
-                       for s in t["signals"]):
+    if written is None:
+        written = sorted((s, i) for i, t in enumerate(tasks) if t["kind"] == "E"
+                         for s in t["signals"])
+    for s, i in written:
         lines.append("S %d %d" % (s, i))
     for i, t in enumerate(tasks):
         for k, c in enumerate(t.get("each", [])):
@@ -483,7 +527,7 @@ def demand_test(tasks, i, target, t):
 
 
 def check(build, tasks, trace, speeds=True, phase=0, decisions=None, overruns=False,
-          duration=DURATION):
+          duration=DURATION, written=None):
     """Raises Failure at the first point the trace breaks the algorithm, or, speeds
     True, a speed the power-aware policy of build would not pick. Whatever speeds, a
     segment must be at a speed build has, 0 alone if build is not power-aware. A run
@@ -494,10 +538,15 @@ def check(build, tasks, trace, speeds=True, phase=0, decisions=None, overruns=Fa
     instance keeps its deadline, and the rest holds but the deadlines, which an overload
     breaks, the bounds of the response times, and what of the optional instances rests
     on the WCETs, which the late one has passed. The speeds hold, the reference told the
-    releases skipped. duration is the run's, in ticks, as given to run()."""
+    releases skipped. duration is the run's, in ticks, as given to run(), and written
+    the order of the signals given to it, for a build of UNIT_ORDER, whose timer
+    interrupts are not checked."""
     dm = build in DEADLINE_MONOTONIC
     power_aware = build.startswith("pa_")
-    todo = instances(tasks, dm, duration)         # not yet released, in release order
+    if (written is not None) != (build in UNIT_ORDER):
+        raise Failure("the order the signals are written in is given for the builds of "
+                      "UNIT_ORDER, and for them only")
+    todo = instances(tasks, dm, duration, written)   # not yet released, in release order
     # pending: [release, deadline, key, work, optional, started, admissible, takes, first];
     # an optional instance of an (m,k)-firm task may be dropped, and is not waited for until
     # it starts; admissible, the times of the ends where nothing else was due, at which it
@@ -641,6 +690,8 @@ def check(build, tasks, trace, speeds=True, phase=0, decisions=None, overruns=Fa
         if not fields:
             continue
         if fields[0] == "I":
+            if build in UNIT_ORDER:
+                continue
             t = int(fields[1])
             if t not in release_times:
                 raise Failure("t=%d: the timer interrupts where nothing is released" % t)
@@ -772,7 +823,8 @@ def check(build, tasks, trace, speeds=True, phase=0, decisions=None, overruns=Fa
                                          set(skipped))
         except speed_reference.Failure as e:
             raise Failure(str(e))
-    if build in ("hard_edf", "soft_edf", "hard_edf_wcet", "soft_edf_wcet", "hard_edf_live") and \
+    if build in ["hard_edf", "soft_edf", "hard_edf_wcet", "soft_edf_wcet",
+                 "hard_edf_live"] + UNIT_ORDER and \
             all(t["kind"] == "P" for t in tasks) and not overruns:
         analysed = [{"period": t["period"], "deadline": t["deadline"], "wcet": t["wcet"]}
                     for t in tasks]
@@ -1012,9 +1064,63 @@ def self_test():
                 continue
             sys.exit("self-test: a trace with %s failed for another reason: %s" % (name, e))
         sys.exit("self-test: a trace with %s passed" % name)
+    # The order of the releases made at one instant. Two event-driven tasks signalled
+    # at 10, task 0 of workload 100 and task 1 of workload 20: the kernels' server takes
+    # them by task, 110 then 130, and task 0 runs first; Xh3edf's in the order written,
+    # here task 1 first, 30 then 130, and task 1 runs first. Each trace is the other
+    # order's fault. Then task 1 signalled again at 12, before its deadline of 30, and
+    # task 0 at 30 only: the release deferred to 30 comes before the signal written
+    # there, 50 then 150.
+    both = [event_driven(5, 100, [10]), event_driven(5, 20, [10])]
+    reverse = [(10, 1), (10, 0)]
+    by_task = "S 0 10 -1 0\nS 10 5 0 0\nE 15 0\nS 15 5 1 0\nE 20 1\nS 20 80 -1 0\nT 100\n"
+    as_written = by_task.replace("S 10 5 0 0\nE 15 0\nS 15 5 1 0\nE 20 1",
+                                 "S 10 5 1 0\nE 15 1\nS 15 5 0 0\nE 20 0")
+    check("hard_edf", both, by_task)
+    check("xh3_model", both, as_written, written=reverse)
+    check("xh3_model", both, by_task, written=sorted(reverse))
+    wrong_order = {
+        "the unit's order on a kernel": ("hard_edf", as_written, None),
+        "the kernels' order on the unit": ("xh3_model", by_task, reverse),
+    }
+    for name, (build, trace, written) in wrong_order.items():
+        try:
+            check(build, both, trace, written=written)
+        except Failure as e:
+            if "while [" in str(e):
+                continue
+            sys.exit("self-test: a trace with %s failed for another reason: %s" % (name, e))
+        sys.exit("self-test: a trace with %s passed" % name)
+    deferred = [event_driven(5, 100, [30]), event_driven(5, 20, [10, 12])]
+    order = [(10, 1), (12, 1), (30, 0)]
+    got = [(i, r, d) for i, r, d, _, _ in instances(deferred, False, written=order)]
+    if got != [(1, 10, 30), (0, 30, 150), (1, 30, 50)]:
+        sys.exit("self-test: a release deferred to the instant of a signal written there "
+                 "does not come first: %s" % got)
+    for name, order in {"a signal written at another time": [(10, 1), (13, 1), (30, 0)],
+                        "a signal not written": [(10, 1), (30, 0)]}.items():
+        try:
+            instances(deferred, False, written=order)
+        except Failure:
+            continue
+        sys.exit("self-test: %s passed" % name)
+    try:
+        check("hard_edf", both, by_task, written=sorted(reverse))
+    except Failure:
+        pass
+    else:
+        sys.exit("self-test: an order of the signals given for a kernel's build passed")
+    # Whether a signal comes while the one before waits depends on the order written:
+    # task 1 written first at 0 takes the server to 300, task 0's instance of 0 to 320,
+    # and its signal at 100 waits for it, then that at 200 comes.
+    late = [event_driven(5, 20, [0, 100, 200]), event_driven(5, 300, [0])]
+    if coalesces(late, False) or \
+            not coalesces(late, False, [(0, 1), (0, 0), (100, 0), (200, 0)]):
+        sys.exit("self-test: coalesces() does not follow the order written")
     print("self-test: %d faulty traces caught" %
           (len(wrong) + len(wrong_events) + len(wrong_speeds) + len(wrong_firm) +
-           len(wrong_overruns) + len(wrong_u3) + len(wrong_one_speed) + 1))
+           len(wrong_overruns) + len(wrong_u3) + len(wrong_one_speed) + len(wrong_order) +
+           1))
 
 
 # Sets beyond the 300 a run draws that once caught a fault no run of 300 did, checked by
@@ -1055,6 +1161,40 @@ def nth_set(build, seed, n, rng=None):
     return tasks, phase
 
 
+def unit_signals(build, seed, n, tasks):
+    """For set n of a build of UNIT_ORDER: the set, and its signals as (time, task) in
+    the order to write them. One time in two, the first signals of the first two
+    event-driven tasks are brought to one instant, where the unit's order shows; signals
+    of one instant are written in a drawn order. A signal that would then come while the
+    one before waits (coalesces(), in the order written) undoes the move, and failing
+    that the drawn order, for that of the tasks, which the set was drawn under. None for
+    any other build."""
+    if build not in UNIT_ORDER:
+        return tasks, None
+    rng = random.Random("%s-%d-%d-order" % (build, seed, n))
+
+    def drawn(tasks):
+        written = [(s, rng.random(), i) for i, t in enumerate(tasks) if t["kind"] == "E"
+                   for s in t["signals"]]
+        return [(s, i) for s, _, i in sorted(written)]
+
+    events = [i for i, t in enumerate(tasks) if t["kind"] == "E" and t["signals"]]
+    if len(events) >= 2 and rng.random() < 0.5:
+        a, b = (tasks[i] for i in events[:2])
+        at = min(a["signals"][0], b["signals"][0])
+        moved = list(tasks)
+        for i in events[:2]:
+            moved[i] = dict(tasks[i], signals=[at] + tasks[i]["signals"][1:])
+        written = drawn(moved)
+        if not coalesces(moved, False, written):
+            return moved, written
+    written = drawn(tasks)
+    if coalesces(tasks, False, written):
+        written = sorted((s, i) for i, t in enumerate(tasks) if t["kind"] == "E"
+                         for s in t["signals"])
+    return tasks, written
+
+
 def nth_overrun(build, seed, n, rng=None):
     """Overrunning set n of build and seed, the phase it starts at, and whether the timer
     interrupt is taken at the kernel's barriers too: rng, drawn n sets on already, or
@@ -1078,7 +1218,7 @@ def main():
     if args == ["--self-test"]:
         self_test()
         return
-    builds = [args[0]] if args else BUILDS
+    builds = [args[0]] if args else BUILDS + UNIT_ORDER
     count = int(args[1]) if len(args) > 1 else 300
     seed = int(args[2]) if len(args) > 2 else 1
     failed = 0
@@ -1092,11 +1232,16 @@ def main():
                      "examined": 0, "examined_sum": 0}
         kept = [(k_seed, k_n) for k_build, k_seed, k_n in KEPT
                 if k_build == drawn and (k_seed != seed or k_n >= count)]
+        together = 0                              # sets with two signals at one instant
         for n in range(count + len(kept)):
             set_seed, set_n = (seed, n) if n < count else kept[n - count]
             tasks, phase = nth_set(drawn, set_seed, set_n, rng if n < count else None)
+            tasks, written = unit_signals(build, set_seed, set_n, tasks)
+            together += written is not None and \
+                len(written) != len({s for s, _ in written})
             try:
-                check(build, tasks, run(build, tasks, phase), phase=phase, decisions=decisions)
+                check(build, tasks, run(build, tasks, phase, written=written), phase=phase,
+                      decisions=decisions, written=written)
                 if any(t["kind"] == "F" for t in tasks):
                     # Each instance takes from 1 tick to its WCET, drawn apart: an end
                     # earlier than the one before moves the instant optional ones are
@@ -1122,11 +1267,17 @@ def main():
                     kept_overrun[n - overrunning]
                 tasks, phase, barriers = nth_overrun(drawn, set_seed, set_n,
                                                      orng if n < overrunning else None)
+                # The unit has no barrier of a kernel to take an interrupt at; these
+                # sets hold no signal, so the order written is empty.
+                barriers = barriers and build not in UNIT_ORDER
+                written = [] if build in UNIT_ORDER else None
                 try:
-                    trace = run(build, tasks, phase, overruns=True, barriers=barriers)
+                    trace = run(build, tasks, phase, overruns=True, barriers=barriers,
+                                written=written)
                     skips += sum(1 for line in trace.splitlines() if line.startswith("O "))
                     speeds = build.startswith("pa_")
-                    check(build, tasks, trace, speeds=speeds, phase=phase, overruns=True)
+                    check(build, tasks, trace, speeds=speeds, phase=phase, overruns=True,
+                          written=written)
                     speeds_checked += speeds
                 except (Failure, subprocess.TimeoutExpired) as e:
                     failed += 1
@@ -1140,6 +1291,8 @@ def main():
                       "; %d sets that overrun" % overrunning +
                       (", and %d kept" % len(kept_overrun) if kept_overrun else "") +
                       ", %d releases skipped" % skips +
+                      (", %d sets with signals at one instant" % together
+                       if build in UNIT_ORDER else "") +
                       (", the speeds checked in %d" % speeds_checked
                        if build.startswith("pa_") else ""))
             if not failed and decisions["admitted"] + decisions["dropped"]:

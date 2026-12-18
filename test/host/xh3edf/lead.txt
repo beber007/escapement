@@ -1,0 +1,51 @@
+# Copyright (c) 2026 Bertrand Hurst. Part of Escapement, distributed under the terms of
+# LICENSE at the root of this repository.
+#
+# EDFLEAD at 5: a periodic slot is released 5 ticks before its arrival, its deadline
+# counted from the arrival, which EDFSTART gives. An early release that finds the slot
+# active waits, and overruns only at the arrival. Then EDFCFG cleared on an instance
+# released: it stays to be claimed and ended, and no other comes.
+w EDFPER 100
+w EDFDL 50
+w EDFARR 20
+w EDFCFG 1
+w EDFLEAD 5
+w EDFCTRL 3
+t 14
+r EDFCFG 0x1
+t 1
+r EDFCFG 0x7
+r EDFABS 70
+r EDFARR 120
+r EDFNEXT 0
+r EDFSTART 20
+r EDFTIME 15
+t 15
+w EDFDONE 0
+t 84                   # 114
+r EDFCFG 0x1
+t 1
+r EDFCFG 0x7
+r EDFABS 170
+r EDFNEXT 0
+r EDFSTART 120
+t 104                  # 219: still running, an arrival at 220
+r EDFOVR 0
+r EDFARR 220
+t 1
+r EDFOVR 1
+r EDFARR 320
+r EDFABS 170
+w EDFOVR 1
+w EDFDONE 0
+t 95                   # 315: released for 320
+r EDFCFG 0x7
+w EDFCFG 0
+r EDFCFG 0x6
+t 300
+r EDFCFG 0x6
+r EDFARR 420
+r EDFOVR 0
+r EDFNEXT 0
+w EDFDONE 0
+r EDFCFG 0

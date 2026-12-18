@@ -1,0 +1,49 @@
+# Copyright (c) 2026 Bertrand Hurst. Part of Escapement, distributed under the terms of
+# LICENSE at the root of this repository.
+#
+# An arrival that finds its slot active sets its bit of EDFOVR and is skipped: the
+# instance keeps its deadline, the next release is a period later, and the bit raises
+# the timer interrupt until 1 is written to it.
+w EDFSEL 1
+w EDFPER 10
+w EDFDL 10
+w EDFARR 3
+w EDFCFG 1
+w EDFSEL 0
+w EDFPER 10
+w EDFDL 10
+w EDFCFG 1
+w EDFCTRL 3
+r EDFNEXT 0
+t 9
+i -1 0                 # slot 1, ready since 3 and due at 13, does not preempt 10
+t 1
+r EDFOVR 1
+i -1 1
+r EDFCFG 0x5
+r EDFABS 10
+r EDFARR 20
+w EDFOVR 0             # clears nothing
+w EDFOVR 2             # nor another slot's bit
+r EDFOVR 1
+w EDFOVR 1
+r EDFOVR 0
+i -1 0
+t 3                    # 13: slot 1 overruns too, never claimed
+r EDFOVR 2
+t 2
+w EDFDONE 0            # 15: slot 0 ends, and waits for 20
+r EDFCFG 0x1
+r EDFNEXT 1
+t 5
+r EDFCFG 0x7
+r EDFABS 30
+r EDFARR 30
+w EDFOVR 0xFFFFFFFF
+r EDFOVR 0
+w EDFTIME 60           # the arrivals passed are all skipped, one overrun told a slot
+r EDFOVR 3
+r EDFARR 70
+r EDFABS 30
+w EDFSEL 1
+r EDFARR 63

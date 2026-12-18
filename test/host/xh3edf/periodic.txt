@@ -1,0 +1,57 @@
+# Copyright (c) 2026 Bertrand Hurst. Part of Escapement, distributed under the terms of
+# LICENSE at the root of this repository.
+#
+# Two periodic slots arriving together at 5: slot 1, due at 13, runs before slot 0, due
+# at 15. Slot 0 is still running at its next arrival, 25: it overruns, and slot 1, due
+# at 33, does not preempt its deadline of 25.
+w EDFSEL 0
+w EDFPER 10
+w EDFDL 10
+w EDFARR 5
+w EDFCFG 1
+w EDFSEL 1
+w EDFPER 20
+w EDFDL 8
+w EDFARR 5
+w EDFCFG 1
+r EDFCFG 0x1
+w EDFCTRL 3
+t 4
+i -1 0
+t 1
+r EDFTIME 5
+r EDFCFG 0x7           # slot 1: periodic, ready, active
+r EDFABS 13
+r EDFARR 25
+w EDFSEL 0
+r EDFCFG 0x7
+r EDFABS 15
+r EDFARR 15
+i 0 0
+r EDFNEXT 1
+r EDFDONE 0x101        # slot 1 on top, depth 1
+r EDFSTART 5
+i -1 0
+r EDFNEXT 0x80000000
+t 2
+w EDFDONE 0
+r EDFDONE 0
+i 0 0
+r EDFNEXT 0
+w EDFDONE 0
+r EDFNEXT 0x80000000
+t 8                    # 15
+r EDFCFG 0x7
+r EDFABS 25
+r EDFNEXT 0
+t 10                   # 25
+r EDFCFG 0x5           # still active: the release at 25 skipped
+r EDFARR 35
+r EDFOVR 1
+i -1 1
+r EDFNEXT 0x80000000
+w EDFOVR 1
+i -1 0
+w EDFDONE 0
+r EDFNEXT 1
+r EDFDONE 0x101

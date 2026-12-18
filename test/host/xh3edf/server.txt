@@ -1,0 +1,59 @@
+# Copyright (c) 2026 Bertrand Hurst. Part of Escapement, distributed under the terms of
+# LICENSE at the root of this repository.
+#
+# Event-driven slots 2 and 3, relative deadlines 50 and 30, share the server. A release
+# before its slot's last deadline waits for it; one that finds the slot active or
+# waiting is kept for the end of the instance; the next is lost.
+w EDFSEL 2
+w EDFDL 50
+w EDFSEL 3
+w EDFDL 30
+w EDFCTRL 3
+t 10
+w EDFREL 2
+w EDFREL 3
+r EDFCFG 0x6           # slot 3: ready, active
+r EDFABS 90            # behind slot 2's 60
+w EDFSEL 2
+r EDFABS 60
+r EDFARR 10
+i 0 0
+r EDFNEXT 2
+r EDFSTART 10
+w EDFDONE 0
+r EDFNEXT 3
+w EDFDONE 0
+r EDFCFG 0
+w EDFREL 2             # before 60: waits
+r EDFCFG 0x8
+i -1 0
+w EDFREL 2             # kept
+r EDFCFG 0x18
+w EDFREL 2             # lost
+r EDFCFG 0x18
+t 49
+r EDFCFG 0x18
+t 1                    # 60: released behind the server's 90
+r EDFCFG 0x16
+r EDFABS 140
+r EDFARR 60
+r EDFNEXT 2
+w EDFDONE 0            # the kept one, which waits for 140
+r EDFCFG 0x8
+t 79
+r EDFCFG 0x8
+t 1
+r EDFCFG 0x6
+r EDFABS 190
+r EDFNEXT 2
+t 60                   # 200: past its deadline, still running
+w EDFREL 2
+r EDFCFG 0x14
+w EDFDONE 0            # the kept one at once, counted from the time
+r EDFCFG 0x6
+r EDFABS 250
+r EDFARR 200
+w EDFREL 8             # no slot: ignored
+w EDFREL 3
+w EDFSEL 3
+r EDFABS 280

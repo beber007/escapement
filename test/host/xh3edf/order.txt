@@ -1,0 +1,51 @@
+# Copyright (c) 2026 Bertrand Hurst. Part of Escapement, distributed under the terms of
+# LICENSE at the root of this repository.
+#
+# The order within a tick. The kernel's releases take the server in the order written;
+# waiting releases whose deadlines have come take it before what is written in that
+# tick, the lowest slot first.
+w EDFSEL 1
+w EDFDL 20
+w EDFSEL 2
+w EDFDL 30
+w EDFSEL 5
+w EDFDL 40
+w EDFSEL 6
+w EDFDL 10
+w EDFCTRL 1
+w EDFREL 2             # the order written, not of the slots
+w EDFREL 1
+r EDFABS 0             # slot 6
+w EDFSEL 2
+r EDFABS 30
+w EDFSEL 1
+r EDFABS 50
+r EDFNEXT 2
+w EDFDONE 0
+r EDFNEXT 1
+w EDFDONE 0
+w EDFREL 2             # waits for 30
+w EDFREL 1             # waits for 50
+r EDFCFG 0x8
+w EDFTIME 60           # both deadlines come at once: slot 1 first
+r EDFCFG 0x6
+r EDFABS 80
+w EDFSEL 2
+r EDFCFG 0x6
+r EDFABS 110
+r EDFNEXT 1
+w EDFDONE 0
+r EDFNEXT 2
+w EDFDONE 0
+w EDFREL 1             # waits for 80
+t 19
+w EDFSEL 1
+r EDFCFG 0x8
+t 1
+w EDFREL 6             # written in the tick of 80: after slot 1's release
+w EDFREL 5
+r EDFABS 130
+w EDFSEL 6
+r EDFABS 140
+w EDFSEL 5
+r EDFABS 180

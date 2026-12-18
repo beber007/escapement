@@ -16,6 +16,10 @@
 # times (*_wcet), and the hard kernel under EDF with a pool of tasks created as it runs,
 # measuring or not (*_live*); test_ipc three times, once per kernel.
 #
+# test_xh3edf links no kernel: it exercises the model of Xh3edf, the scheduling unit of
+# escapement-core's Hazard3 (xh3edf_model.c), which a kernel built for that unit will
+# run on here, and replays the scripts of xh3edf/ on it.
+#
 #   make -C test/host run
 #   make -C test/host refused     a scheduler or a policy the kernels do not name, and
 #                                 the power-aware kernel without a policy
@@ -49,9 +53,13 @@ HEADERS = Escapement.h Escapement_Config.h Escapement_Types.h Escapement_Process
 BUILDS = hard_edf hard_dm soft_edf soft_dm pa_edf pa_dm pa_edfstar pa_dra pa_drote pa_dmslack \
          pa_edf_u3 pa_dm_u3 pa_edfstar_u3 pa_dra_u3 pa_drote_u3 pa_dmslack_u3 \
          hard_edf_wcet hard_dm_wcet soft_edf_wcet soft_dm_wcet hard_edf_live hard_edf_live_wcet
-# The kernels test_ipc runs on; BUILDS and IPC narrowed, a run covers one kernel, as
-# tools/mutants.py has it: make run BUILDS="hard_edf hard_dm" IPC=hard
+# The kernels test_ipc runs on; BUILDS and IPC narrowed, and UNIT emptied, a run covers
+# one kernel, as tools/mutants.py has it:
+#   make run BUILDS="hard_edf hard_dm" IPC=hard UNIT=
 IPC = hard soft pa
+# The models of hardware tested alone, no kernel linked: tools/mutants.py leaves them
+# out (UNIT=), a mutant of a kernel changing nothing there.
+UNIT = xh3edf
 FLAGS_hard_edf = -DHOST_SCHEDULER=1
 FLAGS_hard_dm  = -DHOST_SCHEDULER=2
 FLAGS_soft_edf = -DHOST_SCHEDULER=1 -DHOST_KERNEL_SOFT
@@ -117,7 +125,8 @@ $(shell mkdir -p $(BUILD))
 # in run below, where the case of *_wcet runs wcet instead: the 3 ticks they add after
 # an end count in the time of the instance ended until the switch, as on the target,
 # and the check of the times read would see them.
-run: $(BUILDS:%=$(BUILD)/test_scheduler_%) $(IPC:%=$(BUILD)/test_ipc_%)
+run: $(BUILDS:%=$(BUILD)/test_scheduler_%) $(IPC:%=$(BUILD)/test_ipc_%) \
+     $(UNIT:%=$(BUILD)/test_%)
 	@for b in $(BUILDS); do \
 	   echo; echo "=== $$b"; \
 	   ./$(BUILD)/test_scheduler_$$b && ./$(BUILD)/test_scheduler_$$b create && \
@@ -218,6 +227,11 @@ run: $(BUILDS:%=$(BUILD)/test_scheduler_%) $(IPC:%=$(BUILD)/test_ipc_%)
 	                         ./$(BUILD)/test_scheduler_$$b optionalbehind || exit 1;; esac; \
 	done
 	@for k in $(IPC); do echo; echo "=== $$k"; ./$(BUILD)/test_ipc_$$k || exit 1; done
+	@for u in $(UNIT); do echo; echo "=== $$u"; \
+	   ./$(BUILD)/test_$$u && ./$(BUILD)/test_$$u script $$u/*.txt || exit 1; \
+	   printf 'P 2 10 10 2\nE 3 20\nS 4 1\n' | ./$(BUILD)/test_$$u trace 30 | \
+	      grep -q '^T 30' || exit 1; \
+	done
 
 # make refused: a scheduler or a policy that a kernel does not name is refused when it
 # is compiled (#92). The preprocessor reads an unknown name as 0 in each #if:
@@ -268,6 +282,9 @@ $(BUILD)/test_ipc_soft: test_ipc.c host_port.c $(SOFT) $(COREQUEUE) $(HEADERS)
 
 $(BUILD)/test_ipc_pa: test_ipc.c host_port.c $(PA) $(COREQUEUE) $(HEADERS)
 	$(CC) $(CFLAGS) -DHOST_KERNEL_PA -o $@ test_ipc.c host_port.c $(PA) $(COREQUEUE)
+
+$(BUILD)/test_xh3edf: test_xh3edf.c xh3edf_model.c xh3edf_model.h Escapement_Types.h
+	$(CC) $(CFLAGS) -o $@ test_xh3edf.c xh3edf_model.c
 
 clean:
 	rm -rf $(BUILD)

@@ -17,11 +17,11 @@ preprocessor's lines:
         not used
 
 It is compiled into a directory of its own and run with the builds of its kernel
-(test/host, make run BUILDS=... IPC=...), then with tools/differential.py on the same
-builds. A mutant is killed when a test fails or stops, survives when every test passes,
-and is invalid when it does not compile; the score is the share killed of the valid.
-A survivor is a behaviour no test checks, or a mutant that changes nothing (an equivalent
-one): each is to be read.
+(test/host, make run BUILDS=... IPC=... UNIT=), then with tools/differential.py on the
+same builds. A mutant is killed when a test fails or stops, survives when every test
+passes, and is invalid when it does not compile; the score is the share killed of the
+valid. A survivor is a behaviour no test checks, or a mutant that changes nothing (an
+equivalent one): each is to be read.
 
 A mutant read and shown equivalent is declared in test/host/equivalent-mutants.jsonl,
 with its reason, and found by what it changes, not by its number. It still runs: one
@@ -253,7 +253,8 @@ def run_mutant(kernel, mutant, sets=100):
             return record
         # A mutant may print memory as it is, the host's 0xA5 among it: decoded with
         # replacement, rather than stop the run on the first byte that is not UTF-8.
-        test = run(make + ["run", "BUILDS=" + " ".join(builds), "IPC=" + kernel],
+        # UNIT empty: the models of hardware test/host runs alone link no kernel.
+        test = run(make + ["run", "BUILDS=" + " ".join(builds), "IPC=" + kernel, "UNIT="],
                    text=True, errors="replace", timeout=LIMIT)
         if test.returncode:
             failed = [l for l in test.stdout.splitlines() if "FAILED" in l]

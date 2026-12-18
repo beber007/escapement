@@ -285,6 +285,7 @@ Escapement/
                             and SoakU5 for the NUCLEO-U575ZI-Q
   CORTEX-Mx/STM32U3/Examples/ the NUCLEO-U385RG-Q examples
 test/host/                  the three kernels built for the host
+                            and a model of Xh3edf, escapement-core's scheduler
 test/model/                 exhaustive models of the lock-free mechanisms
 test/litmus/                the lock-free mechanisms on an Armv8-A host that reorders
 emulation/renode/           Renode platforms, models and Robot suites
