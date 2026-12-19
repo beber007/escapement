@@ -18,7 +18,7 @@
 #include "Escapement_Processor.h"
 #include "Escapement_Timer.h"
 
-#if defined(ESCAPEMENT_VERSION_HARD)
+#if defined(ESCAPEMENT_VERSION_HARD) || defined(ESCAPEMENT_VERSION_HARD_XH3EDF)
    #include "EscapementHard.h"
 #elif defined(ESCAPEMENT_VERSION_SOFT)
    #include "EscapementSoft.h"

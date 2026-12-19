@@ -5,10 +5,12 @@
 # The static analyser of GCC (-fanalyzer) over our C code, compiled as each target
 # builds it: the three kernels under both scheduling algorithms, the Cortex-M layer and
 # each port, for the Cortex-M0+ of the RP2040 and the Cortex-M33 of the RP2350, of the
-# STM32U585 and of the STM32U385. It follows paths through each function and between them, looking for a null
-# pointer dereferenced, a value read before it is set, a leak or a double free: what
-# cppcheck (tools/cppcheck.sh) reasons about without following paths.
-# Any warning fails the check.
+# STM32U585 and of the STM32U385; and the kernel on Xh3edf under EDF, which no target
+# builds yet, for the Cortex-M33 with the host test's layer. It follows paths
+# through each function and between them, looking for a null pointer dereferenced, a
+# value read before it is set, a leak or a double free: what cppcheck
+# (tools/cppcheck.sh) reasons about without following paths. Any warning fails the
+# check.
 #
 #   sh tools/analyze.sh                  CROSS_COMPILE=... to use another toolchain
 set -eu
@@ -50,6 +52,12 @@ for options in -DESCAPEMENT_LIVE_TASKS=4 "-DESCAPEMENT_LIVE_TASKS=4 -DESCAPEMENT
     SCHEDULERS=EARLIEST_DEADLINE_FIRST analyze cortex-m0plus "$M/RP2040" "$M/RP2040/Examples/pico" HARD
     SCHEDULERS=EARLIEST_DEADLINE_FIRST analyze cortex-m33+nofp "$M/RP2350" "$M/RP2350/Examples/pico2" HARD
 done
+# The kernel on Xh3edf, which no port builds yet (#207): with the host test's layer, whose
+# macros reach the model of the unit.
+echo "== cortex-m33+nofp, the kernel on Xh3edf, the host test's layer"
+$CC -mcpu=cortex-m33+nofp -mthumb -mfloat-abi=soft -ffreestanding -O2 -fno-strict-aliasing \
+    -fanalyzer -DHOST_KERNEL_XH3EDF -Itest/host -I"$K" -c "$K/EscapementHardXh3edf.c" \
+    -o /dev/null 2>>"$LOG"
 if grep -q "warning:" "$LOG"; then
     cat "$LOG"
     exit 1

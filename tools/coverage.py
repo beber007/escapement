@@ -33,6 +33,7 @@ HOST = os.path.join(ROOT, "test", "host")
 BUILD = "build-cov"
 FLOOR = os.path.join(HOST, "coverage-floor")
 SOURCES = ["Escapement/EscapementHard.c", "Escapement/EscapementSoft.c",
+           "Escapement/EscapementHardXh3edf.c",
            "Escapement/EscapementHardPA.c", "Escapement/CORTEX-Mx/RP2350/Escapement_CoreQueue.c"]
 
 

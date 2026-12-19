@@ -52,8 +52,10 @@
 
 /* Select which Escapement version to use: the hard real-time kernel, unless the build asks
 ** for the soft one with make KERNEL=SOFT, or the power-aware one with make KERNEL=PA, on
-** the Arm cores. */
-#if !defined(ESCAPEMENT_VERSION_SOFT) && !defined(ESCAPEMENT_VERSION_HARD_PA)
+** the Arm cores, or for the one on escapement-core's scheduling unit, Xh3edf: a build of
+** that one defines ESCAPEMENT_VERSION_HARD_XH3EDF (#207; no example builds it yet). */
+#if !defined(ESCAPEMENT_VERSION_SOFT) && !defined(ESCAPEMENT_VERSION_HARD_PA) && \
+    !defined(ESCAPEMENT_VERSION_HARD_XH3EDF)
    #define ESCAPEMENT_VERSION_HARD
 #endif
 
