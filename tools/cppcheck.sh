@@ -9,6 +9,7 @@
 # deadline-monotonic scheduling, Cortex-M0+ or M33). The Pico 2 is checked on Arm,
 # __riscv undefined, and on its Hazard3 cores through the RISC-V layer, with the files
 # make ARCH=riscv builds (issue #77), then again with LIVE=4's pool and LiveTasksPico2.
+# The kernel on Xh3edf, which no port builds yet, is checked with the host test.
 #
 # The level is warning, portability and performance: what may be a defect. At the style
 # level cppcheck reports mostly pointers that could be const, and a few false positives
@@ -67,4 +68,11 @@ cppcheck --quiet --error-exitcode=1 --inline-suppr --std=c99 \
     --enable=warning,portability,performance \
     -I test/host -I "$K" test/host/*.c "$K/EscapementHard.c" \
     "$M/RP2350/Escapement_CoreQueue.c"
+# The kernel on Xh3edf has no port yet (#207): it is checked on the model of the unit,
+# with its test.
+echo "== host test, the kernel on Xh3edf"
+cppcheck --quiet --error-exitcode=1 --inline-suppr --std=c99 -DHOST_KERNEL_XH3EDF \
+    --enable=warning,portability,performance -I test/host -I "$K" \
+    test/host/test_xh3kernel.c test/host/host_port.c test/host/xh3edf_model.c \
+    "$K/EscapementHardXh3edf.c"
 echo "no finding"

@@ -145,6 +145,20 @@ HOST_EXCLUSIVE(OSUINTPTR, UINTPTR, "x", "")
    void OSSetProcessorSpeed(UINT8 speed);
 #endif
 
+/* The kernel on Xh3edf reaches the model of the unit in place of its CSRs, its slots as
+** many as the model's unless HOST_KERNEL_SLOTS says otherwise (test_xh3kernel.c, the
+** mode slots); a tick is one cycle, as escapement-core's scripts take it. */
+#ifdef ESCAPEMENT_VERSION_HARD_XH3EDF
+   #include "xh3edf_model.h"
+   #define _OSXh3edfRead(csr)         HostXh3edfRead(csr)
+   #define _OSXh3edfWrite(csr, value) HostXh3edfWrite(csr, value)
+   #ifdef HOST_KERNEL_SLOTS
+      #define XH3EDF_SLOTS HOST_KERNEL_SLOTS
+   #else
+      #define XH3EDF_SLOTS HOST_XH3EDF_SLOTS
+   #endif
+   #define XH3EDF_TICK_CYCLES 1
+#endif
 void _OSIOHandler(void);
 void *OSMalloc(UINT16 size);
 

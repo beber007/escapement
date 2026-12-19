@@ -27,7 +27,8 @@ on 2026-11-05, to compare the two architectures on one chip (#77, `riscv.md`). I
 merged on 2026-11-07 (#79), with the hard and the soft kernel. The
 power-aware kernel is part of that comparison, so #23 was reopened on 2026-11-05. A
 kernel target for escapement-core, a Hazard3 core whose unit Xh3edf schedules earliest
-deadline first, was begun on 2026-12-17 (#207), with a model of that unit on the host.
+deadline first, was begun on 2026-12-17 (#207), with a model of that unit on the host;
+its kernel, periodic tasks first, runs on that model since 2026-12-18.
 
 Among the STM32, the **STM32U5** is the one kept. Its port was begun on 2026-09-25, for
 the STM32U585 of the Arduino UNO Q (`stm32u5.md`). It was written anew in the manner of
@@ -562,6 +563,18 @@ The items done are kept below, under Done.
 ## Done
 
 ### Issues closed
+
+- **A kernel on Xh3edf, its periodic tasks, on the host (#207, one of its pull
+  requests), 2026-12-18.** `Escapement/EscapementHardXh3edf.c` keeps
+  `EscapementHard.h`'s calls and leaves the releases, the choice of the task that runs
+  and the overruns to the unit: eight periodic tasks at most, a slot each, under EDF.
+  Event-driven tasks, the queues, the buffers and the tasks created as it runs come in
+  later pull requests, the port to the Hazard3 next. It runs on the host's model of
+  the unit only: `test_xh3kernel` stands for its port (`test/host/README.md`, "The
+  kernel on Xh3edf"), and `tools/differential.py xh3_edf` checks it against EDF. On
+  2026-12-19, of 92 mutants of the kernel, the host test and `differential.py` killed
+  91, one equivalent. `docs/api.md`, "On escapement-core's Hazard3", says where it
+  schedules otherwise than the hard kernel.
 
 - **A model of Xh3edf on the host (#207, one of its pull requests), 2026-12-17.** A
   kernel built for escapement-core's scheduling unit has no ready queue, no arrival

@@ -61,10 +61,14 @@ the releases made at one instant (instances(), written): in half of those that h
 event-driven tasks or more, the first signals of the first two are drawn to come at one
 instant, kept so unless a signal would then come while its task's previous one waits
 (coalesces()), and signals of one instant are written in a drawn order. A kernel built
-on that model will join UNIT_ORDER.
+on that model joins UNIT_ORDER: xh3_edf, the kernel of EscapementHardXh3edf.c
+(test/host/test_xh3kernel.c), runs xh3_edf's sets as xh3_model runs its own, less their
+event-driven tasks, which it has not yet, and from the phase 0, its unit's time starting
+there.
 
   python3 tools/differential.py                 every build, 300 task sets each
   python3 tools/differential.py xh3_model       the model of Xh3edf alone
+  python3 tools/differential.py xh3_edf         the kernel on that model
   python3 tools/differential.py hard_edf 2000   one build, more sets
   python3 tools/differential.py --self-test     faulty traces must be caught
   BUILD=build-O2 python3 tools/differential.py  the binaries of another build of test/host
@@ -104,8 +108,11 @@ BUILDS = ["hard_edf", "hard_dm", "soft_edf", "soft_dm", "pa_edf", "pa_dm", "pa_e
 # as the kernels do, then the signals in the order they are written, where the kernels'
 # order is that of the tasks (instances()). Run after BUILDS, and no build of
 # tools/exhaustive.py, which takes its own from BUILDS.
-UNIT_ORDER = ["xh3_model"]
-BINARIES = {"xh3_model": "test_xh3edf"}
+UNIT_ORDER = ["xh3_model", "xh3_edf"]
+BINARIES = {"xh3_model": "test_xh3edf", "xh3_edf": "test_xh3kernel"}
+# The builds whose kernel has periodic tasks alone so far, and starts its unit's time at
+# 0: they run the sets drawn for them less their event-driven tasks, from the phase 0.
+PERIODIC_ONLY = {"xh3_edf"}
 DEADLINE_MONOTONIC = {"hard_dm", "soft_dm", "pa_dm", "pa_dmslack", "hard_dm_wcet",
                       "soft_dm_wcet", "pa_dm_u3", "pa_dmslack_u3"}
 # The work done per tick at each operating point of a power-aware build is in
@@ -1236,6 +1243,8 @@ def main():
         for n in range(count + len(kept)):
             set_seed, set_n = (seed, n) if n < count else kept[n - count]
             tasks, phase = nth_set(drawn, set_seed, set_n, rng if n < count else None)
+            if build in PERIODIC_ONLY:
+                tasks, phase = [t for t in tasks if t["kind"] == "P"], 0
             tasks, written = unit_signals(build, set_seed, set_n, tasks)
             together += written is not None and \
                 len(written) != len({s for s, _ in written})
@@ -1267,6 +1276,8 @@ def main():
                     kept_overrun[n - overrunning]
                 tasks, phase, barriers = nth_overrun(drawn, set_seed, set_n,
                                                      orng if n < overrunning else None)
+                if build in PERIODIC_ONLY:
+                    tasks, phase = [t for t in tasks if t["kind"] == "P"], 0
                 # The unit has no barrier of a kernel to take an interrupt at; these
                 # sets hold no signal, so the order written is empty.
                 barriers = barriers and build not in UNIT_ORDER
