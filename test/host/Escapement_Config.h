@@ -15,12 +15,14 @@
 #define ESCAPEMENT_HOST
 
 /* Kernel variant: HOST_KERNEL_SOFT selects the soft real-time kernel, with its (m,k)-firm
-** tasks, HOST_KERNEL_PA the power-aware one, and the hard real-time kernel is built
-** otherwise. */
+** tasks, HOST_KERNEL_PA the power-aware one, HOST_KERNEL_XH3EDF the hard one on the model
+** of Xh3edf (xh3edf_model.c), and the hard real-time kernel is built otherwise. */
 #if defined(HOST_KERNEL_SOFT)
    #define ESCAPEMENT_VERSION_SOFT
 #elif defined(HOST_KERNEL_PA)
    #define ESCAPEMENT_VERSION_HARD_PA
+#elif defined(HOST_KERNEL_XH3EDF)
+   #define ESCAPEMENT_VERSION_HARD_XH3EDF
 #else
    #define ESCAPEMENT_VERSION_HARD
 #endif

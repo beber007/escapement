@@ -1,9 +1,10 @@
 # Architecture and targets
 
-Escapement has three kernels, two scheduling algorithms and a few lock-free mechanisms
-to pass data. This page says how they fit together. It lists the chips they run on, how
-far each port is checked, and where the sources live. How to use the kernels is in
-`api.md`. How to build them is in `build.md`.
+Escapement has three kernels, and a fourth on escapement-core's Hazard3 (#207), which
+only the host's tests build so far, two scheduling algorithms and a few lock-free
+mechanisms to pass data. This page says how they fit together. It lists the chips they
+run on, how far each port is checked, and where the sources live. How to use the
+kernels is in `api.md`. How to build them is in `build.md`.
 
 ## Kernel variants
 
@@ -274,6 +275,8 @@ Escapement/
   EscapementHard.{c,h}      hard real-time kernel
   EscapementSoft.{c,h}      (m,k)-firm real-time kernel
   EscapementHardPA.{c,h}    power-aware hard real-time kernel
+  EscapementHardXh3edf.c    hard real-time kernel on escapement-core's Xh3edf, with
+  EscapementXh3edf.h        what it shares with its port, which comes later (#207)
   Escapement_Modes.h        names of the scheduling algorithms
   CORTEX-Mx/                ARM port: generic Cortex-M layer, RP2040, RP2350, STM32U5,
                             STM32U3
@@ -284,8 +287,8 @@ Escapement/
   CORTEX-Mx/STM32U5/Examples/ the Arduino UNO Q examples, and SleepU5, SleepU5Flash
                             and SoakU5 for the NUCLEO-U575ZI-Q
   CORTEX-Mx/STM32U3/Examples/ the NUCLEO-U385RG-Q examples
-test/host/                  the three kernels built for the host
-                            and a model of Xh3edf, escapement-core's scheduler
+test/host/                  the three kernels built for the host, a model of Xh3edf,
+                            escapement-core's scheduler, and the kernel on it
 test/model/                 exhaustive models of the lock-free mechanisms
 test/litmus/                the lock-free mechanisms on an Armv8-A host that reorders
 emulation/renode/           Renode platforms, models and Robot suites
