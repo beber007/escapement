@@ -67,8 +67,10 @@ cppcheck --quiet --error-exitcode=1 --inline-suppr --std=c99 -D__riscv \
     --platform=unix32 -I "$P2/Examples/pico2" -I "$P2" -I "$R" -I "$M" -I "$K" \
     "$K/EscapementHardXh3edf.c" "$K/Escapement_Port.c" "$R"/*.c \
     "$R/RP2350/Escapement_Xh3edf_Timer.c" "$P2/Escapement_Interrupts.c" \
-    "$P2/Escapement_Processor.c" \
-    $(for e in TaskLED TaskWrap Latency StackGuard; do
+    "$P2/Escapement_Processor.c" "$P2/Escapement_TimerEvent.c" "$P2/Escapement_UART.c" \
+    "$P2/Escapement_Core1.c" "$P2/Escapement_CoreQueue.c" \
+    $(for e in TaskLED UARTEcho UARTSenders TestTimerEvent TaskWrap IPC Soak FourSlotCores \
+               ThreeSlotCores FIFOCores Litmus Latency Suspend StackGuard; do
           echo "$P2/Examples/pico2/${e}Pico2.c"; done)
 check "$M/STM32U5" "$M/STM32U5/Examples/uno-q" \
     "$M/STM32U5/Examples/uno-q"/*.c

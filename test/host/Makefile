@@ -14,7 +14,8 @@
 # power-management policies, the six of the power-aware kernel again at the STM32U3's
 # operating points (*_u3, #142), the hard and soft kernels again measuring execution
 # times (*_wcet), and the hard kernel under EDF with a pool of tasks created as it runs,
-# measuring or not (*_live*); test_ipc three times, once per kernel.
+# measuring or not (*_live*); test_ipc four times, once per kernel, the one on Xh3edf
+# among them (test_ipc_xh3), whose queues and buffers are the hard kernel's.
 #
 # test_xh3edf links no kernel: it exercises the model of Xh3edf, the scheduling unit of
 # escapement-core's Hazard3 (xh3edf_model.c), which the kernel on that unit runs on here
@@ -57,7 +58,7 @@ BUILDS = hard_edf hard_dm soft_edf soft_dm pa_edf pa_dm pa_edfstar pa_dra pa_dro
 # The kernels test_ipc runs on; BUILDS and IPC narrowed, and UNIT and XH3 emptied, a run
 # covers one kernel, as tools/mutants.py has it:
 #   make run BUILDS="hard_edf hard_dm" IPC=hard UNIT= XH3=
-IPC = hard soft pa
+IPC = hard soft pa xh3
 # The models of hardware tested alone, no kernel linked: tools/mutants.py leaves them
 # out (UNIT=), a mutant of a kernel changing nothing there.
 UNIT = xh3edf
@@ -240,9 +241,11 @@ run: $(BUILDS:%=$(BUILD)/test_scheduler_%) $(IPC:%=$(BUILD)/test_ipc_%) \
 	      grep -q '^T 30' || exit 1; \
 	done
 	@case " $(XH3) " in *" xh3kernel "*) echo; echo "=== xh3_edf"; \
-	   for m in "" create start overrun overrunstop; do \
+	   for m in "" create start overrun overrunstop events signals turns suspend \
+            createevents buffers fifo core; do \
 	      ./$(BUILD)/test_xh3kernel $$m || exit 1; done; \
-	   printf 'P 2 10 10 2\n' | ./$(BUILD)/test_xh3kernel trace 30 | grep -q '^T 30' || exit 1;; \
+	   printf 'P 2 10 10 2\nE 3 20\nS 4 1\n' | ./$(BUILD)/test_xh3kernel trace 30 | \
+	      grep -q '^T 30' || exit 1;; \
 	esac
 	@for k in $(filter-out xh3kernel,$(XH3)); do echo; echo "=== $$k"; \
 	   ./$(BUILD)/test_$$k slots || exit 1; done
@@ -302,6 +305,11 @@ $(BUILD)/test_ipc_soft: test_ipc.c host_port.c $(SOFT) $(COREQUEUE) $(HEADERS)
 
 $(BUILD)/test_ipc_pa: test_ipc.c host_port.c $(PA) $(COREQUEUE) $(HEADERS)
 	$(CC) $(CFLAGS) -DHOST_KERNEL_PA -o $@ test_ipc.c host_port.c $(PA) $(COREQUEUE)
+
+$(BUILD)/test_ipc_xh3: test_ipc.c host_port.c xh3edf_model.c xh3edf_model.h $(XH3EDF) \
+                       ../../Escapement/EscapementXh3edf.h $(COREQUEUE) $(HEADERS)
+	$(CC) $(CFLAGS) $(FLAGS_xh3_edf) -o $@ test_ipc.c host_port.c xh3edf_model.c $(XH3EDF) \
+	   $(COREQUEUE)
 
 $(BUILD)/test_xh3edf: test_xh3edf.c xh3edf_model.c xh3edf_model.h Escapement_Types.h
 	$(CC) $(CFLAGS) -o $@ test_xh3edf.c xh3edf_model.c

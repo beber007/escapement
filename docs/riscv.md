@@ -89,8 +89,8 @@ runs" below).
 `KERNEL=XH3EDF` builds the kernel that gives scheduling to Xh3edf, the EDF unit of
 escapement-core's Hazard3 (#207, `api.md`, "On escapement-core's Hazard3"). The
 RP2350 has no such unit: its images run on escapement-core's SoC, not on the Pico 2.
-It takes only EDF, without `LIVE`, and builds the four examples of periodic tasks
-alone: `TaskLED`, `TaskWrap`, `Latency` and `StackGuard`.
+It takes only EDF, without `LIVE`, and builds the fourteen examples the hard kernel
+builds there, `LiveTasksPico2` aside.
 
 The CI builds the four variants, `LIVE=4` and `KERNEL=XH3EDF`, with Ubuntu's GCC 14.2,
 and checks that a rebuild gives the same bytes (job `riscv`). Homebrew publishes no
@@ -242,9 +242,10 @@ escapement-core's Hazard3 has Xh3edf, a unit that schedules by earliest deadline
 - `Escapement_Xh3edf_a.S`, the handler, derived from escapement-core's `sw/edf/edf_a.S`.
   The external interrupt serves the devices through `_OSIOHandler`, and claims the
   unit's lines: the tasks run inside it, on one stack, each preempted by the line of
-  the depth above. `OSEndTask` calls `_OSXh3edfEndTask` masked, which ends the task on
-  top and claims the next. The core's timer interrupt, which the unit's overruns raise,
-  takes them to `_OSXh3edfOverrun`, above the devices.
+  the depth above. `OSEndTask`, and `OSSuspendSynchronousTask` for an event-driven
+  task, call `_OSXh3edfEndTask` masked, which ends the task on top and claims the next.
+  The core's timer interrupt, which the unit's overruns raise, takes them to
+  `_OSXh3edfOverrun`, above the devices.
 - `Escapement_Xh3edf.c` sets the lines, that of depth d at the core's priority d, 0 to
   7, and `Escapement_RISCV.h` gives the devices 8 to 15. `Escapement_RISCV.c` leaves
   the soft timer interrupt out.
@@ -253,20 +254,48 @@ escapement-core's Hazard3 has Xh3edf, a unit that schedules by earliest deadline
 The RP2350 has no such unit: the images run on escapement-core's SoC, which its
 `make -C sw/edf port PORT_KERNEL=XH3EDF` builds from this Makefile with a linker script
 of 64 KiB. A tick is 150 cycles. On the SoC, at 18.75 MHz, that is 8 us, the unit's
-time and not TIMER0's. On 2026-12-19, the images of this code, on its simulated SoC
-(`soc_sim`):
+time and not TIMER0's. On 2026-12-20, the images of this code, with its event-driven
+tasks, on its simulated SoC (`soc_sim`):
 
 | Image | Result |
 |---|---|
 | `LatencyPico2` | 100 instances, 68.0 cycles from the idle loop's stamp to the task, 68 to 69; the soft timer's port of v0.2.0, hard kernel, took 460.0 there on 2026-12-15 (escapement-core's `docs/results.md`) |
 | `TaskLEDPico2`, 3.5 million cycles | the probe's 1,000 ticks exact, counted in ticks (escapement-core's `tools/check_gpio.py --cycles-per-us 150`); the LED and the tasks' pins as on the soft timer's port |
-| `StackGuardPico2` | Depth 112, `_OSFault` 7 at `Recurse`'s store, Sentinel kept, as on the soft timer's port |
+| `StackGuardPico2` | Depth 110, `_OSFault` 7 at `Recurse`'s store, Sentinel kept, as on the soft timer's port, where `Depth` was 112 on 2026-12-17 ("The stack's guard" above) |
 
-On escapement-core's `sim/rp2350` `tb-edf`, one core on the RP2350's bus, its wait
-states and the contention of the core's two ports, `LatencyPico2` linked for the RP2350
-measured 70.8 cycles, 70 to 72, the same day, on the same code. `TaskWrapPico2` was
-not run: the kernel's time, the unit's read modulo 2^30, crosses 2^30 after 2^30 ticks,
+On 2026-12-19, before the event-driven tasks, the same three gave the same, but `Depth`
+112, again on 2026-12-20: that code takes less memory, its `_OSStackGuard` at 0x20000c00
+where this one's is at 0x20001000, this one's stack 1 KiB shorter. On escapement-core's
+`sim/rp2350` `tb-edf`, one core on the RP2350's bus, its wait states and the contention
+of the core's two ports, `LatencyPico2` linked for the RP2350 measured 70.8 cycles, 70
+to 72, on 2026-12-19, on the code before the event-driven tasks. `TaskWrapPico2` was not
+run: the kernel's time, the unit's read modulo 2^30, crosses 2^30 after 2^30 ticks,
 2.4 h of the SoC.
+
+The examples of the event-driven tasks, the queues and the buffers ran on the SoC on
+2026-12-19 and 20, their images byte for byte those of this code, with no fault and no
+deadline missed:
+
+| Image | Result |
+|---|---|
+| `IPCPico2`, 8 million cycles | 725 records put and taken in order; 41 reads of the buffer, none repeated or torn |
+| `FIFOCoresPico2`, 30 million | 500 and 500 written, their sums and squares right, none torn or out of order |
+| `FourSlotCoresPico2`, `ThreeSlotCoresPico2`, 40 million, `--tick-cycles 150` | 8,543 reads each, none torn or going back |
+| `LitmusPico2`, 45 million | 53,390 rounds a test or more, no weak outcome (escapement-core's `tools/check_litmus.py`) |
+| `UARTEchoPico2`, `UARTSendersPico2` | 1,675 bytes echoed unchanged; 1,675 lines whole on the port |
+| `SuspendPico2`, 100 instances | 252 cycles each |
+| `TestTimerEventPico2`, 12.8 million, `--tick-cycles 150` | `check_gpio.py --cycles-per-us 150` passes |
+| `SoakPico2`, 160 million, `--tick-cycles 150` | two heartbeats, its eight parts active, no error |
+
+The examples count their periods in the kernel's ticks, the unit's of 8 us, and their
+timer events in TIMER0's microseconds: `TestTimerEventPico2`'s pins keep their times
+only with `--tick-cycles 150`, which makes the two one. `SoakPico2`'s heartbeat, a
+period of 10^6 ticks, takes 8 s of the SoC, past its watchdog of 3 s, counted in the
+microseconds of its own tick: without `--tick-cycles 150`, the watchdog resets the SoC
+before the second heartbeat (40 million cycles, one heartbeat, no error). No example
+signals an event from core 1. The current `soc_sim` stops at the first word of `Results`
+once written unless `Results` has 5 words: the images ran with the symbol renamed
+(`objcopy --redefine-sym`), their bytes the same.
 
 ## Measurements
 

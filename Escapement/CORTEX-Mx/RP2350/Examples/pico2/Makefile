@@ -114,8 +114,7 @@ endif
 # make ARCH=riscv KERNEL=XH3EDF builds for escapement-core's Hazard3, whose unit Xh3edf
 # schedules the tasks by EDF (EscapementHardXh3edf.c, #207): in escapement-core's
 # simulations of that core and of its SoC, not on a Pico 2, whose cores have no such
-# unit. Periodic tasks only so far: the
-# examples that have no other.
+# unit.
 ifeq ($(KERNEL),XH3EDF)
    ifneq ($(ARCH),riscv)
       $(error KERNEL=XH3EDF is not a kernel of the Arm cores but of escapement-core's \
@@ -269,13 +268,10 @@ else
    endif
 endif
 
-# Under KERNEL=XH3EDF, the examples of its periodic tasks. Under KERNEL=PA, the examples
-# the Pico builds under it, and BenchDVFSPico2. The others are this chip's own, written
-# for the hard and the soft kernel.
-ifeq ($(KERNEL),XH3EDF)
-all: $(B)/TaskLEDPico2.elf $(B)/TaskWrapPico2.elf $(B)/LatencyPico2.elf \
-     $(B)/StackGuardPico2.elf
-else ifeq ($(KERNEL),PA)
+# Under KERNEL=PA, the examples the Pico builds under it, and BenchDVFSPico2. The others
+# are this chip's own, written for the hard and the soft kernel; KERNEL=XH3EDF builds
+# those of the Hazard3 cores, LiveTasksPico2 aside.
+ifeq ($(KERNEL),PA)
 all: $(B)/TaskLEDPico2.elf $(B)/UARTEchoPico2.elf $(B)/UARTSendersPico2.elf \
      $(B)/TaskWrapPico2.elf $(B)/TestTimerEventPico2.elf $(B)/FourSlotCoresPico2.elf \
      $(B)/IPCPico2.elf $(B)/SoakPico2.elf $(B)/StackGuardPico2.elf $(B)/SuspendPico2.elf \
@@ -311,10 +307,14 @@ clean:
 	rm -f $(B)/*.o $(B)/*.elf $(B)/*.bin $(B)/*.d
 
 # Under KERNEL=PA, those of its examples only: ThreeSlotCoresPico2, FIFOCoresPico2 and
-# LitmusPico2 are not written for it. Under KERNEL=XH3EDF, its four.
+# LitmusPico2 are not written for it. Under KERNEL=XH3EDF, the hard kernel's list, and
+# LatencyPico2, StackGuardPico2 and SuspendPico2, which escapement-core's SoC runs.
 ifeq ($(KERNEL),XH3EDF)
-bin: all $(B)/TaskLEDPico2.bin $(B)/TaskWrapPico2.bin $(B)/LatencyPico2.bin \
-     $(B)/StackGuardPico2.bin
+bin: all $(B)/TaskLEDPico2.bin $(B)/UARTEchoPico2.bin $(B)/TestTimerEventPico2.bin \
+     $(B)/FourSlotCoresPico2.bin $(B)/ThreeSlotCoresPico2.bin $(B)/TaskWrapPico2.bin \
+     $(B)/FIFOCoresPico2.bin $(B)/IPCPico2.bin $(B)/SoakPico2.bin $(B)/LitmusPico2.bin \
+     $(B)/UARTSendersPico2.bin $(B)/LatencyPico2.bin $(B)/StackGuardPico2.bin \
+     $(B)/SuspendPico2.bin
 else ifeq ($(KERNEL),PA)
 bin: all $(B)/TaskLEDPico2.bin $(B)/UARTEchoPico2.bin $(B)/TestTimerEventPico2.bin \
      $(B)/FourSlotCoresPico2.bin $(B)/TaskWrapPico2.bin $(B)/IPCPico2.bin \

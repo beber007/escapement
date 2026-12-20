@@ -350,7 +350,7 @@ soon as it ends, so a task can signal itself to run again.
 
 Several tasks may wait on the same event. Each signal wakes one of them: the one that
 has waited longest, whatever its priority or its deadline. The waiting tasks form a
-FIFO queue in all three kernels (`DequeueEventTask`), as in ZottaOS (User Manual,
+FIFO queue in every kernel (`DequeueEventTask`), as in ZottaOS (User Manual,
 May 2012, p. 116). A task that must answer before the others needs an event of its
 own. Signals come from tasks,
 interrupt handlers, or the function given to `OSStartMultitasking`, never from `main`
@@ -578,13 +578,15 @@ running on escapement-core's SoC (`docs/riscv.md`, "The kernel on Xh3edf"), and 
 tests run it on a model of the unit (`test/host/README.md`, "The kernel on Xh3edf"). So
 far it takes:
 
-- Periodic tasks, one a slot of the unit, `XH3EDF_SLOTS` at most (eight on
-  escapement-core's Hazard3). `OSCreateTask` refuses one more, a period of 2^31 ticks
-  or more (`periodCycles` above 1), and any creation once the kernel runs.
+- Periodic and event-driven tasks, one a slot of the unit, `XH3EDF_SLOTS` at most
+  (eight on escapement-core's Hazard3). `OSCreateTask` refuses one more, a period of
+  2^31 ticks or more (`periodCycles` above 1), and any creation once the kernel runs.
+  `OSCreateSynchronousTask` refuses one more too, and any creation once the start has
+  found the unit's slots to be the kernel's, from `f` as after it.
+- The event-driven tasks' queues, the FIFO queues and the slot buffers of the hard
+  kernel, the same code (`tools/check_shared.py`).
 - EDF only. Deadline-monotonic scheduling, the pool of tasks created as the kernel runs,
-  the execution times and the trace stop its compilation; event-driven tasks, the
-  queues and the slot buffers are not defined yet, and a program that calls them does
-  not link.
+  the execution times and the trace stop its compilation.
 
 Where it schedules otherwise than `EscapementHard.c`:
 
@@ -602,6 +604,19 @@ Where it schedules otherwise than `EscapementHard.c`:
   above the devices' handlers too (`Escapement_Xh3edf_a.S`): a long hook delays the
   devices' handlers as well as the tasks. The hook leaves the interrupts masked: the
   handler does not save what a nested trap would overwrite.
+- An event-driven task released is given its deadline by the unit's server, as the
+  hard kernel gives it: the later of the time and the last deadline given, plus the
+  workload. Of tasks signalled at one instant, the hard kernel gives the deadlines in
+  the order of its list of signalled tasks, the last signalled first. The unit gives
+  each at its signal, the first signalled first, and of those that waited for their
+  slot's last deadline, the lowest slot first (escapement-core's `hazard3_edf.v`).
+  Their deadlines then differ, not only in order: of two tasks of workloads 100 and 20
+  signalled at 10, the hard kernel gives 110 and 130, the unit 30 and 130 when the
+  second is signalled first (`tools/differential.py`). The last one given is the same.
+- The unit's registers are each core's. A signal from core 1 would release the task
+  on core 1's unit, where no kernel runs, and the task would be lost; under
+  `DEBUG_MODE` `OSScheduleSuspendedTask` stops there. The events are core 0's on every
+  kernel ("Between the two cores" above).
 
 ## On the Arduino UNO Q
 

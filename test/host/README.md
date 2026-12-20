@@ -46,7 +46,8 @@ There are twenty-two builds:
 
 Each build runs `test_scheduler` in every mode below. The `firm` modes run with the soft
 kernel only. `wcet` runs with the measuring builds only. The `live` modes run with the
-pool only. `test_ipc` runs once per kernel. A 10 s alarm reports a kernel that loops.
+pool only. `test_ipc` runs once per kernel, the one on Xh3edf included (`test_ipc_xh3`,
+on the model of the unit). A 10 s alarm reports a kernel that loops.
 
 The measuring builds stand apart because the field they add to an event-driven task's
 block would hide the reads past its end. AddressSanitizer catches those reads in the
@@ -122,7 +123,7 @@ ticks it gives each task.
 | `livewraprace` | a task created as the counter passes 2^30 between the handler's test of the overflow and its reading of the time: the request waits for the shift, the task released at the time read after it, with no overrun (it was shifted a second time, 35,791 overruns, review of #45) |
 | `livewraplate` | the same, the overflow interrupt taken after the handler has read the time: the time read, below the one before, holds the request back |
 | `livewrapfirst` | the same at the first wraparound with no other task, the time read after the wrap, 0, not below the one before: the overflow's flag holds the request back, then the task is released at that 0 |
-| `test_ipc` | Each operation of the FIFO queue and of the queue between the cores, interrupted at each of its LLs by another, which must complete it or move Tail or Head on for it. Every creation of a queue or buffer refused, not crashing, when memory runs out at each of its allocations. The FIFO queue past the wrap of its indices, started below it; refusing a node when full; a dequeue preempted while the operations preempting it bring its index back to the value it read, as 16 bits did after 65,000 of them. Both slot buffers through their states, and a reader coming in the middle of a write, at the writer's first barrier or at its last with the slot before left unread, over blocks filled with 0xA5 as SRAM is rather than zeros. The queue between the cores of the RP2350 (`Escapement_CoreQueue.c`) in order, full, empty and round its array, its SCs, the one that advances Tail or Head among them, made to fail on purpose. |
+| `test_ipc` | Each operation of the FIFO queue and of the queue between the cores, interrupted at each of its LLs by another, which must complete it or move Tail or Head on for it. Every creation of a queue or buffer refused, not crashing, when memory runs out at each of its allocations. The FIFO queue past the wrap of its indices, started below it; refusing a node when full; a dequeue preempted while the operations preempting it bring its index back to the value it read, as 16 bits did after 65,000 of them. Both slot buffers through their states, and a reader coming in the middle of a write, at the writer's first barrier or at its last with the slot before left unread, over blocks filled with 0xA5 as SRAM is rather than zeros. A dequeue from no queue and a write to no buffer give nothing; an enqueue whose SC fails tries again. The queue between the cores of the RP2350 (`Escapement_CoreQueue.c`) in order, full, empty and round its array, its SCs, the one that advances Tail or Head among them, made to fail on purpose. |
 
 Under the power-aware kernel, every run also checks the speeds asked for. They must
 always be operating points of the RP2040, or of the STM32U3 in the `*_u3` builds. Where
@@ -336,7 +337,7 @@ The model does not show three things, which only the unit does:
 | Run | What it checks |
 |---|---|
 | `test_xh3edf` | the unit's rules through the CSR accesses a kernel makes: the reset and the count of slots; periodic slots; equal deadlines; overruns; the server, a release waiting, kept and lost; the order within a tick; `EDFCFG` cleared on an instance released; `EDFLEAD`; the time across its 32 bits; what the unit drops; then six tasks, two of them event-driven, over 30,000 ticks across the wrap, every deadline kept and every instance run |
-| `script xh3edf/*.txt` | eight scripts of CSR accesses, each read held to the value the script expects (`xh3edf/README.md`). escapement-core's `tools/xh3edf_replay.sh` replays the same scripts on the unit |
+| `script xh3edf/*.txt` | ten scripts of CSR accesses, each read held to the value the script expects (`xh3edf/README.md`). escapement-core's `tools/xh3edf_replay.sh` replays the same scripts on the unit |
 | `trace <ticks> [phase]` | tasks read on the standard input, in the lines of `test_scheduler`'s `trace` less `F` and `B`, run by a loop that stands for the unit's handler; prints who ran when for `tools/differential.py`. A phase starts the unit's time short of the wrap of its 32 bits |
 
 `tools/differential.py` draws its task sets for the model too, as `xh3_model`, and
@@ -369,7 +370,9 @@ was an arrival in 75 of them, a slot still catching up, the third limit above; a
 overrun bit in 7 and a deadline in 6, which were not traced further. That harness was a
 throwaway one. Its place is taken by escapement-core's `tools/xh3edf_replay.sh DIR`, on
 its branch `xh3edf-replay`, under Icarus Verilog: on 2026-12-18 the eight scripts agreed
-on the unit, every read, left 600 cycles and left 16.
+on the unit, every read, left 600 cycles and left 16. On 2026-12-19 so did the ten, at
+2e4bab6, `early` and `early-cfg` among them: a release written before the unit is
+enabled, and kept when its slot is disarmed after it.
 
 The kernel that runs on the model adds its own code to check: its records, its event
 queues in software when it has them, and the order of its accesses
@@ -378,16 +381,18 @@ queues in software when it has them, and the order of its accesses
 ## The kernel on Xh3edf
 
 `EscapementHardXh3edf.c` keeps the hard kernel's calls and leaves the scheduling to the
-unit (`docs/api.md`, "On escapement-core's Hazard3"). So far it holds the periodic
-tasks, their overruns, the start and the idle loop (#207). Its port to escapement-core's
-Hazard3 is `make ARCH=riscv KERNEL=XH3EDF` (`docs/riscv.md`); here it runs on the model,
-with the host's layer (`Escapement_Processor.h`), which
-turns its two macros into the model's calls. `test_xh3kernel` stands for the port: its
-handler of the unit's lines claims while a slot preempts, calls the task, and claims
-again once `OSEndTask` has ended it, by `longjmp`, as the port's handler takes its
-stack back. The interrupts are taken at each tick unless masked, the timer's, the
-overruns, first; the unit's lines also when the kernel unmasks them, and as soon as a
-claim lets them in, where a slot of the same deadline preempts the task before it runs.
+unit (`docs/api.md`, "On escapement-core's Hazard3"). So far it holds the periodic and
+the event-driven tasks, their overruns, the FIFO queues and the slot buffers, the start
+and the idle loop (#207). Its port to escapement-core's Hazard3 is `make ARCH=riscv
+KERNEL=XH3EDF` (`docs/riscv.md`); here it runs on the model, with the host's layer
+(`Escapement_Processor.h`), which turns its two macros into the model's calls.
+`test_xh3kernel` stands for the port: its handler of the unit's lines claims while a
+slot preempts, calls the task, and claims again once `OSEndTask`, or
+`OSSuspendSynchronousTask` for an event-driven task, has ended it, by `longjmp`, as the
+port's handler takes its stack back. The interrupts are taken at each
+tick unless masked, the timer's, the overruns, first; the unit's lines also when the
+kernel unmasks them, and as soon as a claim lets them in, where a slot of the same
+deadline preempts the task before it runs.
 
 | Run | What it checks |
 |---|---|
@@ -397,14 +402,26 @@ claim lets them in, where a slot of the same deadline preempts the task before i
 | `overrun` | a task two and a half times as long as its period: each release that finds it running counted, told to the hook masked, with its argument, and skipped; the counts of each task |
 | `overrunstop` | the same without a hook, with one that stops, and with one that unmasks and stops, in a child process: the kernel stops, masked |
 | `slots` | `test_xh3kernel_few` and `_more`, the unit given 4 slots under a kernel of 8, and 8 under one of 4: the start refuses, and runs no task |
-| `trace <ticks>` | `test_xh3edf`'s mode trace through the kernel, less the lines of event-driven tasks; the phase must be 0, the kernel starting its unit's time there |
+| `events` | event-driven tasks beside periodic ones over 30,000 ticks: one woken by a periodic task, one by the start's `f` then by itself, two that share an event, one by a slot buffer filling up; each deadline the server's, the later of the release and the last deadline given, plus the workload |
+| `signals` | a few signals at chosen instants, from `f`, from a task and from an interrupt: each release and its deadline as the unit holds them (`EDFCFG`, `EDFABS`, `EDFSTART`); a signal no task waits for kept once in its event's queue, the next lost; the task that suspends on it releases itself, once; two tasks on one event in turn; what `f` may still create |
+| `turns` | three tasks on one event take turns over 60 signals, memory filled with counts |
+| `suspend` | a suspension with a signal pending, the next instance released at the last deadline, and one without, beside a periodic task that overruns: `OSGetTaskOverruns` 0 for the event-driven task |
+| `createevents` | what `OSCreateSynchronousTask` refuses: no event, a workload of 0 or below or of 2^30, a 256th task on an event, a task more than the slots; a refused call changing nothing; the start refused when memory runs out |
+| `buffers` | the 3- and 4-slot buffers between tasks, a writer waking its reader; the buffers alone are `test_ipc_xh3`'s |
+| `fifo` | the FIFO queue between a producer task and its consumer, which preempts it between two nodes; the queue alone is `test_ipc_xh3`'s |
+| `core` | a signal from core 1, in a child process: `DEBUG_MODE` stops the kernel, the task left on its event |
+| `trace <ticks>` | `test_xh3edf`'s mode trace through the kernel, its event-driven tasks each alone on its event and their signals sent by an interrupt of a device, in the order of their lines; the phase must be 0, the kernel starting its unit's time there |
 
 For one set, `test_xh3kernel trace` and `test_xh3edf trace` print the same trace: the
 second lays the slots out by hand under the same handler's loop. On 2026-12-18, five
 sets gave the same lines, among them three run with the overruns going on, and one of
 eight tasks, three of them of one deadline. `tools/differential.py xh3_edf` runs the
-sets it draws for `xh3_edf`, by `hard_edf`'s law, less their event-driven tasks, from
-the phase 0. On 2026-12-19, 300 sets and 100 that overrun held, 732 releases skipped.
+sets it draws for `xh3_edf`, by `hard_edf`'s law, from the phase 0: those that would
+have crossed the wraparound keep the signals drawn about it, a second signal finding
+its task running or waiting for its deadline. On 2026-12-19, without their
+event-driven tasks, 300 sets and 100 that overrun held, 732 releases skipped; the same
+day, with them, 300 sets held, 100 that overrun, 732 releases skipped, 56 with signals
+at one instant.
 `tools/mutants.py xh3` planted 87 mutants in the kernel on 2026-12-18, and the host
 test or `differential.py` killed each. On 2026-12-19, the start disarming every slot of
 the unit before `f` and clearing the overruns, 93: 92 killed, and one declared
@@ -412,4 +429,13 @@ equivalent (`equivalent-mutants.jsonl`), the loop that disarms them writing one 
 past the unit's, a write the unit and the model ignore. The start clears the overruns
 an image before left, which `test_xh3kernel start` leaves set. It takes the rest of the
 unit as its reset leaves it: an instance that image released and did not end, the
-stack of tasks claimed, `EDFLEAD`, the budgets. No test leaves those set.
+stack of tasks claimed, `EDFLEAD`, the budgets. No test leaves those set. On
+2026-12-19, with the event-driven tasks, the queues and the buffers, 382: 344 killed,
+and 28 declared equivalent, the loop above and 27 of the code copied from
+`EscapementHard.c`, each on the hard kernel's reason where it holds on this build: its
+compiler barriers read again in the objects built for the Hazard3. The other 10
+survive on the hard kernel too, none declared there: four memory barriers of the
+buffers' readers, which `tools/check_order_mutants.sh` catches on the Hazard3 build, two
+entries of the 3-slot buffer's table, which the models and the litmus tests catch, and
+four `des->Done = TRUE` of the queue's helpers, which `test/model/fifo.py` explores
+(`docs/method.md`, "2026-12-19: the kernel on Xh3edf").

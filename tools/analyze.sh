@@ -5,10 +5,10 @@
 # The static analyser of GCC (-fanalyzer) over our C code, compiled as each target
 # builds it: the three kernels under both scheduling algorithms, the Cortex-M layer and
 # each port, for the Cortex-M0+ of the RP2040 and the Cortex-M33 of the RP2350, of the
-# STM32U585 and of the STM32U385; and the kernel on Xh3edf under EDF, which no target
-# builds yet, for the Cortex-M33 with the host test's layer. It follows paths
-# through each function and between them, looking for a null pointer dereferenced, a
-# value read before it is set, a leak or a double free: what cppcheck
+# STM32U585 and of the STM32U385; and the kernel on Xh3edf under EDF, which only
+# escapement-core's Hazard3 runs, for the Cortex-M33 with the host test's layer. It
+# follows paths through each function and between them, looking for a null pointer
+# dereferenced, a value read before it is set, a leak or a double free: what cppcheck
 # (tools/cppcheck.sh) reasons about without following paths. Any warning fails the
 # check.
 #

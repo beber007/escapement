@@ -285,12 +285,13 @@ Emulation under Renode: `docs/emulation.md` and `emulation/renode/RP2040.md`. Th
 - A change meant to leave a build alone (comments, an option off by default) must leave
   its images byte for byte identical: compare `arm-none-eabi-objcopy -O binary` outputs
   against those of `main`.
-- The three kernels (`EscapementHard.c`, `EscapementSoft.c`, `EscapementHardPA.c`) share
-  their FIFO queues and slot-buffer code: a fix to one goes to all three. Likewise the
-  RP2040 and RP2350 ports share the logic of their timer, timer events, UART, sleep gate
-  and core 1 launch, and their examples: a fix to one goes to both. The STM32U5 port
-  shares the timer events, the UART and the examples of the RP2350: a fix there goes to
-  it too. The STM32U3 shares most of the STM32U5's port: a fix to one goes to the other.
+- The four kernels (`EscapementHard.c`, `EscapementSoft.c`, `EscapementHardPA.c`,
+  `EscapementHardXh3edf.c`) share their FIFO queues and slot-buffer code: a fix to one
+  goes to all four. Likewise the RP2040 and RP2350 ports share the logic of their
+  timer, timer events, UART, sleep gate and core 1 launch, and their examples: a fix to
+  one goes to both. The STM32U5 port shares the timer events, the UART and the examples
+  of the RP2350: a fix there goes to it too. The STM32U3 shares most of the STM32U5's
+  port: a fix to one goes to the other.
   `tools/check_shared.py` fails when the kernels' shared code differs, or a function of
   its list, the functions these ports share in their timer, its trace and its measure of
   the cost, their timer events, UART and sleep gate, and the STM32U3's copies of the

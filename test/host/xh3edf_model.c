@@ -60,6 +60,7 @@ static UINT32 Divider;                    /* EDFCTRL[31:16], kept to be read bac
 static UINT32 Lead;                       /* EDFLEAD, 16 bits */
 static UINT32 Sel;                        /* EDFSEL, 4 bits */
 static BOOL SelOk;                        /* it names a slot the unit has */
+unsigned HostXh3edfCore = 0;                /* _OSXh3edfCore of the kernel (Escapement_Processor.h) */
 static UINT32 Server;                     /* the last deadline the server gave */
 static UINT32 Arrival[HOST_XH3EDF_SLOTS];
 static UINT32 Period[HOST_XH3EDF_SLOTS];

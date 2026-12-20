@@ -22,19 +22,42 @@
 **                                  in a child process: the kernel stops, masked
 **   test_xh3kernel slots           built with a unit of fewer slots or more than the
 **                                  kernel's (test_xh3kernel_few, _more): the start refuses
-**   test_xh3kernel trace <ticks>   the periodic tasks read on the standard input, in the
-**                                  lines of test_xh3edf's mode trace less "E" and "S",
-**                                  which come with the event-driven tasks; prints who ran
-**                                  when for tools/differential.py
+**   test_xh3kernel events          event-driven tasks beside periodic ones over 30,000
+**                                  ticks: one woken by a periodic task, one by the start's
+**                                  f then by itself, two that share an event, one by a
+**                                  slot buffer filling up; each deadline the server's
+**   test_xh3kernel signals         a few signals at chosen instants, from f, from a task
+**                                  and from an interrupt: each release and its deadline
+**                                  as the unit holds them; a signal no task waits for
+**                                  kept once, the next lost; what f may create
+**   test_xh3kernel turns           three tasks on one event take turns, memory filled
+**                                  with counts
+**   test_xh3kernel suspend         a suspension with a signal pending and one without,
+**                                  beside a periodic task that overruns: no overrun
+**                                  counted to the event-driven task
+**   test_xh3kernel createevents    what OSCreateSynchronousTask refuses, a refused call
+**                                  changing nothing, and the start when memory runs out
+**   test_xh3kernel buffers         the 3- and 4-slot buffers: a writer task waking its
+**                                  reader
+**   test_xh3kernel fifo            the FIFO queue: a producer task and its consumer,
+**                                  which preempts it between two nodes
+**   test_xh3kernel core            a signal from core 1, in a child process: DEBUG_MODE
+**                                  stops the kernel, the task left waiting
+**   test_xh3kernel trace <ticks>   the tasks read on the standard input, in the lines of
+**                                  test_xh3edf's mode trace, the signals ("S") sent by a
+**                                  device's interrupt; prints who ran when for
+**                                  tools/differential.py
 **
 ** The test stands for the port. Its handler of the unit's lines is External below, as
 ** sw/edf's of escapement-core is: claim while a slot preempts, call the task, and claim
-** again once the task has ended; OSEndTask's _OSXh3edfEndTask writes EDFDONE and goes
-** back to it by longjmp, as the target's handler takes the stack back. Interrupts are
-** taken at each tick unless masked, then the timer's, the overruns, before the unit's
-** lines, as the core's MTIP is above Xh3irq's levels. A task takes whole ticks; the tick
-** in which it ends is the unit's last before the end, as in test_xh3edf's mode trace, so
-** that both give one trace for one set.
+** again once the task has ended; the _OSXh3edfEndTask of OSEndTask and of
+** OSSuspendSynchronousTask writes EDFDONE and goes back to it by longjmp, as the
+** target's handler takes the stack back. Interrupts are taken at each tick unless
+** masked, then the timer's, the overruns, before the unit's lines, as the core's MTIP
+** is above Xh3irq's levels; a mode's Device, the handler of a device's interrupt,
+** between the two. A task takes whole ticks; the tick in which it ends is the unit's
+** last before the end, as in test_xh3edf's mode trace, so that both give one trace for
+** one set.
 */
 
 #include <setjmp.h>
@@ -83,6 +106,7 @@ typedef struct {
   INT32 Takes;                     /* ticks an instance takes */
   BOOL Each;                       /* or EachTakes, by the number of its release */
   UINT32 Runs, Late, WrongStart, OverrunsSeen;
+  void *Event;                     /* an event-driven task's, its workload in Deadline */
 } RunTask;
 static RunTask Tasks[XH3EDF_SLOTS];
 static UINT32 NbTasks = 0;
@@ -169,8 +193,14 @@ static void External(void)
   HostMasked = 0;                  /* mret, which takes back the interrupted state */
 }
 
+/* Device: A mode's handler of a device's interrupt, which the port gives a priority
+** above the unit's lines (EscapementXh3edf.h): called masked, wherever interrupts are
+** taken, it says itself whether its time has come. */
+static void (*Device)(void) = NULL;
+
 /* Interrupts: Taken unless masked, at each tick and when the kernel unmasks them
-** (HostUnmaskHook): the timer's first, for the overruns, then the unit's lines. */
+** (HostUnmaskHook): the timer's first, for the overruns, then a device's, then the
+** unit's lines. */
 static void Interrupts(void)
 {
   if (HostMasked)
@@ -181,6 +211,11 @@ static void Interrupts(void)
      Segment(Now);
      HostMasked = 1;
      _OSXh3edfOverrun();
+     HostMasked = 0;
+  }
+  if (Device != NULL) {
+     HostMasked = 1;
+     Device();
      HostMasked = 0;
   }
   if (HostXh3edfRequest() >= 0)
@@ -242,13 +277,32 @@ static void Work(void *argument)
   OSEndTask();
 }
 
+/* EventWork: The code of an event-driven task of the mode trace: what it takes, then
+** its suspension. */
+static void EventWork(void *argument)
+{
+  RunTask *task = argument;
+  INT32 left = task->Takes;
+  if (task != &Tasks[Current])
+     Fail("a task called with another's argument");
+  task->Runs += 1;
+  while (left-- > 0) {
+     Catch();
+     Spend();
+  }
+  OSSuspendSynchronousTask();
+}
+
 /* Create: The tasks of Tasks, each in the slot of its index. */
 static BOOL Create(void)
 {
   UINT32 i;
   for (i = 0; i < NbTasks; i++) {
      Tasks[i].Slot = i;
-     if (!OSCreateTask(Work, (UINT16)(Tasks[i].Period >> 30),
+     if (Tasks[i].Event != NULL ?
+         !OSCreateSynchronousTask(EventWork, (INT32)Tasks[i].Deadline, Tasks[i].Event,
+                                  &Tasks[i]) :
+         !OSCreateTask(Work, (UINT16)(Tasks[i].Period >> 30),
                        (INT32)(Tasks[i].Period & 0x3FFFFFFF), (INT32)Tasks[i].Deadline,
                        &Tasks[i]))
         return FALSE;
@@ -534,7 +588,22 @@ static void TestSlots(void)
 }
 
 /* TestTrace: The mode trace. "H": overruns go on, the hook telling each; without it an
-** overrun fails the run. */
+** overrun fails the run. "E": an event-driven task, alone on an event of its own, and
+** "S", a signal of it, as in test_xh3edf's mode trace: the signals of a tick are sent
+** by a device's interrupt once the unit has made its own releases, in the order of
+** their lines, and before the unit's lines are served. */
+#define MAX_SIGNALS 1024
+static INT32 SignalAt[MAX_SIGNALS];
+static UINT32 SignalTo[MAX_SIGNALS];
+static UINT32 NbSignals = 0, NextSignal = 0;
+
+static void TraceDevice(void)
+{
+  INT32 time = (INT32)HostXh3edfRead(XH3EDF_EDFTIME);
+  for (; NextSignal < NbSignals && SignalAt[NextSignal] <= time; NextSignal++)
+     OSScheduleSuspendedTask(Tasks[SignalTo[NextSignal]].Event);
+}
+
 static UINT8 Unexpected(void *argument)
 {
   (void)argument;
@@ -548,7 +617,7 @@ static void TestTrace(FILE *in, INT32 duration)
   long a, b, c, d;
   OSSetOverrunHook(Unexpected);
   while (fscanf(in, "%1s", kind) == 1) {
-     if (kind[0] == 'P' && NbTasks == XH3EDF_SLOTS)
+     if ((kind[0] == 'P' || kind[0] == 'E') && NbTasks == XH3EDF_SLOTS)
         Fail("more tasks than slots");
      if (kind[0] == 'P' && fscanf(in, "%ld %ld %ld %ld", &a, &b, &c, &d) == 4 && b > 0) {
         RunTask *task = &Tasks[NbTasks++];
@@ -556,8 +625,21 @@ static void TestTrace(FILE *in, INT32 duration)
         task->Deadline = (UINT32)c;
         task->Takes = (INT32)d;
      }
+     else if (kind[0] == 'E' && fscanf(in, "%ld %ld", &a, &b) == 2 &&
+              (Tasks[NbTasks].Event = OSCreateEventDescriptor()) != NULL) {
+        RunTask *task = &Tasks[NbTasks++];
+        task->Deadline = (UINT32)b;
+        task->Takes = (INT32)a;
+     }
+     else if (kind[0] == 'S' && fscanf(in, "%ld %ld", &a, &b) == 2 &&
+              NbSignals < MAX_SIGNALS && b >= 0 && b < (long)NbTasks &&
+              Tasks[b].Event != NULL && (NbSignals == 0 || a >= SignalAt[NbSignals - 1])) {
+        SignalAt[NbSignals] = (INT32)a;
+        SignalTo[NbSignals++] = (UINT32)b;
+     }
      else if (kind[0] == 'D' && fscanf(in, "%ld %ld %ld", &a, &b, &c) == 3 && a >= 0 &&
-              a < (long)NbTasks && b >= 0 && b < MAX_EACH && c > 0) {
+              a < (long)NbTasks && Tasks[a].Event == NULL && b >= 0 && b < MAX_EACH &&
+              c > 0) {
         EachTakes[a][b] = (INT32)c;
         Tasks[a].Each = TRUE;
      }
@@ -571,8 +653,755 @@ static void TestTrace(FILE *in, INT32 duration)
   if (!Create())
      Fail("a task refused");
   Out = stdout;
+  Device = TraceDevice;
   if (!Run(duration, NULL))
      Fail("the start refused");
+}
+
+/* THE EVENT-DRIVEN TASKS. Each takes a slot the kernel does not arm: a signal releases
+** it by EDFREL, and the unit's server gives its deadline, the later of the time and the
+** last deadline it gave, plus the task's workload. */
+
+/* The first fields of an event's descriptor, as the kernel lays them out (FIFOQUEUE):
+** the tests read the length of its queue, which counts its tasks, and what it holds. */
+typedef struct {
+  UINTPTR *Q;
+  void *PendingOp;
+  UINT32 Head, Tail, MaxIndex;
+  UINT8 QueueLength;
+} HostEvent;
+#define EVENT_SIGNAL 0xFFFFu       /* the kernel's SIGNAL: a signal no task waited for */
+
+/* Queued: The tasks that wait in an event's queue, or the markers it holds. */
+static UINT32 Queued(void *event, BOOL markers)
+{
+  HostEvent *queue = event;
+  UINT32 i, n = 0;
+  for (i = 0; i < queue->QueueLength; i++)
+     if (markers)
+        n += queue->Q[i] == EVENT_SIGNAL;
+     else
+        n += queue->Q[i] != 0 && queue->Q[i] != EVENT_SIGNAL;
+  return n;
+}
+
+/* What the unit holds of a slot. The kernel selects a slot in its start only. */
+static UINT32 SlotCfg(UINT32 slot)
+{
+  HostXh3edfWrite(XH3EDF_EDFSEL, slot);
+  return HostXh3edfRead(XH3EDF_EDFCFG);
+}
+
+static UINT32 SlotAbs(UINT32 slot)
+{
+  HostXh3edfWrite(XH3EDF_EDFSEL, slot);
+  return HostXh3edfRead(XH3EDF_EDFABS);
+}
+
+/* The tasks of these modes, created through these two: Tasks keeps the workload of an
+** event-driven task as its deadline, its period 0. */
+static UINT32 Made = 0;
+
+static BOOL Periodic(void task(void *), UINT32 period, UINT32 deadline, void *argument)
+{
+  if (!OSCreateTask(task, 0, (INT32)period, (INT32)deadline, argument))
+     return FALSE;
+  Tasks[Made].Period = period;
+  Tasks[Made++].Deadline = deadline;
+  return TRUE;
+}
+
+static BOOL Synchronous(void task(void *), INT32 workLoad, INT32 takes, void *event,
+                        void *argument)
+{
+  if (!OSCreateSynchronousTask(task, workLoad, event, argument))
+     return FALSE;
+  Tasks[Made].Deadline = (UINT32)workLoad;
+  Tasks[Made++].Takes = takes;
+  return TRUE;
+}
+
+static void Take(INT32 ticks)
+{
+  while (ticks-- > 0) {
+     Catch();
+     Spend();
+  }
+}
+
+/* Signal: A signal from a task, the interrupts unmasked: the core takes at once the line
+** the release raises, where the test takes its interrupts at the ticks only. */
+static void Signal(void *event)
+{
+  OSScheduleSuspendedTask(event);
+  Interrupts();
+}
+
+/* Released: Called by each instance of an event-driven task as it starts. The server's
+** deadlines grow, so the unit starts these instances in the order it released them:
+** the deadline of each must be the later of its release and the deadline of the one
+** started before it, plus its workload. */
+static UINT32 ServerLast = 0, ServerBreaks = 0, EventRuns = 0, Late = 0;
+static void Released(void)
+{
+  UINT32 release = HostXh3edfRead(XH3EDF_EDFSTART), deadline = SlotAbs((UINT32)Current);
+  UINT32 from = (INT32)(ServerLast - release) > 0 ? ServerLast : release;
+  if (deadline != from + Tasks[Current].Deadline)
+     ServerBreaks += 1;
+  ServerLast = deadline;
+  EventRuns += 1;
+}
+
+/* The end of an instance, which must come by the deadline the unit holds for it. */
+static void InTime(void)
+{
+  if ((INT32)((UINT32)Now - SlotAbs((UINT32)Current)) > 0)
+     Late += 1;
+}
+
+static void Suspend(void)
+{
+  InTime();
+  OSSuspendSynchronousTask();
+  Fail("a task returned from its suspension");
+}
+
+static void End(void)
+{
+  InTime();
+  OSEndTask();
+}
+
+/* SignalerTask: A periodic task that signals an event at every instance. */
+typedef struct {
+  void *Event;
+  UINT32 Runs;
+} Signaler;
+
+static void SignalerTask(void *argument)
+{
+  Signaler *signaler = argument;
+  signaler->Runs += 1;
+  Signal(signaler->Event);
+  Take(1);
+  End();
+}
+
+/* WriterTask: Writes one byte per instance; every SLOT_SIZE bytes a slot fills up, and
+** OSWriteBuffer signals the buffer's event. */
+#define SLOT_SIZE 4
+typedef struct {
+  void *Port;
+  UINT32 Written, Reads, Wrong;
+} Pipe;
+
+static void WriterTask(void *argument)
+{
+  Pipe *pipe = argument;
+  UINT8 byte = (UINT8)pipe->Written;
+  pipe->Written += 1;
+  if (OSWriteBuffer(pipe->Port, &byte, 1) != 1)
+     pipe->Wrong += 1;
+  Interrupts();                    /* the reader's line, as in Signal */
+  Take(1);
+  End();
+}
+
+/* ReaderTask: Woken by the buffer each time a slot fills up. It must find SLOT_SIZE
+** consecutive bytes starting on a slot boundary, the last of them the last written,
+** and nothing more to read once it has taken them with OS_READ_ONLY_ONCE. */
+static void ReaderTask(void *argument)
+{
+  Pipe *pipe = argument;
+  UINT8 data[SLOT_SIZE] = {0}, i;
+  Released();
+  pipe->Reads += 1;
+  if (OSGetCopyBuffer(pipe->Port, OS_READ_ONLY_ONCE, data) != SLOT_SIZE ||
+      data[0] % SLOT_SIZE || data[SLOT_SIZE - 1] != (UINT8)(pipe->Written - 1))
+     pipe->Wrong += 1;
+  for (i = 1; i < SLOT_SIZE; i++)
+     if (data[i] != (UINT8)(data[0] + i))
+        pipe->Wrong += 1;
+  if (OSGetCopyBuffer(pipe->Port, OS_READ_ONLY_ONCE, data) != 0)
+     pipe->Wrong += 1;
+  Take(2);
+  Suspend();
+}
+
+static BOOL WithinOne(UINT32 a, UINT32 b)
+{
+  return a <= b + 1 && b <= a + 1;
+}
+
+/* TestEvents: Five event-driven tasks, woken four different ways, two of them on one
+** event, beside three periodic tasks, as test_scheduler's mode events.
+** The unit keeps one signal that comes while a task runs or waits for its deadline: so
+** does the task that signals itself. */
+#define SELF_SIGNALS 5
+static Signaler ToSignaled, ToShared;
+static Pipe ToReader;
+static void *SelfEvent;
+static UINT32 SignaledRuns, SelfRuns, SharedRuns[2], SharedBreaks;
+static int LastShared = -1;
+
+static void SignaledTask(void *argument)
+{
+  (void)argument;
+  Released();
+  SignaledRuns += 1;
+  Take(2);
+  Suspend();
+}
+
+/* SelfTask: Woken first by a signal of the start's f, then signals itself while it runs,
+** which the event's queue keeps until it suspends. */
+static void SelfTask(void *event)
+{
+  Released();
+  SelfRuns += 1;
+  Take(1);
+  if (SelfRuns <= SELF_SIGNALS)
+     Signal(event);
+  Take(1);
+  Suspend();
+}
+
+/* SharedTask: Two tasks wait for one event; each signal wakes the one that has waited
+** longest, so they take turns. */
+static void SharedTask(void *argument)
+{
+  int who = (int)((UINT32 *)argument - SharedRuns);
+  Released();
+  SharedRuns[who] += 1;
+  if (who == LastShared)
+     SharedBreaks += 1;
+  LastShared = who;
+  Take(3);
+  Suspend();
+}
+
+static void StartEvents(void *argument)
+{
+  (void)argument;
+  Seen[0] = HostMasked;
+  OSScheduleSuspendedTask(SelfEvent);
+}
+
+static void TestEvents(void)
+{
+  void *sharedEvent = OSCreateEventDescriptor(), *bufferEvent = OSCreateEventDescriptor();
+  char label[80];
+  printf("event-driven tasks beside periodic ones over 30,000 ticks\n\n");
+  ToSignaled.Event = OSCreateEventDescriptor();
+  SelfEvent = OSCreateEventDescriptor();
+  ToShared.Event = sharedEvent;
+  ToReader.Port = OSInitBuffer(SLOT_SIZE, OS_BUFFER_TYPE_3_SLOT, bufferEvent);
+  Check("  eight tasks created, five of them event-driven",
+        Periodic(SignalerTask, 100, 100, &ToSignaled) &&
+        Synchronous(SignaledTask, 20, 2, ToSignaled.Event, NULL) &&
+        Synchronous(SelfTask, 20, 2, SelfEvent, SelfEvent) &&
+        Periodic(SignalerTask, 300, 300, &ToShared) &&
+        Synchronous(SharedTask, 60, 3, sharedEvent, &SharedRuns[0]) &&
+        Synchronous(SharedTask, 60, 3, sharedEvent, &SharedRuns[1]) &&
+        Periodic(WriterTask, 50, 50, &ToReader) &&
+        Synchronous(ReaderTask, 40, 2, bufferEvent, &ToReader));
+  Check("  the kernel started", Run(30000, StartEvents));
+  Check("  f ran with the interrupts masked", Seen[0] == 1);
+  snprintf(label, sizeof label, "  one wake-up per signal: %u for %u", (unsigned)SignaledRuns,
+           (unsigned)ToSignaled.Runs);
+  Check(label, SignaledRuns <= ToSignaled.Runs && SignaledRuns + 1 >= ToSignaled.Runs &&
+               ToSignaled.Runs == 300);
+  snprintf(label, sizeof label, "  a signal from f, then to itself: %u runs",
+           (unsigned)SelfRuns);
+  Check(label, SelfRuns == SELF_SIGNALS + 1);
+  snprintf(label, sizeof label, "  two waiters take turns: %u + %u for %u",
+           (unsigned)SharedRuns[0], (unsigned)SharedRuns[1], (unsigned)ToShared.Runs);
+  Check(label, SharedBreaks == 0 && WithinOne(SharedRuns[0], SharedRuns[1]) &&
+               SharedRuns[0] + SharedRuns[1] <= ToShared.Runs &&
+               SharedRuns[0] + SharedRuns[1] + 1 >= ToShared.Runs && ToShared.Runs == 100);
+  snprintf(label, sizeof label, "  a full slot wakes its reader: %u for %u bytes",
+           (unsigned)ToReader.Reads, (unsigned)ToReader.Written);
+  Check(label, ToReader.Wrong == 0 && ToReader.Written == 600 &&
+               WithinOne(ToReader.Reads, ToReader.Written / SLOT_SIZE));
+  Check("  each deadline the server's, from its last or the time",
+        ServerBreaks == 0 && EventRuns > 500);
+  Check("  no deadline missed, no overrun", Late == 0 && OSGetOverruns() == 0);
+  Check("  each instance ended with the interrupts masked", EndsUnmasked == 0);
+}
+
+/* TestSignals: Three event-driven tasks and a few signals, each at a chosen instant.
+** Slots 0 and 1, of workloads 50 and 30, wait for the event E; slot 2, of workload 40,
+** for F; f creates the periodic task of slot 3, which signals F at 0 and at 1000. The
+** start queues the tasks of an event from the last created, as EscapementHard.c does:
+** slot 1 is the first that E wakes.
+**     0  f signals E: slot 1, deadline 30. The periodic task signals F: slot 2, behind
+**        the server's 30, deadline 70. They run to 16.
+**    20  an interrupt signals E twice: slot 0, deadline 70 + 50 = 120; slot 1, which
+**        waits for its last deadline, 30. Slot 0 runs to 25.
+**    22  an interrupt signals E twice more. No task waits: the first leaves the marker
+**        in E's queue, and the unit is not told; the second finds the marker.
+**    25  slot 0 suspends on the marker and releases itself: the unit keeps it until its
+**        deadline, 120, and then gives 150 + 50 = 200.
+**    30  slot 1 released, behind the server's 120: 150.
+**   300, 310, 400, 410  an interrupt signals E: slots 1, 0, 1, 0, the order in which
+**        they suspended.
+*/
+#define LOG 16
+static struct { UINT32 Slot, Release, Deadline; } Log[LOG];
+static UINT32 NbLog = 0;
+static void *EventE, *EventF, *Alone;   /* Alone: an event no task was created for */
+static Signaler ToF;
+
+static void LoggedTask(void *argument)
+{
+  UINT32 slot = (UINT32)Current;
+  if (argument != &Tasks[slot])
+     Fail("an event-driven task called with another's argument");
+  if (NbLog < LOG) {
+     Log[NbLog].Slot = slot;
+     Log[NbLog].Release = HostXh3edfRead(XH3EDF_EDFSTART);
+     Log[NbLog].Deadline = SlotAbs(slot);
+  }
+  NbLog += 1;
+  Released();
+  Take(Tasks[slot].Takes);
+  Suspend();
+}
+
+static void Waiter(void *argument)
+{
+  (void)argument;
+  OSSuspendSynchronousTask();
+}
+
+static void BeforeSignals(void *argument)
+{
+  HostEvent *e = EventE;
+  (void)argument;
+  ToF.Event = EventF;
+  Seen[0] = !OSCreateSynchronousTask(Waiter, 20, EventE, NULL) && e->QueueLength == 2 &&
+            _OSXh3edfTasks[3].Entry == NULL;
+  Seen[1] = Periodic(SignalerTask, 1000, 10, &ToF);
+  Seen[2] = Queued(EventE, FALSE) == 2 && HostXh3edfRequest() < 0;
+  OSScheduleSuspendedTask(Alone);
+  Seen[5] = ((HostEvent *)Alone)->Q == NULL && HostXh3edfRequest() < 0;
+  OSScheduleSuspendedTask(EventE);
+  Seen[3] = SlotCfg(1) == (XH3EDF_CFG_READY | XH3EDF_CFG_ACTIVE) && SlotAbs(1) == 30 &&
+            SlotCfg(0) == 0 && Queued(EventE, FALSE) == 1;
+  Seen[4] = HostXh3edfRequest() == 0 && HostXh3edfRead(XH3EDF_EDFCTRL) == 0 &&
+            HostXh3edfRead(XH3EDF_EDFTIME) == 0 && NbLog == 0;
+}
+
+/* NewTick: Whether the unit's time has moved since the device's handler last asked. */
+static BOOL NewTick(UINT32 *time)
+{
+  static UINT32 last = 0xFFFFFFFFu;
+  *time = HostXh3edfRead(XH3EDF_EDFTIME);
+  if (*time == last)
+     return FALSE;
+  last = *time;
+  return TRUE;
+}
+
+static UINT32 At[8];
+static void SignalsDevice(void)
+{
+  UINT32 time;
+  if (!NewTick(&time))
+     return;
+  switch (time) {
+     case 20:
+        OSScheduleSuspendedTask(EventE);
+        OSScheduleSuspendedTask(EventE);
+        At[0] = SlotCfg(0) == (XH3EDF_CFG_READY | XH3EDF_CFG_ACTIVE) && SlotAbs(0) == 120;
+        At[1] = SlotCfg(1) == XH3EDF_CFG_PENDING && SlotAbs(1) == 30 &&
+                Queued(EventE, FALSE) == 0 && Queued(EventE, TRUE) == 0;
+        break;
+     case 22:
+        At[2] = Current == 0 && SlotCfg(0) == XH3EDF_CFG_ACTIVE;
+        OSScheduleSuspendedTask(EventE);
+        At[3] = Queued(EventE, TRUE) == 1 && SlotCfg(0) == XH3EDF_CFG_ACTIVE &&
+                SlotCfg(1) == XH3EDF_CFG_PENDING;
+        OSScheduleSuspendedTask(EventE);
+        At[4] = Queued(EventE, TRUE) == 1 && Queued(EventE, FALSE) == 0 &&
+                SlotCfg(0) == XH3EDF_CFG_ACTIVE && SlotCfg(1) == XH3EDF_CFG_PENDING;
+        break;
+     case 26:
+        At[5] = SlotCfg(0) == XH3EDF_CFG_PENDING && SlotAbs(0) == 120 &&
+                Queued(EventE, TRUE) == 0 && Queued(EventE, FALSE) == 0;
+        break;
+     case 36:
+        At[6] = SlotCfg(1) == 0 && Queued(EventE, FALSE) == 1;
+        break;
+     case 126:
+        At[7] = SlotCfg(0) == 0 && Queued(EventE, FALSE) == 2;
+        break;
+     case 300: case 310: case 400: case 410:
+        OSScheduleSuspendedTask(EventE);
+        break;
+     default:
+        break;
+  }
+}
+
+static BOOL Logged(UINT32 from, UINT32 to)
+{
+  static const UINT32 want[10][3] = {
+     {1, 0, 30}, {2, 0, 70}, {0, 20, 120}, {1, 30, 150}, {0, 120, 200},
+     {1, 300, 330}, {0, 310, 380}, {1, 400, 430}, {0, 410, 480}, {2, 1000, 1040},
+  };
+  UINT32 i;
+  for (i = from; i <= to; i++)
+     if (Log[i].Slot != want[i][0] || Log[i].Release != want[i][1] ||
+         Log[i].Deadline != want[i][2])
+        return FALSE;
+  return TRUE;
+}
+
+static void TestSignals(void)
+{
+  printf("signals from f, from a task and from an interrupt\n\n");
+  EventE = OSCreateEventDescriptor();
+  EventF = OSCreateEventDescriptor();
+  Alone = OSCreateEventDescriptor();
+  Check("  three event-driven tasks created, two for one event",
+        Synchronous(LoggedTask, 50, 5, EventE, &Tasks[0]) &&
+        Synchronous(LoggedTask, 30, 5, EventE, &Tasks[1]) &&
+        Synchronous(LoggedTask, 40, 10, EventF, &Tasks[2]));
+  Device = SignalsDevice;
+  Check("  the kernel started", Run(1100, BeforeSignals));
+  Check("  f creates no event-driven task: the queues are built", Seen[0]);
+  Check("  f still creates a periodic task", Seen[1] && ToF.Runs == 2);
+  Check("  f finds each task queued on its event, no slot released", Seen[2]);
+  Check("  an event without a task has no queue: its signal does nothing", Seen[5]);
+  Check("  a signal from f releases a slot, the time stopped at 0", Seen[3] && Seen[4]);
+  Check("  its task runs at the start, its deadline its workload",
+        Logged(0, 0));
+  Check("  a signal from a task: behind the server's last deadline", Logged(1, 1));
+  Check("  two signals from an interrupt: a slot released", At[0] && Logged(2, 2));
+  Check("  and the other, which waits for its last deadline", At[1] && Logged(3, 3));
+  Check("  a signal no task waits for: the marker, the unit not told",
+        At[2] && At[3]);
+  Check("  a second one finds the marker and adds nothing", At[4]);
+  Check("  the task suspends on the marker: its release kept",
+        At[5]);
+  Check("  and released at its deadline, once", Logged(4, 4) && At[7]);
+  Check("  a task that suspends with no signal waits on its event", At[6]);
+  Check("  the tasks of one event woken in the order they suspended", Logged(5, 8));
+  Check("  ten instances in all, each deadline the server's",
+        NbLog == 10 && Logged(9, 9) && ServerBreaks == 0);
+  Check("  no deadline missed, no overrun", Late == 0 && OSGetOverruns() == 0);
+  Check("  each instance ended with the interrupts masked", EndsUnmasked == 0);
+}
+
+/* TestTurns: Three event-driven tasks wait for one event, which a periodic task signals
+** 60 times: they take turns, as in test_scheduler's mode eventturns. OSMalloc gives each
+** word a small count: the bound at which the indices of the event's queue wrap, were it
+** left as allocated, would be one that 3 does not divide. */
+#define MAX_TURNS 100
+static Signaler ToTurns;
+static int TurnOrder[MAX_TURNS];
+static UINT32 NbTurns = 0;
+
+static void TurnTask(void *argument)
+{
+  Released();
+  if (NbTurns < MAX_TURNS)
+     TurnOrder[NbTurns] = (int)(UINTPTR)argument;
+  NbTurns += 1;
+  Take(2);
+  Suspend();
+}
+
+static void TestTurns(void)
+{
+  UINT32 i, breaks = 0;
+  BOOL made;
+  char label[80];
+  printf("three event-driven tasks on one event\n\n");
+  HostMallocFill = HOST_FILL_COUNT;
+  ToTurns.Event = OSCreateEventDescriptor();
+  made = Periodic(SignalerTask, 100, 100, &ToTurns);
+  for (i = 0; i < 3; i++)
+     made = made && Synchronous(TurnTask, 30, 2, ToTurns.Event, (void *)(UINTPTR)i);
+  Check("  the tasks created", made);
+  Check("  the kernel started", Run(6000, NULL));
+  snprintf(label, sizeof label, "  one wake-up per signal: %u for %u", (unsigned)NbTurns,
+           (unsigned)ToTurns.Runs);
+  Check(label, NbTurns == ToTurns.Runs && NbTurns == 60);
+  for (i = 3; i < NbTurns && i < MAX_TURNS; i++)
+     if (TurnOrder[i] != TurnOrder[i - 3])
+        breaks += 1;
+  snprintf(label, sizeof label, "  they take turns: %u out of order", (unsigned)breaks);
+  Check(label, breaks == 0 && TurnOrder[0] != TurnOrder[1] && TurnOrder[1] != TurnOrder[2] &&
+               TurnOrder[0] != TurnOrder[2]);
+  Check("  each deadline the server's, none missed", ServerBreaks == 0 && Late == 0);
+}
+
+/* TestSuspend: An event-driven task of workload 20 in slot 1, beside the periodic task
+** of slot 0, of period 50, which takes 120 ticks: released every 150 ticks, two of its
+** arrivals skipped and counted each time. Each of its instances signals the event-driven
+** task, whose first instance then signals itself before it suspends: the unit keeps
+** that release until the deadline of the instance, 20 ticks after its release. The
+** second instance suspends with no signal, and waits on its event. A device's interrupt
+** looks at the slot and at the event's queue after each suspension. */
+static void *SuspendEvent;
+static UINT32 LongRuns, LongOverruns, SuspendRuns, SuspendOverruns, SuspendLate;
+static UINT32 FoundPending, FoundWaiting, LastDeadline;
+
+static void LongTask(void *argument)
+{
+  (void)argument;
+  LongRuns += 1;
+  LongOverruns = OSGetTaskOverruns();
+  Signal(SuspendEvent);
+  Take(120);
+  OSEndTask();
+}
+
+static void SuspendingTask(void *argument)
+{
+  (void)argument;
+  Released();
+  SuspendRuns += 1;
+  SuspendOverruns += OSGetTaskOverruns();
+  /* The instance a pending signal released starts at the deadline of the one before. */
+  if (SuspendRuns % 2 == 0 && HostXh3edfRead(XH3EDF_EDFSTART) != LastDeadline)
+     SuspendLate += 1;
+  LastDeadline = SlotAbs(1);
+  Take(2);
+  if (SuspendRuns % 2 == 1)
+     Signal(SuspendEvent);
+  Suspend();
+}
+
+static UINT8 Continue(void *argument)
+{
+  (void)argument;
+  HookCalls += 1;
+  return OS_OVERRUN_CONTINUE;
+}
+
+static void SuspendDevice(void)
+{
+  UINT32 time;
+  if (!NewTick(&time))
+     return;
+  if (time % 150 == 3)
+     FoundPending += SlotCfg(1) == XH3EDF_CFG_PENDING && Queued(SuspendEvent, FALSE) == 0 &&
+                     Queued(SuspendEvent, TRUE) == 0;
+  else if (time % 150 == 23)
+     FoundWaiting += SlotCfg(1) == 0 && Queued(SuspendEvent, FALSE) == 1;
+}
+
+static void TestSuspend(void)
+{
+  printf("a suspension with a signal pending, and one without\n\n");
+  SuspendEvent = OSCreateEventDescriptor();
+  Check("  two tasks created", Periodic(LongTask, 50, 50, NULL) &&
+                               Synchronous(SuspendingTask, 20, 2, SuspendEvent, NULL));
+  OSSetOverrunHook(Continue);
+  Device = SuspendDevice;
+  Check("  the kernel started", Run(1500, NULL));
+  Check("  two instances for each signal of the periodic task",
+        LongRuns == 10 && SuspendRuns == 20);
+  Check("  a signal pending at the suspension: the release kept",
+        FoundPending == 10);
+  Check("  and made at the deadline of the instance that suspended",
+        SuspendLate == 0);
+  Check("  no signal pending: the task waits, its slot at rest",
+        FoundWaiting == 10);
+  Check("  each deadline the server's, none missed", ServerBreaks == 0 && Late == 0);
+  Check("  the periodic task's overruns counted, and to it",
+        OSGetOverruns() == 20 && HookCalls == 20 && LongOverruns == 18);
+  Check("  the event-driven task reads none of its own", SuspendOverruns == 0);
+  Check("  each instance ended with the interrupts masked", EndsUnmasked == 0);
+}
+
+/* TestCreateEvents: The bounds of OSCreateSynchronousTask. A call refused must leave the
+** event's queue as long as it was and the next slot free: the count of tasks on an event
+** is the length of the queue the start allocates. An event counts its tasks in a byte,
+** more than the unit has slots: the count is written here, to meet its bound. */
+static void TestCreateEvents(void)
+{
+  HostEvent *event = OSCreateEventDescriptor(), *other = OSCreateEventDescriptor();
+  UINT32 i;
+  BOOL all = TRUE;
+  printf("what OSCreateSynchronousTask refuses\n\n");
+  HostMallocBudget = 0;
+  Check("  an event descriptor when memory runs out", OSCreateEventDescriptor() == NULL);
+  HostMallocBudget = -1;
+  #define UNCHANGED(n, slot) (event->QueueLength == (n) && _OSXh3edfTasks[slot].Entry == NULL)
+  Check("  a task without its event", !OSCreateSynchronousTask(Waiter, 20, NULL, NULL) &&
+                                      UNCHANGED(0, 0));
+  Check("  a workload of 0 or below", !OSCreateSynchronousTask(Waiter, 0, event, NULL) &&
+                                      !OSCreateSynchronousTask(Waiter, -1, event, NULL) &&
+                                      UNCHANGED(0, 0));
+  Check("  a workload of 2^30", !OSCreateSynchronousTask(Waiter, 0x40000000, event, NULL) &&
+                               UNCHANGED(0, 0));
+  Check("  a workload of 1 taken, with its argument",
+        OSCreateSynchronousTask(Waiter, 1, event, &all) && event->QueueLength == 1 &&
+        _OSXh3edfTasks[0].Entry == Waiter && _OSXh3edfTasks[0].Argument == &all);
+  Check("  a workload of 2^30 - 1 taken",
+        OSCreateSynchronousTask(Waiter, 0x3FFFFFFF, event, NULL) && UNCHANGED(2, 2));
+  event->QueueLength = 0xFF;
+  Check("  a task on an event that has 255",
+        !OSCreateSynchronousTask(Waiter, 20, event, NULL) && UNCHANGED(0xFF, 2));
+  event->QueueLength = 0xFE;
+  Check("  the 255th task of an event taken",
+        OSCreateSynchronousTask(Waiter, 20, event, NULL) && UNCHANGED(0xFF, 3));
+  event->QueueLength = 3;
+  Check("  a periodic task between them", OSCreateTask(Nothing, 0, 100, 100, NULL));
+  for (i = 4; i < XH3EDF_SLOTS; i++)
+     all = all && OSCreateSynchronousTask(Waiter, 20, other, NULL);
+  Check("  every slot taken", all && other->QueueLength == XH3EDF_SLOTS - 4);
+  Check("  one more than the slots",
+        !OSCreateSynchronousTask(Waiter, 20, other, NULL) &&
+        !OSCreateSynchronousTask(Waiter, 20, event, NULL) && event->QueueLength == 3 &&
+        other->QueueLength == XH3EDF_SLOTS - 4 && !OSCreateTask(Nothing, 0, 100, 100, NULL));
+  #undef UNCHANGED
+  /* The queue of the event of the last task created allocated, the other's not: the
+  ** start goes from the last created to the first. */
+  HostMallocBudget = 1;
+  Check("  the start when memory runs out for an event's queue", !Run(100, NULL));
+  HostMallocBudget = -1;
+  Check("  before anything else: the port not asked, the time stopped",
+        Initialized == 0 && HostTimerInitialised == 0 &&
+        HostXh3edfRead(XH3EDF_EDFCTRL) == 0);
+}
+
+/* THE SLOT BUFFERS AND THE FIFO QUEUE, which this kernel has from EscapementHard.c, byte
+** for byte (tools/check_shared.py), between tasks of this kernel. Alone, test_ipc drives
+** them on this kernel as on the three others (test_ipc_xh3). */
+
+/* TestBuffers: A writer task and its reader for each kind of buffer, the slot of the
+** 3-slot one filled every 200 ticks and that of the 4-slot one every 280. */
+static void TestBuffers(void)
+{
+  static Pipe three, four;
+  void *event3 = OSCreateEventDescriptor(), *event4 = OSCreateEventDescriptor();
+  printf("a writer task and its reader, through each kind of slot buffer\n\n");
+  three.Port = OSInitBuffer(SLOT_SIZE, OS_BUFFER_TYPE_3_SLOT, event3);
+  four.Port = OSInitBuffer(SLOT_SIZE, OS_BUFFER_TYPE_4_SLOT, event4);
+  Check("  a slot type that does not exist is refused", OSInitBuffer(SLOT_SIZE, 2, NULL) == NULL);
+  Check("  four tasks created", Periodic(WriterTask, 50, 50, &three) &&
+                                Synchronous(ReaderTask, 40, 2, event3, &three) &&
+                                Periodic(WriterTask, 70, 70, &four) &&
+                                Synchronous(ReaderTask, 40, 2, event4, &four));
+  Check("  the kernel started", Run(14000, NULL));
+  Check("  3-slot: each full slot wakes the reader, which finds it, once",
+        three.Written == 280 && three.Reads == 70 && three.Wrong == 0);
+  Check("  4-slot: the same", four.Written == 200 && four.Reads == 50 && four.Wrong == 0);
+  Check("  each deadline the server's, none missed", ServerBreaks == 0 && Late == 0);
+}
+
+/* The producer of the mode fifo: a node or two at each instance, a signal after each,
+** so that the consumer preempts it between two nodes; at every fifth instance five
+** nodes asked of a pool of four, and one signal after them. */
+#define NODES     4
+#define NODE_SIZE 8
+static void *Fifo, *FifoEvent;
+static UINT32 ProducerRuns, ConsumerRuns, Produced, Consumed, FifoWrong, FifoFull;
+
+static void ProducerTask(void *argument)
+{
+  BOOL burst = ProducerRuns % 5 == 4;
+  UINT32 i, n = burst ? NODES + 1 : 1 + ProducerRuns % 2;
+  (void)argument;
+  ProducerRuns += 1;
+  for (i = 0; i < n; i++) {
+     UINT32 *node = OSGetFreeNodeFIFO(Fifo);
+     if (node == NULL) {
+        FifoFull += 1;
+        break;
+     }
+     *node = Produced;
+     if (!OSEnqueueFIFO(Fifo, node, (UINT16)Produced))
+        FifoWrong += 1;
+     Produced += 1;
+     if (!burst)
+        Signal(FifoEvent);
+  }
+  if (burst)
+     Signal(FifoEvent);
+  Take(1);
+  End();
+}
+
+static void ConsumerTask(void *argument)
+{
+  UINT32 *node;
+  UINT16 size;
+  (void)argument;
+  Released();
+  ConsumerRuns += 1;
+  while ((node = OSDequeueFIFO(Fifo, &size)) != NULL) {
+     if (*node != Consumed || size != (UINT16)Consumed)
+        FifoWrong += 1;
+     Consumed += 1;
+     OSReleaseNodeFIFO(Fifo, node);
+  }
+  Take(1);
+  Suspend();
+}
+
+static void TestFIFO(void)
+{
+  printf("a producer task and its consumer, through a FIFO queue\n\n");
+  Fifo = OSInitFIFOQueue(NODES, NODE_SIZE);
+  FifoEvent = OSCreateEventDescriptor();
+  Check("  two tasks created", Periodic(ProducerTask, 40, 40, NULL) &&
+                               Synchronous(ConsumerTask, 8, 1, FifoEvent, NULL));
+  Check("  the kernel started", Run(4000, NULL));
+  Check("  every node produced is consumed, in order, with its size",
+        ProducerRuns == 100 && Produced == 200 && Consumed == Produced && FifoWrong == 0);
+  Check("  the consumer preempts the producer between two nodes", ConsumerRuns == 140);
+  Check("  the pool empty at the fifth node of each burst", FifoFull == 20);
+  Check("  each deadline the server's, none missed", ServerBreaks == 0 && Late == 0);
+}
+
+/* TestCore: The unit's registers are each core's: a signal from core 1 would release
+** the slot of its own unit. DEBUG_MODE stops there, before the task leaves its event's
+** queue. In a child process, as the overruns that stop; on core 0 the same run ends.
+** The child that stops leaves no profile: the kernel's line is one that
+** tools/coverage.py is told the tests do not reach, and fails on if they do. */
+#define STOPPED_AT_CORE 52
+static void StoppedAtCore(int signal)
+{
+  (void)signal;
+  _exit(STOPPED_AT_CORE + (SignaledRuns == 0 ? 1 : 0) +
+        (Queued(ToSignaled.Event, FALSE) == 1 && SlotCfg(1) == 0 ? 2 : 0));
+}
+
+static void CoreStopsIn(unsigned core, const char *label)
+{
+  int status;
+  pid_t child = fork();
+  if (child < 0) {
+     Check("  fork", FALSE);
+     return;
+  }
+  if (child == 0) {
+     FILE *quiet = freopen("/dev/null", "w", stdout);
+     (void)quiet;
+     signal(SIGALRM, StoppedAtCore);
+     alarm(1);
+     ToSignaled.Event = OSCreateEventDescriptor();
+     (void)Periodic(SignalerTask, 100, 100, &ToSignaled);
+     (void)Synchronous(SignaledTask, 20, 2, ToSignaled.Event, NULL);
+     HostXh3edfCore = core;
+     Run(300, NULL);
+     ChildExit(SignaledRuns == 3 ? 0 : 1);   /* ran to the end: the kernel did not stop */
+  }
+  waitpid(child, &status, 0);
+  Check(label, WIFEXITED(status) && WEXITSTATUS(status) == (core ? STOPPED_AT_CORE + 3 : 0));
+}
+
+static void TestCore(void)
+{
+  printf("a signal from the other core, under DEBUG_MODE\n\n");
+  CoreStopsIn(0, "  from core 0: the task released, the run ends");
+  CoreStopsIn(1, "  from core 1: the kernel stops, the task left on its event");
 }
 
 /* A kernel that loops would hold the run for ever. */
@@ -606,6 +1435,22 @@ int main(int argc, char *argv[])
      TestOverrunStop();
   else if (argc > 1 && strcmp(argv[1], "slots") == 0)
      TestSlots();
+  else if (argc > 1 && strcmp(argv[1], "events") == 0)
+     TestEvents();
+  else if (argc > 1 && strcmp(argv[1], "signals") == 0)
+     TestSignals();
+  else if (argc > 1 && strcmp(argv[1], "turns") == 0)
+     TestTurns();
+  else if (argc > 1 && strcmp(argv[1], "suspend") == 0)
+     TestSuspend();
+  else if (argc > 1 && strcmp(argv[1], "createevents") == 0)
+     TestCreateEvents();
+  else if (argc > 1 && strcmp(argv[1], "buffers") == 0)
+     TestBuffers();
+  else if (argc > 1 && strcmp(argv[1], "fifo") == 0)
+     TestFIFO();
+  else if (argc > 1 && strcmp(argv[1], "core") == 0)
+     TestCore();
   else if (argc > 1) {
      printf("FAILED: \"%s\" is no mode of this test, or lacks its argument\n", argv[1]);
      return 1;

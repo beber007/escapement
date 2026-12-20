@@ -62,9 +62,13 @@ event-driven tasks or more, the first signals of the first two are drawn to come
 instant, kept so unless a signal would then come while its task's previous one waits
 (coalesces()), and signals of one instant are written in a drawn order. A kernel built
 on that model joins UNIT_ORDER: xh3_edf, the kernel of EscapementHardXh3edf.c
-(test/host/test_xh3kernel.c), runs xh3_edf's sets as xh3_model runs its own, less their
-event-driven tasks, which it has not yet, and from the phase 0, its unit's time starting
-there.
+(test/host/test_xh3kernel.c), runs xh3_edf's sets as xh3_model runs its own, from the
+phase 0, its unit's time starting there: a set that would have crossed the wraparound
+keeps the signals drawn about it, at the same point of its run (edge_signals()), where
+the second finds its task running or waiting for its deadline. The kernel signals by its
+queue of event-driven tasks and writes the release to the unit, at the signal if the task
+waits on its event, at its suspension if it runs; the unit then gives the deadlines in
+the order instances() takes for it, so its sets are checked as xh3_model's.
 
   python3 tools/differential.py                 every build, 300 task sets each
   python3 tools/differential.py xh3_model       the model of Xh3edf alone
@@ -110,9 +114,9 @@ BUILDS = ["hard_edf", "hard_dm", "soft_edf", "soft_dm", "pa_edf", "pa_dm", "pa_e
 # tools/exhaustive.py, which takes its own from BUILDS.
 UNIT_ORDER = ["xh3_model", "xh3_edf"]
 BINARIES = {"xh3_model": "test_xh3edf", "xh3_edf": "test_xh3kernel"}
-# The builds whose kernel has periodic tasks alone so far, and starts its unit's time at
-# 0: they run the sets drawn for them less their event-driven tasks, from the phase 0.
-PERIODIC_ONLY = {"xh3_edf"}
+# The builds whose kernel starts its unit's time at 0: their sets run from the phase 0,
+# those drawn to cross the wraparound with the signals drawn about it (nth_set()).
+FROM_ZERO = {"xh3_edf"}
 DEADLINE_MONOTONIC = {"hard_dm", "soft_dm", "pa_dm", "pa_dmslack", "hard_dm_wcet",
                       "soft_dm_wcet", "pa_dm_u3", "pa_dmslack_u3"}
 # The work done per tick at each operating point of a power-aware build is in
@@ -247,16 +251,19 @@ def draw_overrun(rng, deadline_monotonic, firm_too=False):
     return tasks
 
 
-def edge_signals(rng, tasks, phase, deadline_monotonic):
+def edge_signals(rng, tasks, phase, deadline_monotonic, at=None):
     """tasks with one more event-driven task, signalled at the edges random signals miss:
     across the wraparound, a signal just before it and a second within the workload, whose
     release, deferred to the end of the first's, falls past it; or a signal at the very
     tick of the wraparound; or, from phase 0, a signal at time 0 (a reading of the
-    surviving mutants, 2026-10-06). The set as it was if the task does not fit."""
+    surviving mutants, 2026-10-06). The set as it was if the task does not fit. at, for
+    a build of FROM_ZERO: the point of the run its wraparound would have come at, where
+    its signals are drawn the same, from phase 0."""
     workload = rng.randint(20, 400)
     takes = rng.randint(1, max(1, workload // 4))
-    if phase:
-        at = 0x40000000 - phase                   # the wraparound, in the run's time
+    if phase or at is not None:
+        if at is None:
+            at = 0x40000000 - phase               # the wraparound, in the run's time
         if rng.random() < 0.5:
             first = at - rng.randint(1, workload - 1)
             signals = [first, first + rng.randint(1, workload - 1)]
@@ -1124,6 +1131,17 @@ def self_test():
     if coalesces(late, False) or \
             not coalesces(late, False, [(0, 1), (0, 0), (100, 0), (200, 0)]):
         sys.exit("self-test: coalesces() does not follow the order written")
+    # A build that starts at 0 gets no phase, and keeps the pair of signals drawn about
+    # the wraparound, the second within the workload of the first: the only sets where a
+    # signal finds its task running or waiting for its deadline.
+    rng = random.Random("xh3_edf-1")
+    drawn = [nth_set("xh3_edf", 1, n, rng) for n in range(100)]
+    if any(phase for _, phase in drawn):
+        sys.exit("self-test: a set of a build of FROM_ZERO has a phase")
+    if not any(b - a < t["workload"] for tasks, _ in drawn for t in tasks if t["kind"] == "E"
+               for a, b in zip(t["signals"], t["signals"][1:])):
+        sys.exit("self-test: no set of a build of FROM_ZERO has a signal within the "
+                 "workload of the one before")
     print("self-test: %d faulty traces caught" %
           (len(wrong) + len(wrong_events) + len(wrong_speeds) + len(wrong_firm) +
            len(wrong_overruns) + len(wrong_u3) + len(wrong_one_speed) + len(wrong_order) +
@@ -1163,8 +1181,11 @@ def nth_set(build, seed, n, rng=None):
     # apart, so that the sets themselves stay those of the same seed.
     wrap = random.Random("%s-%d-%d-wrap" % (build, seed, n))
     phase = 0x40000000 - wrap.randint(1, DURATION) if wrap.random() < 0.5 else 0
+    at = None
+    if build in FROM_ZERO and phase:
+        at, phase = 0x40000000 - phase, 0
     if all(t["kind"] in "PE" for t in tasks) and wrap.random() < 0.5:
-        tasks = edge_signals(wrap, tasks, phase, build in DEADLINE_MONOTONIC)
+        tasks = edge_signals(wrap, tasks, phase, build in DEADLINE_MONOTONIC, at)
     return tasks, phase
 
 
@@ -1243,8 +1264,6 @@ def main():
         for n in range(count + len(kept)):
             set_seed, set_n = (seed, n) if n < count else kept[n - count]
             tasks, phase = nth_set(drawn, set_seed, set_n, rng if n < count else None)
-            if build in PERIODIC_ONLY:
-                tasks, phase = [t for t in tasks if t["kind"] == "P"], 0
             tasks, written = unit_signals(build, set_seed, set_n, tasks)
             together += written is not None and \
                 len(written) != len({s for s, _ in written})
@@ -1276,8 +1295,8 @@ def main():
                     kept_overrun[n - overrunning]
                 tasks, phase, barriers = nth_overrun(drawn, set_seed, set_n,
                                                      orng if n < overrunning else None)
-                if build in PERIODIC_ONLY:
-                    tasks, phase = [t for t in tasks if t["kind"] == "P"], 0
+                if build in FROM_ZERO:
+                    phase = 0
                 # The unit has no barrier of a kernel to take an interrupt at; these
                 # sets hold no signal, so the order written is empty.
                 barriers = barriers and build not in UNIT_ORDER

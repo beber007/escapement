@@ -30,6 +30,7 @@
 #define XH3EDF_EDFOVR  0xbc8   /* the overruns, a bit a slot, written 1 to clear */
 #define XH3EDF_EDFNEXT 0xbc9   /* read: claims the slot that preempts, bit 31 if none */
 #define XH3EDF_EDFDONE 0xbca   /* written: ends the task on top; read: the depth */
+#define XH3EDF_EDFREL  0xbcb   /* written: releases an event-driven slot, its number */
 
 #define XH3EDF_CTRL_ENABLE  1u
 #define XH3EDF_CTRL_TIES    2u
@@ -53,6 +54,9 @@
               __asm volatile ("csrr %0, " OS_CSR_XSTR(csr) : "=r"(v_) :: "memory"); v_; })
    #define _OSXh3edfWrite(csr,value) \
       __asm volatile ("csrw " OS_CSR_XSTR(csr) ", %0" :: "r"((UINT32)(value)) : "memory")
+   /* The core that runs: the unit's registers are each core's. */
+   #define _OSXh3edfCore() __extension__ ({ UINT32 h_; \
+              __asm volatile ("csrr %0, mhartid" : "=r"(h_)); h_; })
 #endif
 
 #endif /* _ESCAPEMENT_XH3EDF_PORT_H_ */

@@ -18,7 +18,7 @@ preprocessor's lines:
 
 It is compiled into a directory of its own and run with the builds of its kernel
 (test/host, make run BUILDS=... IPC=... UNIT= XH3=; the kernel on Xh3edf, xh3, with
-make run BUILDS= IPC= UNIT= and its XH3), then with tools/differential.py on the same
+make run BUILDS= IPC=xh3 UNIT= and its XH3), then with tools/differential.py on the same
 builds. A mutant is killed when a test fails or stops, survives when every test
 passes, and is invalid when it does not compile; the score is the share killed of the
 valid. A survivor is a behaviour no test checks, or a mutant that changes nothing (an
@@ -70,9 +70,9 @@ KERNELS = {
                                         "pa_drote_u3", "pa_dmslack_u3"]),
     "xh3": ("EscapementHardXh3edf.c", "XH3EDF", ["xh3_edf"]),
 }
-# The kernel on Xh3edf has neither test_scheduler nor test_ipc yet: its host test is
-# test_xh3kernel, in the builds XH3 of test/host/Makefile, and its build of
-# differential.py xh3_edf.
+# The kernel on Xh3edf has no test_scheduler: its host tests are test_xh3kernel, in the
+# builds XH3 of test/host/Makefile, test_ipc_xh3, and its build of differential.py,
+# xh3_edf.
 XH3 = ["xh3kernel", "xh3kernel_few", "xh3kernel_more"]
 LIMIT = 600            # seconds a mutant may take, its build included
 
@@ -253,8 +253,8 @@ def run_mutant(kernel, mutant, sets=100):
     make = ["nice", "-n", "10", "make", "-s", "-C", HOST, "BUILD=" + build,
             "%s=%s" % (variable, os.path.join(work, source))]
     if kernel == "xh3":
-        targets = ["%s/test_%s" % (build, b) for b in XH3]
-        tests = ["BUILDS=", "IPC=", "XH3=" + " ".join(XH3)]
+        targets = ["%s/test_%s" % (build, b) for b in XH3] + ["%s/test_ipc_xh3" % build]
+        tests = ["BUILDS=", "IPC=xh3", "XH3=" + " ".join(XH3)]
     else:
         targets = ["%s/test_scheduler_%s" % (build, b) for b in builds] + \
                   ["%s/test_ipc_%s" % (build, kernel)]

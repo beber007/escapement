@@ -55,9 +55,10 @@ is raised by the store of PENDSTSET to ICSR on the Cortex-M, by a csrs of MEIFA 
 Hazard3 (_OSGenerateSoftTimerInterrupt).
 
 The kernel on Xh3edf (#207, make ARCH=riscv KERNEL=XH3EDF), an object that defines
-_OSXh3edfOverrun, has none of these sequences nor buffers yet. Its OSEndTask hands the
-end and the next claim to the port's handler, _OSXh3edfEndTask, which runs them masked:
-on every path, a csrci of mstatus.MIE, then the call.
+_OSXh3edfOverrun, has the slot buffers' rules but none of these sequences. Its
+OSEndTask and its OSSuspendSynchronousTask hand the end and the next claim to the port's
+handler, _OSXh3edfEndTask, which runs them masked: on every path, a csrci of
+mstatus.MIE, then the call.
 
 The variables are recognised by the relocations of the literals that hold their
 addresses, the TCBs as what _OSActiveTask, _OSQueueHead and _OSQueueTail point to, and
@@ -438,6 +439,8 @@ TASK_RULES = {
     # The kernel on Xh3edf (#207): the end and the next claim are the handler's, which
     # an interrupt taken in between would enter on a stack the end then drops.
     "task end, Xh3edf": (("OSEndTask",), (MASK, XH3EDF_END_CALL), True),
+    # Its suspension too, which ends the instance through the same handler.
+    "suspension, Xh3edf": (("OSSuspendSynchronousTask",), (MASK, XH3EDF_END_CALL), True),
 }
 
 
@@ -494,7 +497,7 @@ def check_ending(events):
 def task_rules(functions):
     """The rules that apply to this kernel, as the object shows it."""
     if "_OSXh3edfOverrun" in functions:
-        return ["task end, Xh3edf"]
+        return ["task end, Xh3edf", "suspension, Xh3edf"]
     events = " ".join(" ".join(p) for name in TASK_FUNCTIONS if name in functions
                       for p in paths(functions[name], {}, 1))
     rules = ["task end", "suspension request"]
@@ -874,9 +877,6 @@ def check(path, tasks_only=False):
         return check_queue(path, functions)
     if "OSEndTask" not in functions:
         return None       # a kernel the build did not select compiles to nothing
-    if "_OSXh3edfOverrun" in functions:
-        # The kernel on Xh3edf: its slot buffers come with its event-driven tasks (#207).
-        return sorted(set(check_task_order(path, functions)))
     if tasks_only:
         return sorted(set(check_task_order(path, functions)))
     present = [f for f in FUNCTIONS if f in functions]

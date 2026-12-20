@@ -24,8 +24,8 @@
 /* File Escapement_Xh3edf_Timer.c: The timer of the kernel on Xh3edf (#207), linked in
 ** place of CORTEX-Mx/RP2350/Escapement_Timer.c, which this target does not build. The
 ** unit counts the kernel's time, in EDFTIME: TIMER0 keeps no alarm of the kernel, its
-** 1 us tick left to the timer events (Escapement_TimerEvent.c), which come with the
-** event-driven tasks (#207). What brings it up is Escapement_Timer.c's
+** 1 us tick left to the timer events (Escapement_TimerEvent.c); the other kernels also
+** take two of its alarms. What brings it up is Escapement_Timer.c's
 ** _OSInitializeTimer, the alarms left out; a fix there goes here too.
 ** Platform version: RP2350, on escapement-core's Hazard3 with Xh3edf.
 */
@@ -55,6 +55,10 @@
 #define TICKS_ENABLE        (1u << 0)
 
 #define TIME_MASK           0x3FFFFFFFu   /* Escapement counts modulo 2^30 */
+
+/* _OSAlarmTime: Escapement_Timer.h's, which Escapement_TimerEvent.c writes as it arms the
+** timer events' alarm; the kernel arms none of TIMER0's. */
+volatile UINT32 _OSAlarmTime[4];
 
 
 /* _OSInitializeTimer: Brings TIMER0 out of reset, its tick running and paused while a
