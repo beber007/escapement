@@ -1351,9 +1351,15 @@ void OSSuspendSynchronousTask(void)
 ** Left on the task, it made the handler find the head unchanged when a pending signal
 ** released the task again in this pass. Under DRA and DR_OTE the instance ended was
 ** then removed from the simulation before its time was charged, and that time went to
-** the new instance, until the handler brought the simulation up to date before each
-** insertion whatever the head (#108); under DM_SLACK a second turn of the loop took the
-** handler's time from the new instance's work (#102). */
+** the new instance; under DM_SLACK a second turn of the loop took the handler's time
+** from the new instance's work (#102). Neither holds any more, and the statement is
+** kept as a defence only. The handler brings the simulation up to date before each
+** insertion whatever the head (#108). Between here and ElectTask the handler reads
+** _OSActiveTask only in UpdateWork, which skips it while _OSNoSaveContext is set
+** (#107), and in OSGetTaskOverruns if the overrun hook calls that function, which
+** returns 0 for the suspended task as for the idle task. The mutant that leaves the
+** statement out is declared equivalent (test/host/equivalent-mutants.jsonl, with the
+** mutants of v0.2.0-rc1, #175). */
 void ServeSuspendRequest(void)
 {
   ETCB *task = SuspendRequest;
