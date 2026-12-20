@@ -158,7 +158,7 @@ efb770e, added to two rows and gave one more, on the random sets.
 | Four boards checked at each new head of `main` and of each pull request | `tools/board_ci.sh` | **not quite**: a change to text alone keeps the checks of its base, and a probe held by an endurance test checks nothing. The README now says both |
 | Overrun stops the kernel unless the application goes on | the host test's `overrunstop` run | holds |
 | Every example built by two versions of GCC, the kernels and ports by clang too | the CI's jobs | **not quite**: the RISC-V images are built by one GCC, 14.2, and the NUCLEO-U575ZI-Q's example by one, in the job of the board's images. The README now says so |
-| Every line run or excluded with its reason, 92.50 % of the branches | `tools/coverage.py`, against `test/host/coverage-floor` | **stale**: 93.02 % on a174639. The floor is raised to it. Then 93.03 % on 2026-12-11 at efb770e, 1,509 of 1,622 branches, on home and in the CI alike; the floor raised again. Then 93.14 % on 2026-12-18, 1,548 of 1,662, the kernel on Xh3edf counted (#207), on the Mac; the floor raised to it. Then 93.15 % on 2026-12-19, 1,550 of 1,664, the start disarming the slots, on the Mac; raised again |
+| Every line run or excluded with its reason, 92.50 % of the branches | `tools/coverage.py`, against `test/host/coverage-floor` | **stale**: 93.02 % on a174639. The floor is raised to it. Then 93.03 % on 2026-12-11 at efb770e, 1,509 of 1,622 branches, on home and in the CI alike; the floor raised again. Then 93.14 % on 2026-12-18, 1,548 of 1,662, the kernel on Xh3edf counted (#207), on the Mac; the floor raised to it. Then 93.15 % on 2026-12-19, 1,550 of 1,664, the start disarming the slots, on the Mac; raised again. Then 93.48 % the same day, 1,763 of 1,886, its event-driven tasks, queues and buffers, `test_ipc` run on it, on the Mac; raised again |
 | Random task sets, and every small pair of the power-aware kernel's, checked against the algorithms; by hand, sets a fuzzer steers | `tools/differential.py` and `tools/exhaustive.py` in the CI, the latter on `pa_edfstar`, `pa_dra` and `pa_drote`; `tools/fuzz.sh` and `tools/fuzz.py` by hand ("Task sets a fuzzer draws") | holds. The README did not name `exhaustive.py`, in the CI since 2026-12-10, nor the fuzzer. Its first run found the reference, not the kernel, wrong at a load of exactly 1 (#186) |
 | The STM32U5's idle task in Stop 2 keeps time to the microsecond, and no wake-up is late | three hours on 2026-09-27 (`docs/stm32u5.md`). At each commit, `board/u5` runs `SleepU5` for a minute within 2 µs (`tools/unoq_sleep.py`) | holds for the three hours. The bench checks 2 µs, not 1. The README now dates the three hours |
 | On an STM32U3, every start within 3 µs of its period | `board/u3`: `SleepU3` under the hard and the power-aware kernels, a minute each, within 2 µs | holds |
@@ -2039,3 +2039,23 @@ that 81 and the soft kernel's 95 and 98 rest on the same argument as 78, and tha
 test reads them: #194.
 
 The hard and the soft kernels keep 48 and 92 declarations, the power-aware kernel 97.
+
+### 2026-12-19: the kernel on Xh3edf, its events, queues and buffers (#207)
+
+The mutants of `EscapementHardXh3edf.c` ran on home on 2026-12-19 at 100 task sets, once
+the kernel had its event-driven tasks, the FIFO queues and the slot buffers, these two
+`EscapementHard.c`'s code copied byte for byte. Of 382, 344 were killed. 28 are declared
+equivalent: the loop of the start that disarms one slot past the unit's; six compiler
+barriers of the copied queue and one store of the 4-slot buffer, read on the Hazard3
+build, the barriers under GCC 16.2 on 2026-12-19 and under xPack's GCC 14.2.0 on
+2026-12-20; and 20 of the copied code on the hard kernel's reason, where it holds.
+
+The other 10 survive on the hard kernel too, and are settled as there:
+
+- The four memory barriers of the buffers' readers (374, 376, 378, 380): the host's
+  port does nothing there. `tools/check_order_mutants.sh` removes each of the kernel's
+  nine on the Hazard3 build, and `check_order.py` catches each.
+- Two entries of the 3-slot buffer's table (310, 313), which have the writer take the
+  slot being read: the models and the litmus tests catch them, `mutants.py` does not.
+- The queue's helpers finding their work done (183, 185, 221, 223), which two nested
+  interrupts reach: `test/model/fifo.py` explores them, the host does not make them.

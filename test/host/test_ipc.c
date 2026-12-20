@@ -19,6 +19,17 @@
 #include "Escapement.h"
 #include "../../Escapement/CORTEX-Mx/RP2350/Escapement_CoreQueue.h"
 
+/* On the kernel of EscapementHardXh3edf.c, the three functions it needs of its port
+** (EscapementXh3edf.h), which test_xh3kernel gives it where tasks run: here no kernel
+** starts and none is called. Its unit is the host's model, which no test here reaches. */
+#ifdef ESCAPEMENT_VERSION_HARD_XH3EDF
+   #include <stdlib.h>
+   #include "EscapementXh3edf.h"
+   void _OSXh3edfInitialize(void) {}
+   void _OSXh3edfEndTask(void) { abort(); }
+   void _OSXh3edfIdle(void) {}
+#endif
+
 static unsigned Failures = 0;
 
 static void Check(const char *what, int ok)
@@ -200,7 +211,8 @@ static void TestFIFO(void)
   for (i = 0; i < NODES; i += 1)
      OSReleaseNodeFIFO(queue, nodes[i]);
 
-  Check("  an empty queue dequeues nothing", OSDequeueFIFO(queue, &size) == NULL);
+  Check("  an empty queue dequeues nothing, no queue either",
+        OSDequeueFIFO(queue, &size) == NULL && OSDequeueFIFO(NULL, &size) == NULL);
   /* A length of 0 would make every index modulo 0. */
   Check("  a queue of no node is refused", OSInitFIFOQueue(0, NODE_SIZE) == NULL);
 
@@ -251,6 +263,13 @@ static void TestFIFO(void)
         ok = 0;
   }
   Check("  nodes come out in order, with their data and size", ok);
+
+  /* An interrupt between an LL and its SC makes the SC fail although nothing changed:
+  ** the enqueue must try again to put its node in, and the dequeue to take it. */
+  node = OSGetFreeNodeFIFO(queue);
+  HostFailingSC = 3;
+  ok = OSEnqueueFIFO(queue, node, 7) && OSDequeueFIFO(queue, &size) == node && size == 7;
+  Check("  a store-conditional that fails is tried again", ok && HostFailingSC == 0);
 }
 
 
@@ -515,7 +534,8 @@ static void TestBuffer(UINT8 type, const char *name)
 
   /* The edges, each moved by one by a mutant that no check caught (tools/mutants.py,
   ** 2026-10-04): no descriptor, more than a slot at once, a slot of one byte. */
-  Check("  no descriptor: nothing read, by reference or by copy",
+  Check("  no descriptor: nothing written, nothing read by reference or by copy",
+        OSWriteBuffer(NULL, bytes, 1) == 0 &&
         OSGetReferenceBuffer(NULL, OS_READ_MULTIPLE, &ref) == 0 && ref == NULL &&
         OSGetCopyBuffer(NULL, OS_READ_MULTIPLE, copy) == 0);
   {

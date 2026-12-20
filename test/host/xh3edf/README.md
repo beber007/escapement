@@ -64,6 +64,11 @@ after a release. `tools/check_edf.py` of escapement-core checks that on the unit
 | `order.txt` | releases written in one tick, and waiting releases against them |
 | `lead.txt` | `EDFLEAD` and `EDFSTART`; `EDFCFG` cleared on an instance released |
 | `wrap.txt` | the time across its 32 bits |
+| `early.txt` | `EDFREL` written with the unit disabled, the time stopped at 0: released at once |
+| `early-cfg.txt` | the same, then `EDFCFG` written 0 before the enable: the instance stays |
 
-Their values were worked out by hand from `hazard3_edf.v` at escapement-core's commit
-c187de2, not printed by the model.
+The values of the first eight were worked out by hand from `hazard3_edf.v` at
+escapement-core's commit c187de2, not printed by the model. `early.txt` and
+`early-cfg.txt` came with the kernel's event-driven tasks, whose start lets the
+application signal an event before the unit's time runs (`../test_xh3kernel.c`, mode
+`signals`).

@@ -6,7 +6,8 @@
 # _OSMemoryBarrier() of the slot buffers, that barrier removed, and expect check_order.py
 # to reject every one of those objects, and to accept the kernel as it is; then the same
 # for the task-level stores, with mutants of the source listed at the end. ARCH=riscv
-# after the example builds its objects for the Hazard3 cores of the RP2350 (#78).
+# after the example builds its objects for the Hazard3 cores of the RP2350 (#78), and
+# the barriers of the kernel on Xh3edf, which shares the hard kernel's buffers (#207).
 #
 #   tools/check_order_mutants.sh Escapement/CORTEX-Mx/RP2350/Examples/pico2 [ARCH=riscv]
 set -eu
@@ -22,35 +23,43 @@ OUT=build
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 
-# The command the example's Makefile compiles the kernel with, pointed elsewhere.
-# shellcheck disable=SC2086
-COMMAND=$(make -s -C "$EXAMPLE" -n -B "$OUT/EscapementHard.o" $ARCH_FLAG |
-    grep -m1 'EscapementHard\.c')
+# The command the example's Makefile compiles a kernel with, pointed elsewhere.
 compile() {   # compile SOURCE OBJECT
     (cd "$EXAMPLE" && eval "$(printf '%s' "$COMMAND" |
-        sed "s|[^ ]*EscapementHard\.c|$1|; s|-o [^ ]*|-o $2|") -I$ROOT/Escapement")
+        sed "s|[^ ]*Escapement$KERNEL_FILE\.c|$1|; s|-o [^ ]*|-o $2|") -I$ROOT/Escapement")
 }
 
-compile "$ROOT/Escapement/EscapementHard.c" "$WORK/kernel.o"
-python3 "$ROOT/tools/check_order.py" "$WORK/kernel.o" >/dev/null ||
-    { echo "the kernel as it is fails the check"; exit 1; }
-
-BARRIERS=$(grep -c '_OSMemoryBarrier();' "$ROOT/Escapement/EscapementHard.c")
+# barriers KERNEL [FLAGS]: one mutant per _OSMemoryBarrier() of a kernel's slot buffers.
+# The hard kernel, and under ARCH=riscv the one on Xh3edf, which shares that code (#207).
 missed=0
-k=1
-while [ "$k" -le "$BARRIERS" ]; do
-    awk -v k="$k" '/_OSMemoryBarrier\(\);/ { if (++n == k) next } { print }' \
-        "$ROOT/Escapement/EscapementHard.c" > "$WORK/EscapementHard.c"
-    compile "$WORK/EscapementHard.c" "$WORK/mutant.o"
-    # Caught for the missing barrier, not for an access the check lost track of.
-    if python3 "$ROOT/tools/check_order.py" "$WORK/mutant.o" | grep -q "no DMB"; then
-        echo "barrier $k removed: caught"
-    else
-        echo "barrier $k removed: NOT CAUGHT"; missed=$((missed + 1))
-    fi
-    k=$((k + 1))
-done
-[ "$missed" -eq 0 ] && echo "all $BARRIERS removals caught"
+barriers() {
+    KERNEL_FILE=$1
+    # shellcheck disable=SC2086
+    COMMAND=$(make -s -C "$EXAMPLE" -n -B "$OUT/Escapement$1.o" ${2:-} $ARCH_FLAG |
+        grep -m1 "Escapement$1\.c")
+    compile "$ROOT/Escapement/Escapement$1.c" "$WORK/kernel.o"
+    python3 "$ROOT/tools/check_order.py" "$WORK/kernel.o" >/dev/null ||
+        { echo "the kernel $1 as it is fails the check"; exit 1; }
+    BARRIERS=$(grep -c '_OSMemoryBarrier();' "$ROOT/Escapement/Escapement$1.c")
+    before=$missed
+    k=1
+    while [ "$k" -le "$BARRIERS" ]; do
+        awk -v k="$k" '/_OSMemoryBarrier\(\);/ { if (++n == k) next } { print }' \
+            "$ROOT/Escapement/Escapement$1.c" > "$WORK/Escapement$1.c"
+        compile "$WORK/Escapement$1.c" "$WORK/mutant.o"
+        # Caught for the missing barrier, not for an access the check lost track of.
+        if python3 "$ROOT/tools/check_order.py" "$WORK/mutant.o" | grep -q "no DMB"; then
+            echo "$1, barrier $k removed: caught"
+        else
+            echo "$1, barrier $k removed: NOT CAUGHT"; missed=$((missed + 1))
+        fi
+        k=$((k + 1))
+    done
+    [ "$missed" -eq "$before" ] && echo "$1: all $BARRIERS removals caught"
+    return 0
+}
+barriers Hard
+[ "$ARCH_FLAG" = ARCH=riscv ] && barriers HardXh3edf KERNEL=XH3EDF
 
 # The queue between the cores, on a port that has one: the same, one mutant per barrier.
 # shellcheck disable=SC2086
@@ -124,10 +133,15 @@ SLACK_LATE = ("     DMSlackEndings = ending.Previous;\n"
 REQUEST = ("  SuspendRequest = (ETCB *)_OSActiveTask;\n"
            "  _OSGenerateSoftTimerInterrupt();\n")
 XH3EDF_END = "  _OSDisableInterrupts();\n  _OSXh3edfEndTask();\n"
+XH3EDF_SUSPEND = ("  _OSDisableInterrupts();\n  slot = _OSXh3edfRead(XH3EDF_EDFDONE) >> 8 & 15;\n"
+                  "  if (EnqueueEventTask(EventTasks[slot].EventQueue,(UINTPTR)&EventTasks[slot]))\n"
+                  "     _OSXh3edfWrite(XH3EDF_EDFREL, slot);\n  _OSXh3edfEndTask();\n")
 mutations = {
     "raise before the request": (REQUEST, "\n".join(reversed(REQUEST.rstrip("\n").split("\n"))) + "\n"),
     "no request": (REQUEST, "  _OSGenerateSoftTimerInterrupt();\n"),
     "end before the mask": (XH3EDF_END, "  _OSXh3edfEndTask();\n  _OSDisableInterrupts();\n"),
+    "suspension end before the mask": (XH3EDF_SUSPEND, XH3EDF_SUSPEND.replace(
+        "  _OSDisableInterrupts();\n", "", 1) + "  _OSDisableInterrupts();\n"),
     "zombie after the flag": (END, END + "  CompilerBarrier();\n" + ZOMBIE),
     "flag after the unlink": (UNLINK, UNLINK + "  CompilerBarrier();\n  _OSNoSaveContext = TRUE;\n"),
     "no promotion mark": ("                 _OSActiveTask->TaskState |= STATE_ACTIVATE;\n", ""),
@@ -225,5 +239,6 @@ HardPA:EDF:raise before the request
 Hard:DM:raise before the request
 Hard:EDF:no request
 HardXh3edf:EDF:end before the mask
+HardXh3edf:EDF:suspension end before the mask
 MUTANTS
 exit "$missed"

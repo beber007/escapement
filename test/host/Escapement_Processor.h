@@ -152,6 +152,8 @@ HOST_EXCLUSIVE(OSUINTPTR, UINTPTR, "x", "")
    #include "xh3edf_model.h"
    #define _OSXh3edfRead(csr)         HostXh3edfRead(csr)
    #define _OSXh3edfWrite(csr, value) HostXh3edfWrite(csr, value)
+   extern unsigned HostXh3edfCore;          /* the core that runs, 0 unless a test says */
+   #define _OSXh3edfCore()            HostXh3edfCore
    #ifdef HOST_KERNEL_SLOTS
       #define XH3EDF_SLOTS HOST_KERNEL_SLOTS
    #else

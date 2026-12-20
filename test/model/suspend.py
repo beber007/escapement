@@ -46,6 +46,32 @@ Faulty variants must be caught, to show the check can fail:
 - "stale": the handler leaves the request in place once it has served it;
 - "kept": the handler leaves the task in the ready queue.
 
+THE KERNEL ON XH3EDF (EscapementHardXh3edf.c) suspends another way: no handler, no ready
+queue. The task masks the interrupts, enqueues itself on its event, writes EDFREL of its
+own slot if a signal was pending, and ends its instance (EDFDONE), which the port does
+before it unmasks. An interrupt that signals dequeues the task and writes EDFREL of its
+slot, or leaves the signal pending. The unit is part of this model, as
+test/host/xh3edf_model.c has it: an EDFREL that finds the instance active, or a release
+that waits, is kept, one at most, and made when the instance ends; a release is made at
+once or waits for the slot's last deadline, both explored. The task's instances follow
+one another as the unit releases them, each ending by the same suspension, and signals
+come at any step that is not masked, three at most.
+
+Every run must keep these:
+- the task is never enqueued on its event while it is in its queue;
+- the unit is never written a release while it keeps one, which it would lose;
+- no instance is released that no signal asked for: a signal counts when it finds the
+  task waiting or leaves the pending signal, not when it finds one pending already;
+- when nothing is left to run, nothing is lost: the task waits on its event, and has run
+  one instance for each signal that counted.
+
+Its faulty variants:
+- "norel": the task does not release its slot when it finds a signal pending;
+- "both": the task releases its slot whether a signal was pending or not;
+- "dropped": a unit that drops a release written while the instance is active.
+The suspension with the interrupts left unmasked keeps all of the above too: what the
+mask protects is the port's end of the task, which is not in this model.
+
     python3 test/model/suspend.py
 """
 import sys
@@ -232,6 +258,100 @@ def check_end(s):
             raise Fault("signaled, the task is lost")
 
 
+XH3_SIGNALS = 3
+XH3_TASK = ["mask", "enqueue", "release", "done"]
+
+
+def xh3_initial():
+    """The first instance runs, released by a signal the model does not count."""
+    return dict(waiting=False, pending=False, signaled=False, masked=False, active=True,
+                ready=False, late=False, kept=False, tpc=0, signals=0, counted=0,
+                instances=1)
+
+
+def xh3_release(s):
+    """The unit makes a release: at once, or once the slot's last deadline has passed."""
+    return [dict(s, ready=True), dict(s, late=True)]
+
+
+def xh3_edfrel(s, variant):
+    """EDFREL of the task's slot."""
+    if s["active"] or s["late"]:
+        if s["kept"]:
+            raise Fault("a release written while the unit keeps one")
+        if variant == "dropped" and s["active"]:
+            return [s]
+        return [dict(s, kept=True)]
+    return xh3_release(s)
+
+
+def xh3_signal(s, variant):
+    """An interrupt that signals the event, run whole."""
+    s = dict(s, signals=s["signals"] + 1)
+    if s["waiting"]:
+        s["waiting"] = False
+        s["counted"] += 1
+        return xh3_edfrel(s, variant)
+    if not s["pending"]:
+        s["pending"] = True
+        s["counted"] += 1
+    return [s]
+
+
+def xh3_task_step(s, variant):
+    s = dict(s)
+    op = XH3_TASK[s["tpc"]]
+    s["tpc"] += 1
+    if op == "mask":
+        s["masked"] = variant != "unmasked"
+    elif op == "enqueue":
+        if s["waiting"]:
+            raise Fault("the task enqueued on its event while in its queue")
+        if s["pending"]:
+            s["pending"], s["signaled"] = False, True
+        else:
+            s["waiting"] = True
+    elif op == "release":
+        if (s["signaled"] and variant != "norel") or variant == "both":
+            return xh3_edfrel(s, variant)
+    elif op == "done":                      # EDFDONE, then the port unmasks
+        s["active"] = s["masked"] = s["signaled"] = False
+        if s["kept"]:
+            s["kept"] = False
+            return xh3_release(s)
+    return [s]
+
+
+def xh3_explore(variant):
+    seen, stack, ends = set(), [xh3_initial()], 0
+    while stack:
+        s = stack.pop()
+        k = key(s)
+        if k in seen:
+            continue
+        seen.add(k)
+        if s["instances"] > 1 + s["counted"]:
+            raise Fault("an instance released that no signal asked for")
+        succ = []
+        if s["signals"] < XH3_SIGNALS and not s["masked"]:
+            succ.extend(xh3_signal(s, variant))
+        if s["late"]:                       # the slot's last deadline passes
+            succ.append(dict(s, late=False, ready=True))
+        if s["active"]:
+            succ.extend(xh3_task_step(s, variant))
+        elif s["ready"]:                    # the port's handler claims the slot
+            succ.append(dict(s, ready=False, active=True, tpc=0,
+                             instances=s["instances"] + 1))
+        elif not s["late"]:                 # nothing left to run
+            ends += 1
+            if not s["waiting"]:
+                raise Fault("the task neither waits on its event nor is released: lost")
+            if s["instances"] != 1 + s["counted"]:
+                raise Fault("a signal that counted released no instance")
+        stack.extend(succ)
+    return len(seen), ends
+
+
 def main():
     failed = False
     states, ends = explore("request")
@@ -246,6 +366,21 @@ def main():
             failed = True
         except Fault as fault:
             print(f"caught: {what}: {fault}")
+    states, ends = xh3_explore("masked")
+    print(f"on Xh3edf, the task suspending itself, masked: {states} states, {ends} ends, "
+          "all kept")
+    states, ends = xh3_explore("unmasked")
+    print(f"on Xh3edf, the same unmasked: {states} states, {ends} ends, all kept")
+    for variant, what in (("norel", "no release of its slot on a pending signal"),
+                          ("both", "its slot released whether a signal was pending or not"),
+                          ("dropped",
+                           "a unit dropping a release written to an active slot")):
+        try:
+            xh3_explore(variant)
+            print(f"FAILED: not caught: on Xh3edf, {what}")
+            failed = True
+        except Fault as fault:
+            print(f"caught: on Xh3edf, {what}: {fault}")
     sys.exit(1 if failed else 0)
 
 

@@ -12,6 +12,7 @@
 **     which it names XH3EDF_EDF*, with XH3EDF_SLOTS, the unit's slots, its flags
 **     XH3EDF_CFG_PERIODIC, XH3EDF_CTRL_ENABLE and XH3EDF_CTRL_TIES, and
 **     XH3EDF_TICK_CYCLES, the core's cycles in a tick;
+**   _OSXh3edfCore(): the core that runs, mhartid, which DEBUG_MODE checks;
 ** and the three functions declared below.
 */
 #ifndef ESCAPEMENT_XH3EDF_H

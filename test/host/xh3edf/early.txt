@@ -1,0 +1,18 @@
+# Copyright (c) 2026 Bertrand Hurst. Part of Escapement, distributed under the terms of
+# LICENSE at the root of this repository.
+#
+# EDFREL written with the unit disabled and its time stopped at 0, as a signal that a
+# kernel's start lets the application send before the time runs: the slot is released at
+# once, its deadline counted from 0, and the unit raises its line though disabled. The
+# enable changes nothing to it.
+w EDFSEL 2
+w EDFDL 50
+w EDFREL 2
+r EDFCFG 0x6           # ready, active, before the enable
+i 0 0                  # the line raised, the unit disabled
+w EDFCTRL 3
+i 0 0
+r EDFNEXT 2
+r EDFABS 50
+w EDFDONE 0
+r EDFCFG 0

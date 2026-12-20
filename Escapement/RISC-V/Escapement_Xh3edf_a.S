@@ -13,11 +13,12 @@
 ** preempts the task at depth d: the handler, entered at that level, claims the slot
 ** (EDFNEXT), which pushes it on the unit's stack, and calls its task interrupts on, at
 ** the level of line d, so that only line d + 1 and the devices, at 8 to 15, preempt it.
-** A task never returns: it ends with OSEndTask, which calls _OSXh3edfEndTask interrupts
-** off. That takes the stack back to the registers the handler pushed once its first
-** claim succeeded, ends the task on top (EDFDONE) and claims again. A line below
-** XH3EDF_IRQ_BASE is a device's, called through _OSIOHandler (Escapement_RISCV.c) with
-** preemption on, as Escapement_RISCV_a.S does.
+** A task never returns: it ends with OSEndTask, or OSSuspendSynchronousTask for an
+** event-driven one, which call _OSXh3edfEndTask interrupts off. That takes the stack
+** back to the registers the handler pushed once its first claim succeeded, ends the task
+** on top (EDFDONE) and claims again. A line below XH3EDF_IRQ_BASE is a device's, called
+** through _OSIOHandler (Escapement_RISCV.c) with preemption on, as Escapement_RISCV_a.S
+** does.
 **
 ** Unlike Escapement_RISCV_a.S, the handler leaves meicontext.clearts alone: the overruns
 ** come on the core's timer interrupt (mip.MTIP), which must preempt the tasks, and the
@@ -168,10 +169,10 @@ ExternalRun:
     csrsi mstatus, 8
     jr   t1
 
-/* _OSXh3edfEndTask: Called by OSEndTask interrupts off, from the task on top: the stack
-** taken back to where the handler pushed the registers kept, the task ended, and the next
-** claimed. With none left, the registers kept and the base go back, and the handler
-** looks for another line. */
+/* _OSXh3edfEndTask: Called by OSEndTask or OSSuspendSynchronousTask interrupts off, from
+** the task on top: the stack taken back to where the handler pushed the registers kept,
+** the task ended, and the next claimed. With none left, the registers kept and the base
+** go back, and the handler looks for another line. */
 .section .text._OSXh3edfEndTask, "ax"
 _OSXh3edfEndTask:
     la   a2, _OSStackBasePointer
@@ -224,7 +225,8 @@ ExceptionHandler:
 1:  j    1b
 
 /* _OSTaskReturned: Where a task that returns goes, its ra set so by the handler: a task
-** ends with OSEndTask, and returning is an application's fault, made an exception. */
+** ends with OSEndTask or OSSuspendSynchronousTask, and returning is an application's
+** fault, made an exception. */
 _OSTaskReturned:
     unimp
 

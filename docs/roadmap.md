@@ -564,6 +564,19 @@ The items done are kept below, under Done.
 
 ### Issues closed
 
+- **Event-driven tasks, queues and buffers for the kernel on Xh3edf (#207, one of its
+  pull requests), 2026-12-20.** `OSCreateSynchronousTask` gives an event-driven task a
+  slot of the unit, which `OSScheduleSuspendedTask` releases by writing `EDFREL`: the
+  unit gives it the server's deadline, the later of the time and the last deadline
+  given, plus its workload. The FIFO queues and the slot buffers are the hard kernel's
+  code, copied byte for byte (`tools/check_shared.py`). On 2026-12-19, of 382 mutants of
+  the kernel, the host test and `differential.py` killed 344, 28 declared equivalent.
+  `make ARCH=riscv KERNEL=XH3EDF` builds the fourteen examples the hard kernel builds
+  there, `LiveTasksPico2` aside. Thirteen of them ran on escapement-core's simulated
+  SoC, all but `TaskWrapPico2`, and passed their checks: no deadline missed, and no
+  fault but the one `StackGuardPico2` makes on purpose (`docs/riscv.md`, "The kernel on
+  Xh3edf").
+
 - **The kernel on Xh3edf ported to escapement-core's Hazard3 (#207, one of its pull
   requests), 2026-12-19.** `make ARCH=riscv KERNEL=XH3EDF` builds it with
   `Escapement/RISC-V/Escapement_Xh3edf_a.S`, a handler derived from escapement-core's

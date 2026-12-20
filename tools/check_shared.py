@@ -4,7 +4,7 @@
 #
 """Check that the code the kernels and the ports share has not drifted apart (#161).
 
-The three kernels share their FIFO queues and slot-buffer code, the RP2040 and RP2350
+The four kernels share their FIFO queues and slot-buffer code, the RP2040 and RP2350
 ports the logic of their timer, its trace and its measure of the cost, of their timer
 events, UART and sleep gate, the STM32U5 that of the RP2350's timer events and UART, and
 the STM32U3 much of the STM32U5's port. A fix to one goes to the others (CLAUDE.md,
@@ -30,7 +30,7 @@ import re
 import sys
 
 KERNELS = ('Escapement/EscapementHard.c', 'Escapement/EscapementSoft.c',
-           'Escapement/EscapementHardPA.c')
+           'Escapement/EscapementHardPA.c', 'Escapement/EscapementHardXh3edf.c')
 KERNEL_START = '/* WAITFREE FIFO QUEUE IMPLEMENTATION THAT IS USED INTERNALLY */'
 EVENT_FIFO = ('/* ARRAY-BASED DEFINITION OF A WAITFREE FIFO QUEUE USED TO STORE EVENT-DRIVEN '
               'TASKS */', '/* FUNCTIONS FOR EVENT-DRIVEN TASKS */')
@@ -212,7 +212,7 @@ def self_test():
     if check(files.__getitem__):
         fail('the tree itself fails the check: run it without --self-test')
     caught = 0
-    # The kernels: the first return statement of each shared part, in each of the last two.
+    # The kernels: the first return statement of each shared part, in each of the last three.
     for k in KERNELS[1:]:
         t = files[k]
         for start, what in ((KERNEL_START, 'the shared end'),
