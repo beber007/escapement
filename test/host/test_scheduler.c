@@ -1227,6 +1227,35 @@ static void TestPriority(void)
   Check("  it runs after them", NbRun >= 3 && memcmp(RunOrder, "ATE", 3) == 0);
 }
 
+/* TestTies: Under DM, of two tasks of one deadline, periodic or event-driven, the one
+** created first has the higher priority (GetTaskPriority, a task created later ranked
+** after those of its deadline): a periodic task, an event-driven task signalled before
+** the timer starts and a second periodic task, all of one deadline and released at
+** time 0, run in the order of their creation. tools/speed_reference.py orders such a
+** tie the same way for the slack of DM_SLACK, and the soft kernel's admission of an
+** optional instance counts the event-driven tasks of higher priority only (#194). Under
+** EDF, and the power-aware kernel's EDF*, the order of equal deadlines is another rule's,
+** which this mode leaves out. */
+static void TestTies(void)
+{
+  #if SCHEDULER_REAL_TIME_MODE == DEADLINE_MONOTONIC_SCHEDULING
+     void *event = OSCreateEventDescriptor();
+     CREATE_TASK(OrderedTask, 100, (void *)'A');
+     CREATE_SYNCHRONOUS_TASK(OrderedEventTask, 100, event, (void *)'E');
+     CREATE_TASK(OrderedTask, 100, (void *)'B');
+
+     StartKernel(StartEvents, event);
+     RunFor(1);
+
+     printf("\ntasks of one deadline, under DM\n\n");
+     printf("  ran first: %.3s\n", RunOrder);
+     Check("  in the order of their creation",
+           NbRun >= 3 && memcmp(RunOrder, "AEB", 3) == 0);
+  #else
+     printf("\ntasks of one deadline: a mode of DM\n");
+  #endif
+}
+
 /* EVENT-DRIVEN TASKS ------------------------------------------------------------------ */
 /* Four event-driven tasks, each woken a different way, share the processor with three
 ** periodic tasks. The workloads keep the event-driven load at about 60 %, since under EDF
@@ -5644,6 +5673,8 @@ int main(int argc, char *argv[])
      TestWrapInside();
   else if (argc > 1 && strcmp(argv[1], "priority") == 0)
      TestPriority();
+  else if (argc > 1 && strcmp(argv[1], "ties") == 0)
+     TestTies();
   else if (argc > 1 && strcmp(argv[1], "create") == 0)
      TestCreate();
   else if (argc > 1 && strcmp(argv[1], "suspend") == 0)

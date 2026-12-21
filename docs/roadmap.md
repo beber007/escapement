@@ -564,6 +564,15 @@ The items done are kept below, under Done.
 
 ### Issues closed
 
+- **The ties of the deadline-monotonic priorities, tested (#194), 2026-12-20.** Of two
+  tasks of one deadline, the one created first has the higher priority under DM; the
+  slack of DM_SLACK and the soft kernel's admission of an optional instance read that
+  order. Of the six mutants that rank the tie the other way, only power-aware 78 was
+  killed, by `differential.py` under DM_SLACK on 2026-12-11; the other five survived,
+  declared equivalent. The host's mode `ties` kills all six, in the hard, the soft and
+  the power-aware kernels, and the five declarations left were taken out (`method.md`,
+  "2026-12-20: the ties of the deadline-monotonic priorities").
+
 - **Event-driven tasks, queues and buffers for the kernel on Xh3edf (#207, one of its
   pull requests), 2026-12-20.** `OSCreateSynchronousTask` gives an event-driven task a
   slot of the unit, which `OSScheduleSuspendedTask` releases by writing `EDFREL`: the
