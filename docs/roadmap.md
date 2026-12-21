@@ -568,6 +568,22 @@ The items done are kept below, under Done.
 
 ### Issues closed
 
+- **cppcheck reads deadline-monotonic scheduling and each power algorithm on Arm too
+  (#229), 2026-12-22.** On Arm, cppcheck kept `SCHEDULER_REAL_TIME_MODE` and
+  `POWER_MANAGEMENT` at their defaults, EDF and OTE: no pass read, in a configuration a
+  build makes, the blocks of deadline-monotonic scheduling, nor those of the power-aware
+  kernel's other algorithms. `tools/cppcheck.sh` now adds, on each of the four ports, a
+  pass a kernel under deadline-monotonic scheduling, and on the RP2040, the RP2350 and
+  the STM32U3, a pass of the power-aware kernel under each of `NONE`, `DRA`, `DR_OTE`
+  and `DM_SLACK`. An out-of-bounds write was planted in a block of deadline-monotonic
+  scheduling of each of the three kernels, then in a block of each of the four
+  algorithms: on every port that builds the kernel, the pass of its configuration found
+  it (the STM32U5 has no power-aware kernel). A first version took `--force`, under
+  which cppcheck reports no `#error`: with an algorithm renamed in the kernel alone, its
+  pass found nothing and said so. Without it, that pass fails. The new passes found
+  nothing in the code. The script goes from 14 passes to 37, and its CPU time on home
+  from 318 s to 347 s (`user` of `time`, under `taskpolicy -b`, 2026-12-22).
+
 - **The bench's tools refuse an image of `KERNEL=XH3EDF` (#222), 2026-12-22.** `make
   ARCH=riscv KERNEL=XH3EDF` writes into `build-riscv/` under the names of the Pico 2's
   Hazard3 images, and the tools would have loaded such an image on the Pico 2, which has
@@ -618,10 +634,9 @@ The items done are kept below, under Done.
   deadline-monotonic scheduling. An out-of-bounds write planted in the soft kernel's
   code, then in a block of deadline-monotonic scheduling of the hard and of the soft
   kernel, passed the old pass and failed the new one of its configuration. On Arm,
-  deadline-monotonic scheduling is read by no pass, nor the power-aware kernel's
-  algorithms but OTE: cppcheck keeps `SCHEDULER_REAL_TIME_MODE` and `POWER_MANAGEMENT`
-  at the values given them (#229). The new passes found nothing in the code; the whole
-  script took 51 s on home.
+  deadline-monotonic scheduling and the power-aware kernel's algorithms but OTE were
+  read by no pass until #229 (above). The new passes found nothing in the code; the
+  whole script took 51 s on home.
 
 - **Each self-test of the tools stops its step when it fails (#220), 2026-12-20.**
   `build.yml`'s step "Self-tests of the tools" ran `response_times.py --self-test &&
