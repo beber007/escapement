@@ -286,9 +286,10 @@ class Pico2(Pico):
     openocd = os.environ.get("OPENOCD", "openocd")
 
     def __init__(self, elf):
-        super().__init__(elf)
         sys.path.insert(0, os.path.join(ROOT, "tools"))
         import pico2_check
+        pico2_check.refuse_xh3edf(elf)      # before the probe, before any run (#222)
+        super().__init__(elf)
         self.check = pico2_check
         self.core = pico2_check.core_of(elf)
 

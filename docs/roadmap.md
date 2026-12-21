@@ -568,6 +568,17 @@ The items done are kept below, under Done.
 
 ### Issues closed
 
+- **The bench's tools refuse an image of `KERNEL=XH3EDF` (#222), 2026-12-22.** `make
+  ARCH=riscv KERNEL=XH3EDF` writes into `build-riscv/` under the names of the Pico 2's
+  Hazard3 images, and the tools would have loaded such an image on the Pico 2, which has
+  no Xh3edf: the kernel traps there at its first access to the unit, read as a failure
+  of the board. `tools/pico2_check.py` now refuses an ELF of RISC-V holding
+  `_OSXh3edfOverrun`, and `pico2_uart.py`, `pico2_latency.py`, `pico2_soak.py` and
+  `soak.py pico2` call the same check, each before it touches the board. Checked on
+  2026-12-22 without a board, a script in OpenOCD's place: the five refuse such an image
+  without a call to it, and the check passes images of `ARCH=riscv` and of the
+  Cortex-M33.
+
 - **The compiled order's mutants are planted in a `LIVE=4` build too (#221),
   2026-12-21.** `tools/check_order_mutants.sh` unset `LIVE` and planted its mutants in
   builds without the hard kernel's pool of live tasks, whose code changes
