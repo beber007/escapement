@@ -564,6 +564,17 @@ The items done are kept below, under Done.
 
 ### Issues closed
 
+- **A release's tag checked against `Escapement.h` (#202), 2026-12-20.** `release.yml`
+  named the files of a release after its tag alone. On a tag set on a commit whose
+  `release.yml` has the step, from this change on `main`, it runs
+  `tools/check_release.sh` first: a tag `vX.Y.Z` builds nothing unless
+  `ESCAPEMENT_RELEASE` is "X.Y.Z" and agrees with the three numbers above it; a
+  candidate's tag may differ from the header's number, said beside it, as
+  `v0.2.0-rc1`'s source carried "0.1.0", but the header's four lines must agree. GitHub
+  runs the `release.yml` of the commit tagged: `release/0.2`'s has no such step. Its
+  `--self-test`, in `build.yml`'s job `tools`, checks each case on headers it makes,
+  and the header of the tree.
+
 - **The ties of the deadline-monotonic priorities, tested (#194), 2026-12-20.** Of two
   tasks of one deadline, the one created first has the higher priority under DM; the
   slack of DM_SLACK and the soft kernel's admission of an optional instance read that
