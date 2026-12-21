@@ -8,16 +8,20 @@
 # cppcheck explores the configurations of the #ifdef it meets (hard, soft or power-aware
 # kernel, Cortex-M0+ or M33), but a macro given a value keeps it:
 # SCHEDULER_REAL_TIME_MODE the EDF of Escapement_Config.h, POWER_MANAGEMENT the OTE of
-# EscapementHardPA.h. Deadline-monotonic scheduling is read on the Hazard3 cores alone,
-# and the power-aware kernel's other algorithms nowhere (#229). With a -D cppcheck reads
-# the one configuration the -D options set, and no other (#211): the Pico 2's Hazard3
-# cores, through the RISC-V layer with the files make ARCH=riscv builds (issue #77),
-# take a pass a configuration: the hard and the soft kernels, each under EDF and under
-# deadline-monotonic scheduling; then LIVE=4's pool and LiveTasksPico2, and the kernel
-# on Xh3edf, make ARCH=riscv KERNEL=XH3EDF's (#207), then with its pool, KERNEL=XH3EDF
-# LIVE=4's, and LiveTasksPico2. SoakFirmPico2's SOAK_FIRM is read on Arm alone, a defect
-# planted in it found there (2026-12-21). The kernel on Xh3edf is checked with the host
-# test too, on its model of the unit.
+# EscapementHardPA.h. A defect planted in a block of DR_OTE alone, or of
+# deadline-monotonic scheduling of each kernel, was not found so (2026-12-21). Each port
+# therefore takes a pass a kernel under deadline-monotonic scheduling, and each port of
+# the power-aware kernel a pass for each of its other algorithms, NONE, DRA, DR_OTE and
+# DM_SLACK (#229). With a -D cppcheck reads the one configuration the -D options set,
+# and no other (#211): so these passes read no block of the execution times, of the
+# trace or of the soak test's SOAK_FIRM, which the passes under EDF and OTE do. The Pico
+# 2's Hazard3 cores are read the same way, through the RISC-V layer with the files make
+# ARCH=riscv builds (issue #77), a pass a configuration: the hard and the soft kernels,
+# each under EDF and under deadline-monotonic scheduling; then LIVE=4's pool and
+# LiveTasksPico2, and the kernel on Xh3edf, make ARCH=riscv KERNEL=XH3EDF's (#207), then
+# with its pool, KERNEL=XH3EDF LIVE=4's, and LiveTasksPico2. SoakFirmPico2's SOAK_FIRM
+# is read on Arm alone, a defect planted in it found there (2026-12-21). The kernel on
+# Xh3edf is checked with the host test too, on its model of the unit.
 #
 # The level is warning, portability and performance: what may be a defect. At the style
 # level cppcheck reports mostly pointers that could be const, and a few false positives
@@ -31,18 +35,63 @@ cd "$(dirname "$0")/.."
 
 K=Escapement
 M=$K/CORTEX-Mx
+arm() {   # arm LABEL OPTIONS PORT_DIR EXAMPLE_DIR SOURCES...
+    label=$1 options=$2 port=$3 example=$4
+    shift 4
+    echo "== $port$label"
+    # shellcheck disable=SC2086  # the options, one word each
+    cppcheck --quiet --error-exitcode=1 --inline-suppr --std=c99 -U__riscv $options \
+        --enable=warning,portability,performance --platform=arm32-wchar_t4 \
+        -I "$example" -I "$port" -I "$M" -I "$K" "$@"
+}
 check() {   # check PORT_DIR EXAMPLE_DIR SOURCES...
     port=$1 example=$2
     shift 2
-    echo "== $port"
-    cppcheck --quiet --error-exitcode=1 --inline-suppr --std=c99 -U__riscv \
-        --enable=warning,portability,performance --platform=arm32-wchar_t4 \
-        -I "$example" -I "$port" -I "$M" -I "$K" \
+    arm "" "" "$port" "$example" \
         "$K/EscapementHard.c" "$K/EscapementSoft.c" "$K/EscapementHardPA.c" \
         "$K/Escapement_Port.c" "$M"/*.c "$port"/*.c "$@"
 }
+# Not with --force, under which cppcheck reads the other configurations too but reports
+# no #error: a value the kernels do not define, which their headers refuse (#92), would
+# leave a pass with no finding and nothing read of what it is for.
+dm() {   # dm PORT_DIR EXAMPLE_DIR KERNELS...: under deadline-monotonic scheduling
+    port=$1 example=$2
+    shift 2
+    for kernel in "$@"; do
+        # The examples built under EDF alone are left out.
+        examples=""
+        for e in "$example"/*.c; do
+            case $e in
+                */BenchAdmission*|*/LiveTasks*) ;;
+                *) examples="$examples $e" ;;
+            esac
+        done
+        version=-DESCAPEMENT_VERSION_$kernel
+        [ "$kernel" = HARD ] && version=   # Escapement_Config.h's default
+        # shellcheck disable=SC2086  # one file per example
+        arm ", $kernel, deadline-monotonic" \
+            "$version -DSCHEDULER_REAL_TIME_MODE=DEADLINE_MONOTONIC_SCHEDULING" \
+            "$port" "$example" \
+            "$K/EscapementHard.c" "$K/EscapementSoft.c" "$K/EscapementHardPA.c" \
+            "$K/Escapement_Port.c" "$M"/*.c "$port"/*.c $examples
+    done
+}
+# The power-aware kernel's algorithms but OTE, EscapementHardPA.h's default: the kernel
+# and its port alone, the examples reading none of them.
+power() {   # power PORT_DIR EXAMPLE_DIR
+    port=$1 example=$2
+    for p in NONE DRA DR_OTE DM_SLACK; do
+        arm ", POWER=$p" "-DESCAPEMENT_VERSION_HARD_PA -DPOWER_MANAGEMENT=$p" \
+            "$port" "$example" "$K/EscapementHardPA.c" "$K/Escapement_Port.c" \
+            "$M"/*.c "$port"/*.c
+    done
+}
 check "$M/RP2040" "$M/RP2040/Examples/pico" "$M/RP2040/Examples/pico"/*.c
+dm "$M/RP2040" "$M/RP2040/Examples/pico" HARD SOFT HARD_PA
+power "$M/RP2040" "$M/RP2040/Examples/pico"
 check "$M/RP2350" "$M/RP2350/Examples/pico2" "$M/RP2350/Examples/pico2"/*.c
+dm "$M/RP2350" "$M/RP2350/Examples/pico2" HARD SOFT HARD_PA
+power "$M/RP2350" "$M/RP2350/Examples/pico2"
 R=$K/RISC-V
 P2=$M/RP2350
 # -D__riscv fixes the configuration: cppcheck then reads each #if as the -D options
@@ -107,8 +156,11 @@ cppcheck --quiet --error-exitcode=1 --inline-suppr --std=c99 -D__riscv \
     "$P2/Examples/pico2/LiveTasksPico2.c"
 check "$M/STM32U5" "$M/STM32U5/Examples/uno-q" \
     "$M/STM32U5/Examples/uno-q"/*.c
+dm "$M/STM32U5" "$M/STM32U5/Examples/uno-q" HARD SOFT
 check "$M/STM32U3" "$M/STM32U3/Examples/nucleo-u385" \
     "$M/STM32U3/Examples/nucleo-u385"/*.c
+dm "$M/STM32U3" "$M/STM32U3/Examples/nucleo-u385" HARD SOFT HARD_PA
+power "$M/STM32U3" "$M/STM32U3/Examples/nucleo-u385"
 echo "== host test"
 cppcheck --quiet --error-exitcode=1 --inline-suppr --std=c99 \
     --enable=warning,portability,performance \
