@@ -138,7 +138,7 @@ run: $(BUILDS:%=$(BUILD)/test_scheduler_%) $(IPC:%=$(BUILD)/test_ipc_%) \
 	@for b in $(BUILDS); do \
 	   echo; echo "=== $$b"; \
 	   ./$(BUILD)/test_scheduler_$$b && ./$(BUILD)/test_scheduler_$$b create && \
-	   ./$(BUILD)/test_scheduler_$$b priority && \
+	   ./$(BUILD)/test_scheduler_$$b priority && ./$(BUILD)/test_scheduler_$$b ties && \
 	   ./$(BUILD)/test_scheduler_$$b wrap && ./$(BUILD)/test_scheduler_$$b wrapsim && \
 	   ./$(BUILD)/test_scheduler_$$b wrapinside && \
 	   ./$(BUILD)/test_scheduler_$$b wrapevents && \

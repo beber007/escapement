@@ -240,7 +240,7 @@ wrong with confidence. So the record must show how each conclusion was reached.
 | The host test runs a task as the target does. Taken for granted since the host test was written, and by the assistant again on 2026-10-12 for the overruns | A set of (m,k)-firm tasks that overran, drawn by `differential.py` in the review of the overrun handling (2026-10-12). The soft kernel saw an optional instance that had run for 300 ticks still in state INIT, and dropped it while it ran | The target's context switch sets STATE_RUNNING on a task it starts (`Escapement_CortexMx_a.S`). The host called the task's code and never set it. So every test of STATE_RUNNING in the soft kernel took another path on the host than on the target. test/host's Dispatch() now sets it. No earlier result changed: the difference matters only to an instance preempted or late. The same review found two more ways a fault got through: no set that overran held (m,k)-firm tasks, and a task lost from the ready queue looked, in an overload, like one whose releases are skipped (CheckQueues) |
 | Three mutants of the power-aware kernel's timer handler are equivalent: each brings DRA's simulation up to date more often, at the same instant (2026-10-10) | The reviews of #102, then the host tests `simorder`, `simorderevent` and the modes of `suspend` that turn the handler's loop (2026-11-29, #108) | The instant is the same within one turn of the handler's loop only. The handler made one update at most in a pass, so a second turn chose the speed on a simulation behind by that turn. And when the head of the ready queue did not change, the handler brought the simulation up to date after the insertion. A task past its WCET runs on, and the time since the last update belonged to a zombie behind it. The new instance sorted ahead of the zombie and was charged that time: it entered with 20 of its 60 ticks. The handler now brings the simulation up to date before each insertion. The three mutants went with the flag |
 | A signalled task that waits for its previous deadline, or its period under DM, through the arrival queue, is released in the same pass at the same instant, with the same deadline or work: three mutants marked as equivalent (2026-10-06 and 10) | A reading of the declarations that rest on a tie (2026-12-06) | The handler releases it in a second turn of its loop, which reads the time again. The host's clock stands still there; the target's does not. Under EDF the deadline counts from the second read, and in the power-aware kernel under DM the work is rounded twice. The three declarations were removed. `TestSuspend` and `TestSuspendAlone` now check the deadline under EDF, which kills the two of the hard and the soft kernel |
-| Power-aware 78, `>=` in place of `>` in `GetTaskPriority`, is equivalent: two equal deadlines ordered the other way, still in one total order (declared by 2026-10-10, read again on 2026-12-06) | The mutants of `v0.2.0-rc1`, 2026-12-11: `tools/differential.py pa_dmslack_u3`, the overrunning set 85 of seed 1 | Under DM_SLACK, the task the tie puts first may take a slack that the reference, ordering the tie by creation, does not give it. The declaration was taken out. Its twins power-aware 81 and soft 95 and 98 rest on the same argument; the hard kernel's take no slack and admit nothing (#194) |
+| Power-aware 78, `>=` in place of `>` in `GetTaskPriority`, is equivalent: two equal deadlines ordered the other way, still in one total order (declared by 2026-10-10, read again on 2026-12-06) | The mutants of `v0.2.0-rc1`, 2026-12-11: `tools/differential.py pa_dmslack_u3`, the overrunning set 85 of seed 1 | Under DM_SLACK, the task the tie puts first may take a slack that the reference, ordering the tie by creation, does not give it. The declaration was taken out. Its twins power-aware 81 and soft 95 and 98 rest on the same argument; the hard kernel's take no slack and admit nothing (#194). On 2026-12-20 the host's mode `ties` killed 78, its twins and the hard kernel's, and the five declarations left were taken out |
 
 One more mistake was of another kind. An early rebranding pass deleted a comment
 terminator in 32 files. The first attempt to repair them corrupted 57 healthy ones. It
@@ -2059,3 +2059,27 @@ The other 10 survive on the hard kernel too, and are settled as there:
   slot being read: the models and the litmus tests catch them, `mutants.py` does not.
 - The queue's helpers finding their work done (183, 185, 221, 223), which two nested
   interrupts reach: `test/model/fifo.py` explores them, the host does not make them.
+
+### 2026-12-20: the ties of the deadline-monotonic priorities (#194)
+
+Under DM, `GetTaskPriority` ranks a task created later after those of its deadline: of
+two tasks of one deadline, the one created first has the higher priority. The host's
+check of the order, "tasks released together run in priority order", compares the
+priorities the kernel gave, and could not see a tie ranked the other way. Six mutants
+did so, `>=` in place of `>` in that function, for periodic and for event-driven tasks:
+hard 144 and 147 (136 and 139 on 2026-12-06, above), soft 95 and 98, power-aware 78 and
+81, the numbers of `mutants.py --list` on `main` at 741a7e5. All but 78 were declared
+equivalent, "a tie the algorithm leaves open". The tie is no longer open:
+`tools/speed_reference.py` gives the slack of DM_SLACK by the order of creation, and the
+soft kernel admits an optional instance counting the event-driven tasks of higher
+priority only (`IsTaskSchedulable`). The hard kernel takes no slack and admits nothing;
+there the tie only orders two tasks released together, and the mode makes the order of
+creation the rule for all three kernels.
+
+The host's mode `ties`, in each build under DM, creates a periodic task, an event-driven
+task signalled before the timer starts, and a second periodic task, all of deadline 100,
+released at time 0. They must run in the order of their creation, `AEB`. Each of the six
+mutants, made by hand in its kernel, fails it: those of the periodic tasks give `EBA`,
+those of the event-driven tasks `ABE`, under `hard_dm`, `soft_dm`, `pa_dm` and
+`pa_dmslack` (2026-12-20). The five declarations were taken out: the hard and the soft
+kernels keep 46 and 90 declarations, the power-aware kernel 96.
