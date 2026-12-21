@@ -564,6 +564,15 @@ The items done are kept below, under Done.
 
 ### Issues closed
 
+- **Each self-test of the tools stops its step when it fails (#220), 2026-12-20.**
+  `build.yml`'s step "Self-tests of the tools" ran `response_times.py --self-test &&
+  soak.py --self-test` on its first line, under `bash -e`: a failure on the left of `&&`
+  does not stop the step, which took the status of its last line. Each runs on a line of
+  its own now; with the first replaced by `false`, the step went on and passed before,
+  and fails after. Both self-tests pass on `main` (2026-12-20). Elsewhere in the
+  workflows a `&&` before a run's last line ends inside a subshell, whose status stops
+  the step (`build.yml`'s runs of Renode on the NUCLEO-U385, `release.yml`'s checksums).
+
 - **Tasks created while the kernel on Xh3edf runs (#207, one of its pull requests),
   2026-12-20.** `make ARCH=riscv KERNEL=XH3EDF LIVE=4` gives the kernel on Xh3edf the
   hard kernel's pool of four, in the unit's last slots. `OSCreateTaskLive` arms the
