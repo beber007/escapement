@@ -42,6 +42,10 @@ boot), finds its
 IMAGE_DEF in SRAM and switches both cores to RISC-V; core 1 waits in the bootrom for
 OSLaunchCore1, as on the Cortex-M33. Its Results are read through core 0's RISC-V debug,
 without stopping it.
+An image of the kernel on Xh3edf (make ARCH=riscv KERNEL=XH3EDF), which the same
+build-riscv/ takes under the same names, is refused before the board is touched: it is
+for escapement-core's Hazard3, the RP2350 having no Xh3edf (#222). pico2_uart.py,
+pico2_latency.py, pico2_soak.py and soak.py pico2 refuse it too, by refuse_xh3edf().
 
 Needs the GNU Arm binutils and an OpenOCD that knows the RP2350 (Raspberry Pi's fork, in
 $OPENOCD), and a CMSIS-DAP probe: PROBE=name picks one of the bench's (tools/probe.sh).
@@ -92,6 +96,28 @@ def is_riscv(elf):
     with open(elf, "rb") as f:
         header = f.read(20)
     return int.from_bytes(header[18:20], "little") == 243
+
+
+def is_xh3edf(elf):
+    """An image of the kernel on Xh3edf (make ARCH=riscv KERNEL=XH3EDF), by its
+    _OSXh3edfOverrun: built into build-riscv/ under the names of the Pico 2's Hazard3
+    images, it is for escapement-core's Hazard3. The RP2350 has no Xh3edf: an access to
+    its registers is an illegal instruction there (#222)."""
+    if not is_riscv(elf):
+        return False
+    out = subprocess.run(["arm-none-eabi-nm", elf], capture_output=True, text=True,
+                         check=True).stdout
+    return any(line.split()[-1:] == ["_OSXh3edfOverrun"] for line in out.splitlines())
+
+
+def refuse_xh3edf(elf):
+    """Exit rather than load such an image on the Pico 2, where the kernel would trap at
+    its first access to the unit and read as a failure of the board."""
+    if is_xh3edf(elf):
+        sys.exit(f"{elf}: an image of KERNEL=XH3EDF, for escapement-core's Hazard3; "
+                 "the RP2350 has no Xh3edf. For the Pico 2, build it with the "
+                 "same make command, without KERNEL=XH3EDF; for escapement-core's "
+                 "SoC, see docs/riscv.md, \"The kernel on Xh3edf\".")
 
 
 def core_of(elf):
@@ -152,6 +178,7 @@ def build_seed(directory):
 
 def load(elf, seed):
     """Load elf after the seed; with no seed, write it into the flash and boot it."""
+    refuse_xh3edf(elf)
     if is_riscv(elf):
         # The image before, on the Hazard3, leaves the Cortex-M33 unexamined, and "reset
         # halt" fails on it: the rescue reset gives it back first (2026-11-05).
@@ -415,6 +442,8 @@ def main():
                if not os.path.exists(os.path.join(build, t[0] + ".elf"))]
     if missing:
         sys.exit(f"not in {build}: {', '.join(missing)}")
+    for name, *_ in tests:
+        refuse_xh3edf(os.path.join(build, name + ".elf"))
     openocd(["rescue_reset"])
     with tempfile.TemporaryDirectory() as directory:
         seed = None if args.flash else build_seed(directory)

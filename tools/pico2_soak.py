@@ -52,6 +52,7 @@ def main():
     parser.add_argument("--minutes", type=int, default=40)
     args = parser.parse_args()
     elf = os.path.join(args.build, "SoakPico2.elf")
+    p.refuse_xh3edf(elf)
 
     print(f"SoakPico2 {elf}, {args.minutes} readings every {INTERVAL} s", flush=True)
     p.openocd(["rescue_reset"])

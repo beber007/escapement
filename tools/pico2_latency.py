@@ -30,6 +30,8 @@ def main():
     parser.add_argument("--seconds", type=int, default=15)
     args = parser.parse_args()
     for elf in args.elf:
+        p.refuse_xh3edf(elf)
+    for elf in args.elf:
         p.openocd(["rescue_reset"])
         with tempfile.TemporaryDirectory() as directory:
             p.load(elf, None if p.is_riscv(elf) else p.build_seed(directory))

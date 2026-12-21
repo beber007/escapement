@@ -200,14 +200,17 @@ def main():
     args = parser.parse_args()
 
     failed = 0
+    build = args.build or (p.EXAMPLES + "-flash" if args.flash else p.EXAMPLES)
+    tests = [(name, test) for name, test in [("UARTEchoPico2", echo),
+                                             ("UARTSendersPico2", senders)]
+             if not args.only or test.__name__ in args.only]
+    for name, _ in tests:
+        p.refuse_xh3edf(os.path.join(build, name + ".elf"))
     p.openocd(["rescue_reset"])
     port = Port(args.tty or probe_tty())
     with tempfile.TemporaryDirectory() as directory:
         seed = None if args.flash else p.build_seed(directory)
-        build = args.build or (p.EXAMPLES + "-flash" if args.flash else p.EXAMPLES)
-        for name, test in [("UARTEchoPico2", echo), ("UARTSendersPico2", senders)]:
-            if args.only and test.__name__ not in args.only:
-                continue
+        for name, test in tests:
             checks = test(build, port, seed)
             ok = all(passed for passed, _ in checks)
             failed += not ok
