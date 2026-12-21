@@ -34,10 +34,10 @@
 ** inside the handler, one stack for all. What the unit does and what this kernel does
 ** differently from EscapementHard.c is in docs/api.md ("On escapement-core's Hazard3").
 **
-** This version holds the periodic and the event-driven tasks, their overruns, the FIFO
-** queues and the slot buffers, the start and the idle loop. The tasks created while the
-** kernel runs come later (#207) and stop its compilation. The queues and the buffers,
-** and the event-driven tasks' queue, are EscapementHard.c's, byte for byte
+** This version holds the periodic and the event-driven tasks, the tasks created and
+** deleted while the kernel runs, their overruns, the FIFO queues and the slot buffers,
+** the start and the idle loop. The queues and the buffers, and the event-driven tasks'
+** queue, are EscapementHard.c's, byte for byte
 ** (tools/check_shared.py). What it needs of its port, besides what every kernel needs,
 ** is in EscapementXh3edf.h.
 */
@@ -51,9 +51,6 @@
 #if SCHEDULER_REAL_TIME_MODE != EARLIEST_DEADLINE_FIRST
    #error "SCHEDULER_REAL_TIME_MODE is not a scheduler of this kernel: EDF only"
 #endif
-#ifdef ESCAPEMENT_LIVE_TASKS
-   #error "The kernel on Xh3edf has no live tasks yet (#207)"
-#endif
 #if defined(ESCAPEMENT_MEASURE_WCET) || defined(ESCAPEMENT_TRACE)
    #error "The kernel on Xh3edf measures no execution times and gives no trace"
 #endif
@@ -61,6 +58,16 @@
 ** (EscapementXh3edf.h): a ninth slot would take a device's priority. */
 #if XH3EDF_SLOTS < 1 || XH3EDF_SLOTS > 8
    #error "The kernel on Xh3edf takes 1 to 8 slots"
+#endif
+/* The pool of the tasks created while the kernel runs takes the last slots, the tasks
+** made by OSCreateTask and OSCreateSynchronousTask the FIXED_SLOTS first. */
+#ifdef ESCAPEMENT_LIVE_TASKS
+   #if ESCAPEMENT_LIVE_TASKS < 1 || ESCAPEMENT_LIVE_TASKS > XH3EDF_SLOTS
+      #error "ESCAPEMENT_LIVE_TASKS is not a pool of this kernel, 1 to its slots"
+   #endif
+   #define FIXED_SLOTS (XH3EDF_SLOTS - ESCAPEMENT_LIVE_TASKS)
+#else
+   #define FIXED_SLOTS XH3EDF_SLOTS
 #endif
 /* EDFCTRL holds the cycles of a tick less one in 16 bits. */
 #if XH3EDF_TICK_CYCLES < 1 || XH3EDF_TICK_CYCLES > 65536
@@ -78,7 +85,11 @@
 /* The task of each slot, which the port's handler calls: its code and argument. */
 XH3EDF_TASK _OSXh3edfTasks[XH3EDF_SLOTS];
 
-/* The slots created, filled in order, and what the start writes to each. */
+/* The slots OSCreateTask and OSCreateSynchronousTask made, filled in order, and what
+** EDFPER and EDFDL take: the creations fill them, OSCreateTaskLive for a slot of the
+** pool, an event-driven task's Deadline alone, its workload; the start writes them to
+** the unit, an event-driven task's EDFDL alone, and ArmSlot those of a slot of the
+** pool. */
 static UINT32 Slots = 0;
 static UINT32 Period[XH3EDF_SLOTS];
 static UINT32 Deadline[XH3EDF_SLOTS];
@@ -90,18 +101,24 @@ static BOOL Started = FALSE;
 void *_OSStackBasePointer;
 
 
-/* OSCreateTask: Fills a slot's record; the start writes it to the unit. The unit counts
-** a period in 32 bits and compares times by their difference, so a period is below 2^31
-** ticks: periodCycles is 0, or 1 with any offset. The other bounds are EscapementHard.c's
-** (ValidTiming there). Once the kernel has started, a task cannot be created. */
+/* BadTiming: Whether a period and a deadline are ones the unit cannot count with. It
+** counts a period in 32 bits and compares times by their difference, so a period is
+** below 2^31 ticks: periodCycles is 0, or 1 with any offset. The other bounds are
+** EscapementHard.c's (ValidTiming there). */
+#define BadTiming(periodCycles,periodOffset,deadline) \
+        ((periodCycles) > 1 || (periodOffset) < 0 || (periodOffset) >= 0x40000000 || \
+         (deadline) <= 0 || (deadline) >= 0x40000000 || \
+         ((periodCycles) == 0 && (deadline) > (periodOffset)))
+
+
+/* OSCreateTask: Fills a slot's record; the start writes it to the unit. Once the kernel
+** has started, a task cannot be created. */
 BOOL OSCreateTask(void task(void *), UINT16 periodCycles, INT32 periodOffset,
                   INT32 deadline, void *argument)
 {
-  if (periodCycles > 1 || periodOffset < 0 || periodOffset >= 0x40000000 ||
-      deadline <= 0 || deadline >= 0x40000000 ||
-      (periodCycles == 0 && deadline > periodOffset))
+  if (BadTiming(periodCycles,periodOffset,deadline))
      return FALSE;
-  if (Started || Slots == XH3EDF_SLOTS)
+  if (Started || Slots == FIXED_SLOTS)
      return FALSE;
   _OSXh3edfTasks[Slots].Entry = task;
   _OSXh3edfTasks[Slots].Argument = argument;
@@ -123,7 +140,8 @@ void OSEndTask(void)
 
 
 /* The overruns (EscapementHard.h, "OVERRUNS"): the hook the application gave, the count
-** of all tasks and those of each slot, written by _OSXh3edfOverrun alone. */
+** of all tasks and those of each slot, written by _OSXh3edfOverrun, and set back to 0
+** by OSCreateTaskLive for the slot it hands out, interrupts masked. */
 static UINT8 (*volatile OverrunHook)(void *argument) = NULL;
 static volatile UINT32 TotalOverruns = 0;
 static volatile UINT32 TaskOverruns[XH3EDF_SLOTS];
@@ -149,6 +167,13 @@ UINT32 OSGetTaskOverruns(void)
 } /* end of OSGetTaskOverruns */
 
 
+#ifdef ESCAPEMENT_LIVE_TASKS
+/* The overruns _OSXh3edfOverrun has read and not yet counted, a bit a slot: a hook it
+** calls may create a task of the pool, which must not take one of those slots
+** (SlotEnded). None before the first, .bss's 0. */
+static UINT32 Uncounted;
+#endif
+
 /* _OSXh3edfOverrun: Called by the port's handler of the timer interrupt, interrupts off,
 ** while EDFOVR has a bit set: the slots whose arrival found their instance unfinished.
 ** The unit has already skipped that release. Each bit is cleared before its hook is
@@ -158,18 +183,132 @@ void _OSXh3edfOverrun(void)
   UINT32 bits = _OSXh3edfRead(XH3EDF_EDFOVR) & ((1u << XH3EDF_SLOTS) - 1);
   UINT32 slot;
   _OSXh3edfWrite(XH3EDF_EDFOVR, bits);
+  #ifdef ESCAPEMENT_LIVE_TASKS
+     Uncounted = bits;
+  #endif
   for (slot = 0; bits != 0; slot++, bits >>= 1) {
      UINT8 (*hook)(void *) = OverrunHook;
      if (!(bits & 1))
         continue;
      TotalOverruns += 1;
      TaskOverruns[slot] += 1;
+     #ifdef ESCAPEMENT_LIVE_TASKS
+        Uncounted &= ~(1u << slot);
+     #endif
      if (hook == NULL || hook(_OSXh3edfTasks[slot].Argument) != OS_OVERRUN_CONTINUE) {
         _OSDisableInterrupts();
         while (TRUE);  // the stop, which the host test meets in a child process
      }
   }
 } /* end of _OSXh3edfOverrun */
+
+
+#ifdef ESCAPEMENT_LIVE_TASKS
+/* TASKS CREATED AND DELETED WHILE THE KERNEL RUNS (EscapementHard.h, "LIVE TASKS")
+** The pool is the last ESCAPEMENT_LIVE_TASKS slots, the state of each the task's handle.
+** No handler serves them. A creation arms the slot, its first arrival at the time it
+** reads, and the unit releases it at once. A deletion clears the slot's periodic bit:
+** no arrival comes after it, and the instance under way, ready or running, ends as any
+** (hazard3_edf.v). The slot comes back once that instance has ended, its active bit
+** fallen, which a creation reads, and an overrun the unit set for it before has been
+** counted. That overrun is no longer in EDFOVR by then: the end and the next claim are
+** made masked, and the port's handler unmasks before any code of C, where the core
+** takes the timer's interrupt unless an external one, which unmasks so too, comes first
+** (Escapement_Xh3edf_a.S). It may still be among those _OSXh3edfOverrun has read and
+** not yet counted, when a hook it calls creates a task (Uncounted). The states are
+** changed with interrupts masked, on core 0, whose unit this is. */
+#define LIVE_FREE    0   // Never handed out, or found ended by a creation
+#define LIVE_CREATE  1   // Created before the start or in f; the start arms it after f
+#define LIVE_ARMED   2   // Released: its slot armed
+#define LIVE_DELETED 3   // Its slot disarmed, its last instance perhaps under way
+static UINT8 LiveState[ESCAPEMENT_LIVE_TASKS];
+
+/* ArmSlot: Writes a periodic task's slot of the pool to the unit, its first arrival at
+** the time given, as the start writes the others; the unit releases it once that time
+** has come. Interrupts off: EDFSEL is selected for the four writes. */
+static void ArmSlot(UINT32 slot, UINT32 arrival)
+{
+  _OSXh3edfWrite(XH3EDF_EDFSEL, slot);
+  _OSXh3edfWrite(XH3EDF_EDFPER, Period[slot]);
+  _OSXh3edfWrite(XH3EDF_EDFDL, Deadline[slot]);
+  _OSXh3edfWrite(XH3EDF_EDFARR, arrival);
+  _OSXh3edfWrite(XH3EDF_EDFCFG, XH3EDF_CFG_PERIODIC);
+} /* end of ArmSlot */
+
+/* SlotEnded: Whether a slot of the pool has no instance left, nor an overrun to count.
+** Interrupts off. */
+static BOOL SlotEnded(UINT32 slot)
+{
+  _OSXh3edfWrite(XH3EDF_EDFSEL, slot);
+  return !(_OSXh3edfRead(XH3EDF_EDFCFG) & XH3EDF_CFG_ACTIVE) &&
+         !(Uncounted >> slot & 1);
+} /* end of SlotEnded */
+
+
+/* OSCreateTaskLive: Takes a slot of the pool, a free one or one deleted and ended, and
+** arms it, its first arrival now; before the start or in f, the start arms it after f,
+** at the arrival 0 of the others. The bounds of the timing are OSCreateTask's. */
+void *OSCreateTaskLive(void task(void *), UINT16 periodCycles, INT32 periodOffset,
+                       INT32 deadline, void *argument)
+{
+  UINT8 *live = NULL;
+  UINT32 mstatus, i, slot;
+  if (BadTiming(periodCycles,periodOffset,deadline))
+     return NULL;
+  #ifdef DEBUG_MODE
+     if (_OSXh3edfCore() != 0)
+        while (TRUE);  // COVERAGE-LINE: an assertion of DEBUG_MODE
+  #endif
+  mstatus = _OSMaskInterrupts();
+  for (i = 0; i < ESCAPEMENT_LIVE_TASKS; i += 1) {
+     if (LiveState[i] == LIVE_DELETED && SlotEnded(FIXED_SLOTS + i))
+        LiveState[i] = LIVE_FREE;
+     if (LiveState[i] == LIVE_FREE)
+        break;
+  }
+  if (i < ESCAPEMENT_LIVE_TASKS) {
+     slot = FIXED_SLOTS + i;
+     live = &LiveState[i];
+     _OSXh3edfTasks[slot].Entry = task;
+     _OSXh3edfTasks[slot].Argument = argument;
+     Period[slot] = (UINT32)periodCycles << 30 | (UINT32)periodOffset;
+     Deadline[slot] = (UINT32)deadline;
+     TaskOverruns[slot] = 0;
+     if (Started) {
+        ArmSlot(slot,_OSXh3edfRead(XH3EDF_EDFTIME));
+        *live = LIVE_ARMED;
+     }
+     else
+        *live = LIVE_CREATE;
+  }
+  _OSRestoreInterrupts(mstatus);
+  return live;
+} /* end of OSCreateTaskLive */
+
+
+/* OSDeleteTaskLive: Disarms the slot of a task released from the pool. */
+BOOL OSDeleteTaskLive(void *task)
+{
+  BOOL deleted = FALSE;
+  UINT32 mstatus, i;
+  for (i = 0; i < ESCAPEMENT_LIVE_TASKS && task != &LiveState[i]; i += 1);
+  if (i == ESCAPEMENT_LIVE_TASKS)
+     return FALSE;
+  #ifdef DEBUG_MODE
+     if (_OSXh3edfCore() != 0)
+        while (TRUE);  // COVERAGE-LINE: an assertion of DEBUG_MODE
+  #endif
+  mstatus = _OSMaskInterrupts();
+  if (LiveState[i] == LIVE_ARMED) {
+     _OSXh3edfWrite(XH3EDF_EDFSEL, FIXED_SLOTS + i);
+     _OSXh3edfWrite(XH3EDF_EDFCFG, 0);
+     LiveState[i] = LIVE_DELETED;
+     deleted = TRUE;
+  }
+  _OSRestoreInterrupts(mstatus);
+  return deleted;
+} /* end of OSDeleteTaskLive */
+#endif /* ESCAPEMENT_LIVE_TASKS */
 
 
 /* ARRAY-BASED DEFINITION OF A WAITFREE FIFO QUEUE USED TO STORE EVENT-DRIVEN TASKS */
@@ -270,7 +409,7 @@ BOOL OSCreateSynchronousTask(void task(void *), INT32 workLoad, void *event, voi
   if (event == NULL || ((FIFOQUEUE *)event)->QueueLength == 0xFF ||
       workLoad <= 0 || workLoad >= 0x40000000)
      return FALSE;
-  if (QueuesBuilt || Slots == XH3EDF_SLOTS)
+  if (QueuesBuilt || Slots == FIXED_SLOTS)
      return FALSE;
   etcb = &EventTasks[Slots];
   etcb->EventQueue = (FIFOQUEUE *)event;
@@ -413,6 +552,13 @@ BOOL OSStartMultitasking(void (*f)(void *), void *arg)
      _OSXh3edfWrite(XH3EDF_EDFARR, 0);
      _OSXh3edfWrite(XH3EDF_EDFCFG, XH3EDF_CFG_PERIODIC);
   }
+  #ifdef ESCAPEMENT_LIVE_TASKS
+     for (slot = 0; slot < ESCAPEMENT_LIVE_TASKS; slot++)
+        if (LiveState[slot] == LIVE_CREATE) {
+           ArmSlot(FIXED_SLOTS + slot,0);
+           LiveState[slot] = LIVE_ARMED;
+        }
+  #endif
   /* Ties: an arrival of the running task's deadline preempts it, as the ready queue of
   ** EscapementHard.c puts a task arriving before those of its deadline. */
   _OSXh3edfWrite(XH3EDF_EDFCTRL, (UINT32)(XH3EDF_TICK_CYCLES - 1) << 16 |

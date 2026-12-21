@@ -564,6 +564,16 @@ The items done are kept below, under Done.
 
 ### Issues closed
 
+- **Tasks created while the kernel on Xh3edf runs (#207, one of its pull requests),
+  2026-12-20.** `make ARCH=riscv KERNEL=XH3EDF LIVE=4` gives the kernel on Xh3edf the
+  hard kernel's pool of four, in the unit's last slots. `OSCreateTaskLive` arms the
+  slot itself, the unit releasing the task; `OSDeleteTaskLive` stops its arrivals, and
+  the slot goes back to the pool once the instance under way has ended and an overrun
+  read for it is counted (`docs/api.md`, "On escapement-core's Hazard3"). The host test
+  runs it on the model of the unit, and the 82 mutants of the lines changed were each
+  killed. `LiveTasksPico2` ran on escapement-core's simulated SoC (`docs/riscv.md`, "The
+  kernel on Xh3edf").
+
 - **A release's tag checked against `Escapement.h` (#202), 2026-12-20.** `release.yml`
   named the files of a release after its tag alone. On a tag set on a commit whose
   `release.yml` has the step, from this change on `main`, it runs

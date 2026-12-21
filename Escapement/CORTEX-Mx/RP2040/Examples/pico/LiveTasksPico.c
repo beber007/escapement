@@ -42,7 +42,7 @@ typedef struct SLOT {
   void *Task;              /* the worker, NULL when the slot is empty */
   INT32 Period;
   volatile INT32 Due;      /* the worker's next instance, modulo 2^30 */
-  volatile INT32 DeletedAt; /* read once the deletion returned, and the handler served it */
+  volatile INT32 DeletedAt; /* the time the deletion returned at */
   volatile BOOL Deleting;
   volatile UINT32 Runs;    /* instances of the worker under way */
 } SLOT;
@@ -118,7 +118,7 @@ int main(void)
   VTOR = (UINT32)CortexMxVectorTable;
   OSInitializeSystemClocks();
   OSCreateTask(ManagerTask,0,MANAGER_US,MANAGER_US,NULL);
-  /* Before the start: released at the first time the timer's handler reads. */
+  /* Before the start: released when the kernel starts. */
   if (!Create(0,0))
      Results.Errors += 1;
   return OSStartMultitasking(NULL,NULL);

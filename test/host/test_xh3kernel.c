@@ -1404,6 +1404,276 @@ static void TestCore(void)
   CoreStopsIn(1, "  from core 1: the kernel stops, the task left on its event");
 }
 
+#ifdef ESCAPEMENT_LIVE_TASKS
+/* TASKS CREATED AND DELETED WHILE THE KERNEL RUNS (ESCAPEMENT_LIVE_TASKS=4, the build
+** test_xh3kernel_live, whose pool takes the slots 4 to 7). A task of the pool records its
+** instances: each must start at its creation plus a whole number of periods, end by its
+** deadline, and come before its deletion. */
+typedef struct {
+  UINT32 Period, Deadline;
+  INT32 Takes, Created, DeletedAt;   /* DeletedAt: -1 until deleted */
+  UINT32 Runs, Wrong, Ghosts, Late, OverrunsSeen, DeleteSelfAt;
+  BOOL SelfDeleted, Masks;           /* Masks: its instances run masked throughout */
+  void *Handle;
+} LiveRec;
+static LiveRec LiveA, LiveB, LiveC, LiveD, LiveF, LiveG, LiveI, LiveW, LiveX, LiveY;
+static BOOL LiveWDeleted = FALSE;
+/* Calls from a task that left the interrupts masked, and from a masked handler that
+** unmasked them. */
+static UINT32 LiveLeftMasked = 0, LiveLeftUnmasked = 0;
+
+/* LiveWork: Its release read as its absolute deadline less its deadline: EDFSTART gives
+** a slot no longer periodic its next arrival instead (hazard3_edf.v, start_top). */
+static void LiveWork(void *argument)
+{
+  LiveRec *rec = argument;
+  INT32 start, left = rec->Takes;
+  if (Current < 4)
+     Fail("a task of the pool run in a slot outside it");
+  HostXh3edfWrite(XH3EDF_EDFSEL, (UINT32)Current);
+  start = (INT32)HostXh3edfRead(XH3EDF_EDFABS) - (INT32)rec->Deadline;
+  if (start != rec->Created + (INT32)(rec->Runs * rec->Period))
+     rec->Wrong += 1;
+  if (rec->DeletedAt >= 0 && start > rec->DeletedAt)
+     rec->Ghosts += 1;
+  rec->Runs += 1;
+  rec->OverrunsSeen = OSGetTaskOverruns();
+  if (rec->Masks)
+     _OSDisableInterrupts();
+  while (left-- > 0) {
+     Catch();
+     Spend();
+  }
+  if (rec->DeleteSelfAt == rec->Runs) {
+     rec->SelfDeleted = OSDeleteTaskLive(rec->Handle);
+     rec->DeletedAt = start + 1;
+     LiveLeftMasked += (HostMasked != 0) != rec->Masks;
+  }
+  if (Now - (start + (INT32)rec->Deadline) > 0)
+     rec->Late += 1;
+  OSEndTask();
+}
+
+/* LiveCreate: A task of the pool created now, at the unit's time. */
+static void *LiveCreate(LiveRec *rec, UINT32 period, UINT32 deadline, INT32 takes)
+{
+  memset(rec, 0, sizeof *rec);
+  rec->Period = period;
+  rec->Deadline = deadline;
+  rec->Takes = takes;
+  rec->DeletedAt = -1;
+  rec->Created = (INT32)HostXh3edfRead(XH3EDF_EDFTIME);
+  rec->Handle = OSCreateTaskLive(LiveWork, 0, (INT32)period, (INT32)deadline, rec);
+  return rec->Handle;
+}
+
+static BOOL LiveDelete(LiveRec *rec)
+{
+  rec->DeletedAt = (INT32)HostXh3edfRead(XH3EDF_EDFTIME);
+  return OSDeleteTaskLive(rec->Handle);
+}
+
+static BOOL LiveOk(const LiveRec *rec, UINT32 runs)
+{
+  return rec->Runs == runs && rec->Wrong == 0 && rec->Ghosts == 0 && rec->Late == 0;
+}
+
+/* The controller, slot 0, period 10: its instance n acts at 10n. */
+static UINT32 LiveStep = 0;
+static int LiveUnset;   /* what LiveE and LiveH hold until the controller sets them */
+static void *LiveE = &LiveUnset, *LiveH = &LiveUnset;
+static BOOL LiveTwice = TRUE, LiveForeign = TRUE, LiveNull = TRUE, LiveDeletedC = FALSE,
+            LiveDeletedD = FALSE;
+
+static void LiveController(void *argument)
+{
+  static int foreign;
+  (void)argument;
+  switch (LiveStep++) {
+  case 1:   /* t = 10: the pool filled, a fifth refused */
+     (void)LiveCreate(&LiveC, 7, 7, 1);
+     (void)LiveCreate(&LiveD, 30, 30, 12);
+     LiveE = OSCreateTaskLive(LiveWork, 0, 10, 10, NULL);
+     break;
+  case 2:   /* t = 20: C deleted between two instances, once only */
+     LiveDeletedC = LiveDelete(&LiveC);
+     LiveTwice = OSDeleteTaskLive(LiveC.Handle);
+     LiveForeign = OSDeleteTaskLive(&foreign);
+     LiveNull = OSDeleteTaskLive(NULL);
+     break;
+  case 3:   /* t = 30: C's slot taken again */
+     (void)LiveCreate(&LiveF, 5, 5, 1);
+     break;
+  case 5:   /* t = 50: D deleted in its instance of 40, which goes on; B's slot free */
+     LiveDeletedD = LiveDelete(&LiveD);
+     (void)LiveCreate(&LiveG, 10, 10, 1);
+     LiveH = OSCreateTaskLive(LiveWork, 0, 10, 10, NULL);
+     break;
+  case 7:   /* t = 70: D's instance has ended, its slot free */
+     (void)LiveCreate(&LiveI, 10, 10, 1);
+     break;
+  default:
+     break;
+  }
+  LiveLeftMasked += HostMasked != 0;
+  Catch();
+  Spend();
+  OSEndTask();
+}
+
+static void LiveStart(void *argument)
+{
+  (void)argument;
+  (void)LiveCreate(&LiveB, 20, 20, 2);   /* in f: armed with the others, once */
+  LiveB.DeleteSelfAt = 3;
+}
+
+static void TestLive(void)
+{
+  BOOL early;
+  printf("tasks of the pool created and deleted before the start, in f and as it runs\n\n");
+  Check("  the controller created", OSCreateTask(LiveController, 0, 10, 10, NULL));
+  /* A period of 2^31 ticks, a deadline of 0, one past the period. */
+  Check("  the timings OSCreateTask refuses refused", OSCreateTaskLive(LiveWork, 2, 0, 10, &LiveA) == NULL &&
+        OSCreateTaskLive(LiveWork, 0, 10, 0, &LiveA) == NULL &&
+        OSCreateTaskLive(LiveWork, 0, 10, 11, &LiveA) == NULL);
+  Check("  a task of the pool created before the start", LiveCreate(&LiveA, 10, 10, 1) != NULL);
+  early = OSDeleteTaskLive(LiveA.Handle);
+  Check("  and not deleted before it is released", !early);
+  Check("  the kernel started", Run(100, LiveStart));
+  Check("  released at the start, every period", LiveOk(&LiveA, 10));
+  Check("  created in f: released at the start too, once", LiveOk(&LiveB, 3));
+  Check("  a task deletes itself in an instance, which ends; none after",
+        LiveB.SelfDeleted);
+  Check("  created as it runs: released at once, every period", LiveOk(&LiveC, 2) &&
+        LiveOk(&LiveF, 14) && LiveOk(&LiveG, 5) && LiveOk(&LiveI, 3));
+  Check("  four handles, a fifth refused", LiveA.Handle != NULL && LiveB.Handle != NULL &&
+        LiveC.Handle != NULL && LiveD.Handle != NULL && LiveA.Handle != LiveB.Handle &&
+        LiveA.Handle != LiveC.Handle && LiveA.Handle != LiveD.Handle &&
+        LiveB.Handle != LiveC.Handle && LiveB.Handle != LiveD.Handle &&
+        LiveC.Handle != LiveD.Handle && LiveE == NULL);
+  Check("  deleted between instances: no release after", LiveDeletedC);
+  Check("  deleted once; a handle not of the pool, or NULL, refused",
+        !LiveTwice && !LiveForeign && !LiveNull);
+  Check("  the slot of a task ended taken again, its handle", LiveF.Handle == LiveC.Handle);
+  Check("  deleted in an instance: it ends, none after", LiveDeletedD && LiveOk(&LiveD, 2));
+  Check("  its slot kept until then", LiveG.Handle == LiveB.Handle && LiveH == NULL);
+  Check("  then taken again", LiveI.Handle == LiveD.Handle);
+  Check("  no overrun", OSGetOverruns() == 0);
+  Check("  each call left the interrupts unmasked, as the task had them",
+        LiveLeftMasked == 0);
+}
+
+/* TestLiveHook: A task of the pool that overruns, deleted by the overrun hook; its slot
+** given by a device's interrupt to a task that does not see its overrun. */
+static BOOL LiveHookDeleted = FALSE;
+static UINT32 LiveHookCalls = 0;
+static UINT8 LiveHook(void *argument)
+{
+  LiveHookCalls += 1;
+  if (argument == &LiveX) {
+     LiveX.DeletedAt = (INT32)HostXh3edfRead(XH3EDF_EDFTIME);
+     LiveHookDeleted = OSDeleteTaskLive(LiveX.Handle);
+     LiveLeftUnmasked += HostMasked == 0;
+  }
+  return OS_OVERRUN_CONTINUE;
+}
+
+static void LiveDevice(void)
+{
+  if (Now == 40 && LiveY.Handle == NULL) {
+     (void)LiveCreate(&LiveY, 10, 10, 1);
+     LiveLeftUnmasked += HostMasked == 0;
+     /* Released by its creation, a task deleted at once: that instance only. */
+     (void)LiveCreate(&LiveW, 10, 10, 1);
+     LiveWDeleted = LiveDelete(&LiveW);
+  }
+}
+
+static void LiveIdle(void *argument)
+{
+  (void)argument;
+  Catch();
+  Spend();
+  OSEndTask();
+}
+
+static void TestLiveHook(void)
+{
+  printf("a task of the pool deleted by the overrun hook, its slot given again\n\n");
+  Check("  a periodic task created", OSCreateTask(LiveIdle, 0, 50, 50, NULL));
+  Check("  a task of the pool that takes 25 of its 10", LiveCreate(&LiveX, 10, 10, 25) != NULL);
+  OSSetOverrunHook(LiveHook);
+  Device = LiveDevice;
+  Check("  the kernel started", Run(100, NULL));
+  Device = NULL;
+  Check("  its overrun at 10 counted, the hook deleting it",
+        LiveHookDeleted && LiveHookCalls == 1 && OSGetOverruns() == 1);
+  Check("  its instance ended, none after", LiveX.Runs == 1 && LiveX.Ghosts == 0);
+  Check("  its slot given by an interrupt", LiveY.Handle == LiveX.Handle);
+  Check("  to a task released at once, every period", LiveOk(&LiveY, 6));
+  Check("  which sees no overrun of its own", LiveY.OverrunsSeen == 0);
+  Check("  the hook and the handler left masked, as they were",
+        LiveLeftUnmasked == 0);
+  Check("  a task deleted as soon as created: released, its one instance run",
+        LiveW.Handle != NULL && LiveWDeleted && LiveW.Runs == 1 && LiveW.Ghosts == 0);
+}
+/* TestLiveOverrun: A task of the pool that masks the interrupts through its instance,
+** past its next arrival and that of a lower slot of the pool, then deletes itself and
+** ends: the handler of the timer interrupt finds both overruns, the lower slot's first,
+** and its hook creates a task, which must not take the slot whose overrun is still to
+** count, nor be charged with it. */
+static void *LiveHookArgs[8];
+static UINT32 LiveHookArgCount = 0;
+static LiveRec LiveZ;
+static UINT8 LiveOverrunHook(void *argument)
+{
+  if (LiveHookArgCount < 8)
+     LiveHookArgs[LiveHookArgCount] = argument;
+  LiveHookArgCount += 1;
+  if (argument == &LiveY && LiveZ.Handle == NULL)
+     (void)LiveCreate(&LiveZ, 50, 50, 1);
+  return OS_OVERRUN_CONTINUE;
+}
+
+static void TestLiveOverrun(void)
+{
+  printf("an overrun left to count when a hook creates a task of the pool\n\n");
+  Check("  a periodic task created", OSCreateTask(LiveIdle, 0, 50, 50, NULL));
+  Check("  a task of the pool of period 10, slot 4",
+        LiveCreate(&LiveY, 10, 10, 1) != NULL);
+  Check("  one that takes 22 of its 20 masked, slot 5",
+        LiveCreate(&LiveX, 20, 5, 22) != NULL);
+  LiveX.Masks = TRUE;
+  LiveX.DeleteSelfAt = 1;
+  OSSetOverrunHook(LiveOverrunHook);
+  Check("  the kernel started", Run(60, NULL));
+  Check("  it deleted itself, its overrun counted with the other's",
+        LiveX.SelfDeleted && LiveX.Runs == 1 && OSGetOverruns() == 2);
+  Check("  the hook told of each, with its own argument, in the order of the slots",
+        LiveHookArgCount == 2 && LiveHookArgs[0] == &LiveY &&
+        LiveHookArgs[1] == &LiveX);
+  Check("  the task the hook created kept off the slot left to count",
+        LiveZ.Handle != NULL && LiveZ.Handle != LiveX.Handle);
+  Check("  and charged with no overrun", LiveZ.Runs > 0 && LiveZ.OverrunsSeen == 0);
+}
+/* TestLiveSlots: The pool takes the unit's last slots: OSCreateTask and
+** OSCreateSynchronousTask stop before them. */
+static void TestLiveSlots(void)
+{
+  UINT32 i;
+  BOOL taken = TRUE;
+  void *event = OSCreateEventDescriptor();
+  printf("the slots the pool leaves to the other tasks\n\n");
+  for (i = 0; i < XH3EDF_SLOTS - ESCAPEMENT_LIVE_TASKS; i++)
+     taken = taken && OSCreateTask(LiveIdle, 0, 50, 50, NULL);
+  Check("  as many periodic tasks as the slots outside the pool", taken);
+  Check("  one more refused", !OSCreateTask(LiveIdle, 0, 50, 50, NULL));
+  Check("  an event-driven one too", event != NULL &&
+        !OSCreateSynchronousTask(LiveIdle, 10, event, NULL));
+}
+#endif /* ESCAPEMENT_LIVE_TASKS */
+
 /* A kernel that loops would hold the run for ever. */
 static void Timeout(int signal)
 {
@@ -1451,6 +1721,16 @@ int main(int argc, char *argv[])
      TestFIFO();
   else if (argc > 1 && strcmp(argv[1], "core") == 0)
      TestCore();
+  #ifdef ESCAPEMENT_LIVE_TASKS
+     else if (argc > 1 && strcmp(argv[1], "live") == 0)
+        TestLive();
+     else if (argc > 1 && strcmp(argv[1], "livehook") == 0)
+        TestLiveHook();
+     else if (argc > 1 && strcmp(argv[1], "liveovr") == 0)
+        TestLiveOverrun();
+     else if (argc > 1 && strcmp(argv[1], "liveslots") == 0)
+        TestLiveSlots();
+  #endif
   else if (argc > 1) {
      printf("FAILED: \"%s\" is no mode of this test, or lacks its argument\n", argv[1]);
      return 1;

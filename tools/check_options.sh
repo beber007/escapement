@@ -24,11 +24,14 @@ DM=SCHEDULER=DEADLINE_MONOTONIC_SCHEDULING
 failed=0
 
 # check taken|refused DIR [ARGS...]: a refusal counts only with a message that says
-# why, Options.mk's or the Makefile's own, not any other failure of make.
+# why, Options.mk's or the Makefile's own, not any other failure of make. CHECK_ENV's
+# assignments, one a word, are put in make's environment.
+CHECK_ENV=
 check() {
     want=$1 dir=$2
     shift 2
-    if err=$(make -n -C "$dir" "$@" 2>&1 >/dev/null); then
+    # shellcheck disable=SC2086  # one assignment a word, or none
+    if err=$(env $CHECK_ENV make -n -C "$dir" "$@" 2>&1 >/dev/null); then
         got=taken
     elif printf '%s' "$err" |
          grep -qE '\*\*\* .*(is not|not ported|does not take)'; then
@@ -159,12 +162,26 @@ check refused "$P2" ARCH=riscv B=build-riscv LIVE=2
 check taken "$P2" ARCH=riscv B=build-riscv FLASH= TRACE= WCET= LIVE= SLEEP_GATE= DEEP= \
     RUN= RUN_VSEL= PHASE_PERIODS=
 # KERNEL=XH3EDF, escapement-core's Hazard3 (#207): under ARCH=riscv only, EDF only, and
-# no LIVE yet; no other Makefile names it.
+# LIVE=4 only, as the hard kernel; no other Makefile names it.
 check taken "$P2" ARCH=riscv B=build-riscv KERNEL=XH3EDF
 check taken "$P2" ARCH=riscv B=build-riscv KERNEL=XH3EDF SCHEDULER=EARLIEST_DEADLINE_FIRST
 check refused "$P2" KERNEL=XH3EDF
 check refused "$P2" ARCH=riscv B=build-riscv KERNEL=XH3EDF "$DM"
-check refused "$P2" ARCH=riscv B=build-riscv KERNEL=XH3EDF LIVE=4
+check taken "$P2" ARCH=riscv B=build-riscv KERNEL=XH3EDF LIVE=4
+check refused "$P2" ARCH=riscv B=build-riscv KERNEL=XH3EDF LIVE=2
+# With LIVE=4, LiveTasksPico2 alone, named or not: the pool takes four of the unit's
+# eight slots, and another image would lose tasks without a word.
+check taken "$P2" ARCH=riscv B=build-riscv KERNEL=XH3EDF LIVE=4 build-riscv/LiveTasksPico2.elf
+check refused "$P2" ARCH=riscv B=build-riscv KERNEL=XH3EDF LIVE=4 build-riscv/SoakPico2.elf
+check refused "$P2" ARCH=riscv B=build-riscv KERNEL=XH3EDF LIVE=4 build-riscv/SoakPico2.bin
+# LIVE=4 from the environment: KERNEL=XH3EDF would build LiveTasksPico2 alone in place
+# of its fourteen images, without a word; it must be given on the command line. The
+# hard kernel takes it from there as from the command line (#91).
+CHECK_ENV=LIVE=4
+check refused "$P2" ARCH=riscv B=build-riscv KERNEL=XH3EDF
+check taken "$P2" ARCH=riscv B=build-riscv
+check taken "$P2"
+CHECK_ENV=
 for d in "$P" "$U3" "$U5" "$Q"; do
     check refused "$d" KERNEL=XH3EDF
 done

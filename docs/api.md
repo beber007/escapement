@@ -253,8 +253,10 @@ as before the option existed.
 `OSMalloc`. Under the hard kernel and EDF, a build with `ESCAPEMENT_LIVE_TASKS` defined
 to N keeps a pool of N periodic tasks. The examples of the Pico and the Pico 2 build the
 pool of four with `make LIVE=4`, and refuse another number (#91); on the Pico 2's
-Hazard3 cores too, with `make ARCH=riscv LIVE=4` (`riscv.md`). A task, an interrupt
-handler or the overrun hook can create and delete them while the kernel runs (#45):
+Hazard3 cores too, with `make ARCH=riscv LIVE=4` (`riscv.md`). The kernel on
+escapement-core's Hazard3 has its pool too, served by its unit ("On escapement-core's
+Hazard3" below). A task, an interrupt handler or the overrun hook can create and delete
+them while the kernel runs (#45):
 
 ```c
 void *task = OSCreateTaskLive(Worker, 0, 1000, 1000, argument);   /* NULL: pool empty */
@@ -585,17 +587,26 @@ far it takes:
   found the unit's slots to be the kernel's, from `f` as after it.
 - The event-driven tasks' queues, the FIFO queues and the slot buffers of the hard
   kernel, the same code (`tools/check_shared.py`).
-- EDF only. Deadline-monotonic scheduling, the pool of tasks created as the kernel runs,
-  the execution times and the trace stop its compilation.
+- A pool of tasks created and deleted as the kernel runs ("Tasks created while the
+  kernel runs" above): `ESCAPEMENT_LIVE_TASKS` slots, the unit's last, `make ARCH=riscv
+  KERNEL=XH3EDF LIVE=4`. `OSCreateTask` and `OSCreateSynchronousTask` take the others,
+  and refuse a task more. The Pico 2's Makefile then builds `LiveTasksPico2` alone.
+- EDF only. Deadline-monotonic scheduling, the execution times and the trace stop its
+  compilation.
 
 Where it schedules otherwise than `EscapementHard.c`:
 
 - Of two tasks of one deadline released at one instant, the hard kernel runs the one
-  created first, the unit the one created last: with ties on, as the start sets them,
-  each slot of that deadline preempts the one claimed before it before it runs. Two
-  tasks of two ticks, a period and deadline of ten, showed it on the host on
-  2026-12-18, the hard kernel's trace against `test_xh3kernel`'s. A task arriving with
-  the deadline of the one running preempts it, on both.
+  created first, the unit the one of the higher slot: with ties on, as the start sets
+  them, each slot of that deadline preempts the one claimed before it before it runs.
+  `OSCreateTask` and `OSCreateSynchronousTask` give the slots in the order of creation,
+  so that is the one created last: two tasks of two ticks, a period and deadline of
+  ten, showed it on the host on 2026-12-18, the hard kernel's trace against
+  `test_xh3kernel`'s. A task of the pool, in the unit's last slots, runs before their
+  tasks of its deadline, whenever it was created. That follows from the unit's rule,
+  which `test/host/xh3edf/ties.txt` checks on its model and the replay of the scripts
+  on its RTL (`test/host/README.md`); no test runs it on the kernel with its pool. A
+  task arriving with the deadline of the one running preempts it, on both.
 - The unit counts an overrun as the hard kernel does, at the release that finds the
   instance unfinished, and skips that release. It keeps a bit a slot: two overruns of
   one task before the kernel reads them count as one.
@@ -617,6 +628,24 @@ Where it schedules otherwise than `EscapementHard.c`:
   on core 1's unit, where no kernel runs, and the task would be lost; under
   `DEBUG_MODE` `OSScheduleSuspendedTask` stops there. The events are core 0's on every
   kernel ("Between the two cores" above).
+- No handler serves the pool. `OSCreateTaskLive` arms the slot itself, its first
+  arrival the unit's time it reads, interrupts masked; the unit releases it within two
+  cycles of that write, before the call returns, and a task of an earlier deadline, or
+  the same, preempts the caller once the unit has raised its line: the caller may go
+  on for a few instructions after the call (read in `hazard3_edf.v` at
+  escapement-core's c187de2, not measured). A deletion right after the creation then
+  finds the task released: it is taken, where the hard kernel refuses a task whose
+  first release is still to come, and that instance runs. Created before the start or
+  in `f`, a task is armed by the start with the others, at 0, and refused a deletion
+  until then.
+- `OSDeleteTaskLive` clears the slot's periodic bit. No arrival comes after it, and the
+  instance under way, released or started, runs to its end. The slot goes back to the
+  pool once that instance has ended and an overrun the handler read for the slot is
+  counted, which the next `OSCreateTaskLive` reads, not at the next release. Since the
+  unit counts an overrun at an arrival, an instance that overruns after the deletion
+  is not counted. Like the signals, the calls are core 0's:
+  under `DEBUG_MODE` a call made on core 1, once its arguments are checked, loops there
+  before it changes anything.
 
 ## On the Arduino UNO Q
 

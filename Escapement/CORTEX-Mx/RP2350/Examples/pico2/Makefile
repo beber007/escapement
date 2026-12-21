@@ -50,9 +50,9 @@ LDFLAGS = -mcpu=$(CPU) -mthumb -mfloat-abi=soft -Wl,--gc-sections -nostdlib
 # make ARCH=riscv builds for the two Hazard3 cores of the RP2350 instead (issue #77), into
 # build-riscv/, through the RISC-V layer (../../../../RISC-V): the hard and soft kernels
 # from SRAM, the examples counted in memory and those of the UART, and with LIVE=4,
-# under the hard kernel and EDF, LiveTasksPico2. The base RV32IMAC, which every RISC-V
-# core of 32 bits with atomics runs; -mstrict-align, the Hazard3 having no misaligned
-# access.
+# under the hard kernel and EDF or under KERNEL=XH3EDF, LiveTasksPico2. The base
+# RV32IMAC, which every RISC-V core of 32 bits with atomics runs; -mstrict-align, the
+# Hazard3 having no misaligned access.
 ifeq ($(ARCH),riscv)
    RISCV_CROSS_COMPILE ?= riscv64-elf-
    CC = $(RISCV_CROSS_COMPILE)gcc
@@ -124,10 +124,6 @@ ifeq ($(KERNEL),XH3EDF)
       $(error SCHEDULER=$(SCHEDULER) is not a scheduler of KERNEL=XH3EDF, whose unit \
               schedules by EDF: give none)
    endif
-   ifneq ($(strip $(LIVE)),)
-      $(error KERNEL=XH3EDF does not take LIVE=$(LIVE): its tasks created as it runs \
-              come later (issue #207))
-   endif
    CFLAGS += -DESCAPEMENT_VERSION_HARD_XH3EDF
    AFLAGS += -DESCAPEMENT_VERSION_HARD_XH3EDF
 endif
@@ -169,7 +165,8 @@ ifdef WCET
 endif
 # make LIVE=4 gives the hard kernel, under EDF, a pool of 4 tasks created and deleted
 # while it runs (EscapementHard.h, "LIVE TASKS"), and builds LiveTasksPico2, which uses
-# it.
+# it; so with KERNEL=XH3EDF, whose pool takes the last four of its unit's slots, and
+# which builds that example alone then.
 ifneq ($(strip $(LIVE)),)
    # LIVE goes into every image, from the command line or the environment: another
    # number would build that pool into each of them, but not the example (#91).
@@ -178,6 +175,24 @@ ifneq ($(strip $(LIVE)),)
               LIVE=4 builds LiveTasksPico2, whose pool is of four tasks)
    endif
    CFLAGS += -DESCAPEMENT_LIVE_TASKS=4
+   # Under KERNEL=XH3EDF, an image other than LiveTasksPico2 is refused even when named:
+   # the pool takes four of the unit's eight slots, and SoakPico2's eight tasks, whose
+   # creation it does not check, would lose four without a word (#207).
+   ifeq ($(KERNEL),XH3EDF)
+      # From the environment, a LIVE=4 left there would turn the fourteen images into
+      # LiveTasksPico2 alone without a word: it is taken from the command line only.
+      ifneq ($(filter environment%,$(origin LIVE)),)
+         $(error LIVE=$(LIVE), from the $(origin LIVE), is not taken by KERNEL=XH3EDF, \
+                 under which it builds LiveTasksPico2 alone: give it on the command line)
+      endif
+      LIVE_OTHERS := $(filter-out LiveTasksPico2.elf LiveTasksPico2.bin \
+                       %/LiveTasksPico2.elf %/LiveTasksPico2.bin, \
+                       $(filter %.elf %.bin,$(MAKECMDGOALS)))
+      ifneq ($(LIVE_OTHERS),)
+         $(error $(LIVE_OTHERS) is not an image of KERNEL=XH3EDF LIVE=4, LIVE from the \
+                 $(origin LIVE), which builds LiveTasksPico2 alone)
+      endif
+   endif
 endif
 
 # make SLEEP_GATE=1 has IdlePico2's idle task sleep in SLEEP, PLL_SYS stopped
@@ -270,8 +285,12 @@ endif
 
 # Under KERNEL=PA, the examples the Pico builds under it, and BenchDVFSPico2. The others
 # are this chip's own, written for the hard and the soft kernel; KERNEL=XH3EDF builds
-# those of the Hazard3 cores, LiveTasksPico2 aside.
-ifeq ($(KERNEL),PA)
+# those of the Hazard3 cores. With LIVE=4, KERNEL=XH3EDF builds LiveTasksPico2 alone:
+# its pool takes four of the unit's eight slots, and SoakPico2's eight tasks, whose
+# creation it does not check, would lose four without a word (#207).
+ifeq ($(KERNEL)$(strip $(LIVE)),XH3EDF4)
+all: $(B)/LiveTasksPico2.elf
+else ifeq ($(KERNEL),PA)
 all: $(B)/TaskLEDPico2.elf $(B)/UARTEchoPico2.elf $(B)/UARTSendersPico2.elf \
      $(B)/TaskWrapPico2.elf $(B)/TestTimerEventPico2.elf $(B)/FourSlotCoresPico2.elf \
      $(B)/IPCPico2.elf $(B)/SoakPico2.elf $(B)/StackGuardPico2.elf $(B)/SuspendPico2.elf \
@@ -308,8 +327,11 @@ clean:
 
 # Under KERNEL=PA, those of its examples only: ThreeSlotCoresPico2, FIFOCoresPico2 and
 # LitmusPico2 are not written for it. Under KERNEL=XH3EDF, the hard kernel's list, and
-# LatencyPico2, StackGuardPico2 and SuspendPico2, which escapement-core's SoC runs.
-ifeq ($(KERNEL),XH3EDF)
+# LatencyPico2, StackGuardPico2 and SuspendPico2, which escapement-core's SoC runs; with
+# LIVE=4, LiveTasksPico2 alone.
+ifeq ($(KERNEL)$(strip $(LIVE)),XH3EDF4)
+bin: all $(B)/LiveTasksPico2.bin
+else ifeq ($(KERNEL),XH3EDF)
 bin: all $(B)/TaskLEDPico2.bin $(B)/UARTEchoPico2.bin $(B)/TestTimerEventPico2.bin \
      $(B)/FourSlotCoresPico2.bin $(B)/ThreeSlotCoresPico2.bin $(B)/TaskWrapPico2.bin \
      $(B)/FIFOCoresPico2.bin $(B)/IPCPico2.bin $(B)/SoakPico2.bin $(B)/LitmusPico2.bin \

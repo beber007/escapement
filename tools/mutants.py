@@ -71,9 +71,9 @@ KERNELS = {
     "xh3": ("EscapementHardXh3edf.c", "XH3EDF", ["xh3_edf"]),
 }
 # The kernel on Xh3edf has no test_scheduler: its host tests are test_xh3kernel, in the
-# builds XH3 of test/host/Makefile, test_ipc_xh3, and its build of differential.py,
-# xh3_edf.
-XH3 = ["xh3kernel", "xh3kernel_few", "xh3kernel_more"]
+# builds XH3 of test/host/Makefile, its pool of live tasks among them, test_ipc_xh3, and
+# its build of differential.py, xh3_edf.
+XH3 = ["xh3kernel", "xh3kernel_few", "xh3kernel_more", "xh3kernel_live"]
 LIMIT = 600            # seconds a mutant may take, its build included
 
 OPERATORS = [
@@ -151,7 +151,8 @@ def compiled_lines(kernel):
         flags[name] = re.sub(r"\$\(FLAGS_(\w+)\)", lambda m: flags[m.group(1)], value)
     path = os.path.join(ROOT, "Escapement", source)
     lines = set()
-    for build in builds:
+    # The kernel on Xh3edf's pool is compiled in test_xh3kernel_live alone.
+    for build in builds + (["xh3kernel_live"] if kernel == "xh3" else []):
         out = subprocess.run(["cc", "-E", "-I" + HOST, "-I" + os.path.join(ROOT, "Escapement"),
                               "-DCompilerBarrier()=HostCompilerBarrier()"] +
                              flags[build].split() + [path],

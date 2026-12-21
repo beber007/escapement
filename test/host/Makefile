@@ -62,12 +62,14 @@ IPC = hard soft pa xh3
 # The models of hardware tested alone, no kernel linked: tools/mutants.py leaves them
 # out (UNIT=), a mutant of a kernel changing nothing there.
 UNIT = xh3edf
-# The kernel on Xh3edf, on the model of the unit (test_xh3kernel.c), and twice more, the
-# unit given fewer slots than the kernel or more, where the start refuses.
-XH3 = xh3kernel xh3kernel_few xh3kernel_more
+# The kernel on Xh3edf, on the model of the unit (test_xh3kernel.c), twice more, the
+# unit given fewer slots than the kernel or more, where the start refuses, and once with
+# a pool of four tasks created and deleted as it runs.
+XH3 = xh3kernel xh3kernel_few xh3kernel_more xh3kernel_live
 FLAGS_xh3_edf = -DHOST_KERNEL_XH3EDF
 FLAGS_xh3kernel_few  = -DHOST_XH3EDF_SLOTS=4 -DHOST_KERNEL_SLOTS=8
 FLAGS_xh3kernel_more = -DHOST_KERNEL_SLOTS=4
+FLAGS_xh3kernel_live = $(FLAGS_xh3_edf) -DESCAPEMENT_LIVE_TASKS=4
 FLAGS_hard_edf = -DHOST_SCHEDULER=1
 FLAGS_hard_dm  = -DHOST_SCHEDULER=2
 FLAGS_soft_edf = -DHOST_SCHEDULER=1 -DHOST_KERNEL_SOFT
@@ -247,15 +249,20 @@ run: $(BUILDS:%=$(BUILD)/test_scheduler_%) $(IPC:%=$(BUILD)/test_ipc_%) \
 	   printf 'P 2 10 10 2\nE 3 20\nS 4 1\n' | ./$(BUILD)/test_xh3kernel trace 30 | \
 	      grep -q '^T 30' || exit 1;; \
 	esac
-	@for k in $(filter-out xh3kernel,$(XH3)); do echo; echo "=== $$k"; \
+	@for k in $(filter xh3kernel_few xh3kernel_more,$(XH3)); do echo; echo "=== $$k"; \
 	   ./$(BUILD)/test_$$k slots || exit 1; done
+	@case " $(XH3) " in *" xh3kernel_live "*) echo; echo "=== xh3kernel_live"; \
+	   for m in live livehook liveovr liveslots; do \
+	      ./$(BUILD)/test_xh3kernel_live $$m || exit 1; done;; \
+	esac
 
 # make refused: a scheduler or a policy that a kernel does not name is refused when it
 # is compiled (#92). The preprocessor reads an unknown name as 0 in each #if:
 # SCHEDULER=DM built parts of EDF and parts of DM, POWER=DRAA no power management,
 # without a word. Each refused case must stop on the #error it names; EDF* (3) and NONE
 # under the power-aware kernel must compile, and the kernel on Xh3edf refuses
-# deadline-monotonic scheduling, the unit scheduling by EDF. The host tests refuse NONE
+# deadline-monotonic scheduling, the unit scheduling by EDF, and a pool of tasks
+# created as it runs outside 1 to its slots. The host tests refuse NONE
 # themselves: they need a policy under the power-aware kernel (#126). The CI runs this
 # target as a step of its own: run, which tools/mutants.py runs on each mutant, does not
 # include it.
@@ -283,6 +290,9 @@ refused:
 	check refused scheduler $(XH3EDF) -DHOST_KERNEL_XH3EDF -DHOST_SCHEDULER=DM && \
 	check refused scheduler $(XH3EDF) -DHOST_KERNEL_XH3EDF -DHOST_SCHEDULER=3 && \
 	check taken - $(XH3EDF) -DHOST_KERNEL_XH3EDF -DHOST_SCHEDULER=1 && \
+	check refused pool $(XH3EDF) $(FLAGS_xh3_edf) -DESCAPEMENT_LIVE_TASKS=0 && \
+	check refused pool $(XH3EDF) $(FLAGS_xh3_edf) -DESCAPEMENT_LIVE_TASKS=9 && \
+	check taken - $(XH3EDF) $(FLAGS_xh3kernel_live) && \
 	of="the host tests" && \
 	check refused policy test_scheduler.c -DHOST_KERNEL_PA -DHOST_SCHEDULER=1 \
 	      -DPOWER_MANAGEMENT=NONE && \
@@ -291,6 +301,7 @@ refused:
 	check refused policy test_scheduler.c -DHOST_KERNEL_PA -DHOST_SCHEDULER=3 \
 	      -DPOWER_MANAGEMENT=NONE && \
 	echo "every kernel refuses a scheduler or a policy it does not name," \
+	     "the kernel on Xh3edf a pool it cannot hold," \
 	     "and the host tests refuse the power-aware kernel without a policy"
 
 .SECONDEXPANSION:
