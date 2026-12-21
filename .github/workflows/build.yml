@@ -271,7 +271,10 @@ jobs:
         run: python3 -m py_compile tools/*.py test/model/*.py emulation/renode/*.py
       - name: Self-tests of the tools
         run: |
-          python3 tools/response_times.py --self-test && python3 tools/soak.py --self-test
+          # One command a line: under bash -e a failure on the left of && does not stop
+          # the step (#220).
+          python3 tools/response_times.py --self-test
+          python3 tools/soak.py --self-test
           python3 tools/differential.py --self-test
           sh tools/check_release.sh --self-test
       - name: Shell
