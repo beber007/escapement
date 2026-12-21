@@ -295,9 +295,13 @@ jobs:
       - run: sh tools/check_encoding.sh
 
   analysis:
-    # cppcheck reasons over each port's sources in every configuration of their #if; the
-    # analyser of GCC follows paths through them, compiled for each Cortex-M. Either
-    # fails on its first finding; a false one is suppressed where it stands, with why.
+    # cppcheck reasons over each port's Arm code in the configurations of its #ifdef,
+    # the values of SCHEDULER_REAL_TIME_MODE and POWER_MANAGEMENT left as given (#229),
+    # and over the RISC-V code, the Pico 2's and the kernel on Xh3edf's, only in the
+    # configurations its passes' -D set (tools/cppcheck.sh). The analyser of GCC follows
+    # paths through the Arm code alone, compiled for each Cortex-M, the kernel on Xh3edf
+    # with the host test's layer (tools/analyze.sh). Either fails on its first finding; a
+    # false one is suppressed where it stands, with why.
     name: Static analysis
     runs-on: ubuntu-26.04
     container:
