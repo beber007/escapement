@@ -564,6 +564,18 @@ The items done are kept below, under Done.
 
 ### Issues closed
 
+- **cppcheck reads the soft kernel and deadline-monotonic scheduling on the Hazard3
+  cores (#211), 2026-12-21.** With `-D__riscv`, cppcheck read only the configuration the
+  options set: the hard kernel under EDF. `tools/cppcheck.sh` now makes a RISC-V pass a
+  configuration, the hard and the soft kernels, each under EDF and under
+  deadline-monotonic scheduling. An out-of-bounds write planted in the soft kernel's
+  code, then in a block of deadline-monotonic scheduling of the hard and of the soft
+  kernel, passed the old pass and failed the new one of its configuration. On Arm,
+  deadline-monotonic scheduling is read by no pass, nor the power-aware kernel's
+  algorithms but OTE: cppcheck keeps `SCHEDULER_REAL_TIME_MODE` and `POWER_MANAGEMENT`
+  at the values given them (#229). The new passes found nothing in the code; the whole
+  script took 51 s on home.
+
 - **Each self-test of the tools stops its step when it fails (#220), 2026-12-20.**
   `build.yml`'s step "Self-tests of the tools" ran `response_times.py --self-test &&
   soak.py --self-test` on its first line, under `bash -e`: a failure on the left of `&&`
