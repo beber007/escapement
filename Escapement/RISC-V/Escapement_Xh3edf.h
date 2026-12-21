@@ -35,6 +35,7 @@
 #define XH3EDF_CTRL_ENABLE  1u
 #define XH3EDF_CTRL_TIES    2u
 #define XH3EDF_CFG_PERIODIC 1u
+#define XH3EDF_CFG_ACTIVE   4u   /* read: released and not ended */
 
 /* The unit's slots, and its lines: line d, interrupt XH3EDF_IRQ_BASE + d, raised while a
 ** slot preempts the task at depth d (hazard3_edf.v). */

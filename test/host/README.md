@@ -382,10 +382,11 @@ queues in software when it has them, and the order of its accesses
 ## The kernel on Xh3edf
 
 `EscapementHardXh3edf.c` keeps the hard kernel's calls and leaves the scheduling to the
-unit (`docs/api.md`, "On escapement-core's Hazard3"). So far it holds the periodic and
-the event-driven tasks, their overruns, the FIFO queues and the slot buffers, the start
-and the idle loop (#207). Its port to escapement-core's Hazard3 is `make ARCH=riscv
-KERNEL=XH3EDF` (`docs/riscv.md`); here it runs on the model, with the host's layer
+unit (`docs/api.md`, "On escapement-core's Hazard3"). It holds the periodic and the
+event-driven tasks, the pool of tasks created as it runs, their overruns, the FIFO
+queues and the slot buffers, the start and the idle loop (#207). Its port to
+escapement-core's Hazard3 is `make ARCH=riscv KERNEL=XH3EDF` (`docs/riscv.md`); here it
+runs on the model, with the host's layer
 (`Escapement_Processor.h`), which turns its two macros into the model's calls.
 `test_xh3kernel` stands for the port: its handler of the unit's lines claims while a
 slot preempts, calls the task, and claims again once `OSEndTask`, or
@@ -411,6 +412,10 @@ deadline preempts the task before it runs.
 | `buffers` | the 3- and 4-slot buffers between tasks, a writer waking its reader; the buffers alone are `test_ipc_xh3`'s |
 | `fifo` | the FIFO queue between a producer task and its consumer, which preempts it between two nodes; the queue alone is `test_ipc_xh3`'s |
 | `core` | a signal from core 1, in a child process: `DEBUG_MODE` stops the kernel, the task left on its event |
+| `live` | `test_xh3kernel_live`, a pool of four (`ESCAPEMENT_LIVE_TASKS`) in the unit's last slots, over 100 ticks: the timings `OSCreateTask` refuses refused; a task created before the start, and one in `f`, released at 0, the first not deleted before then; tasks created as it runs released at their creation, every period, each instance by its deadline; a fifth refused; a task deleted between two instances, and one deleted in its instance, which ends, neither released again; a second deletion, a handle not of the pool, `NULL` refused; a task that deletes itself; a slot given again only once its instance has ended, with its handle; each call leaving a task's interrupts unmasked |
+| `livehook` | the same build: a task of the pool that overruns, deleted by the overrun hook, its instance ended and none after; its slot given by a device's interrupt to a task released at once, which reads no overrun of its own; the hook and the handler left masked; a task deleted as soon as created, released by then, its one instance run |
+| `liveovr` | the same build: a task of the pool that runs masked past its next arrival and that of a lower slot, deletes itself and ends; both overruns counted, the hook told of each with its own argument, and the task the lower slot's hook creates kept off the slot whose overrun is still to count |
+| `liveslots` | the same build: `OSCreateTask` takes the slots outside the pool, and it and `OSCreateSynchronousTask` refuse a task more |
 | `trace <ticks>` | `test_xh3edf`'s mode trace through the kernel, its event-driven tasks each alone on its event and their signals sent by an interrupt of a device, in the order of their lines; the phase must be 0, the kernel starting its unit's time there |
 
 For one set, `test_xh3kernel trace` and `test_xh3edf trace` print the same trace: the
@@ -439,4 +444,6 @@ survive on the hard kernel too, none declared there: four memory barriers of the
 buffers' readers, which `tools/check_order_mutants.sh` catches on the Hazard3 build, two
 entries of the 3-slot buffer's table, which the models and the litmus tests catch, and
 four `des->Done = TRUE` of the queue's helpers, which `test/model/fifo.py` explores
-(`docs/method.md`, "2026-12-19: the kernel on Xh3edf").
+(`docs/method.md`, "2026-12-19: the kernel on Xh3edf"). On 2026-12-20, the 82
+mutants of the lines that the pool of tasks created as it runs changed were each
+killed (`docs/method.md`, "2026-12-20: the kernel on Xh3edf, its pool").

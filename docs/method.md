@@ -158,7 +158,7 @@ efb770e, added to two rows and gave one more, on the random sets.
 | Four boards checked at each new head of `main` and of each pull request | `tools/board_ci.sh` | **not quite**: a change to text alone keeps the checks of its base, and a probe held by an endurance test checks nothing. The README now says both |
 | Overrun stops the kernel unless the application goes on | the host test's `overrunstop` run | holds |
 | Every example built by two versions of GCC, the kernels and ports by clang too | the CI's jobs | **not quite**: the RISC-V images are built by one GCC, 14.2, and the NUCLEO-U575ZI-Q's example by one, in the job of the board's images. The README now says so |
-| Every line run or excluded with its reason, 92.50 % of the branches | `tools/coverage.py`, against `test/host/coverage-floor` | **stale**: 93.02 % on a174639. The floor is raised to it. Then 93.03 % on 2026-12-11 at efb770e, 1,509 of 1,622 branches, on home and in the CI alike; the floor raised again. Then 93.14 % on 2026-12-18, 1,548 of 1,662, the kernel on Xh3edf counted (#207), on the Mac; the floor raised to it. Then 93.15 % on 2026-12-19, 1,550 of 1,664, the start disarming the slots, on the Mac; raised again. Then 93.48 % the same day, 1,763 of 1,886, its event-driven tasks, queues and buffers, `test_ipc` run on it, on the Mac; raised again |
+| Every line run or excluded with its reason, 92.50 % of the branches | `tools/coverage.py`, against `test/host/coverage-floor` | **stale**: 93.02 % on a174639. The floor is raised to it. Then 93.03 % on 2026-12-11 at efb770e, 1,509 of 1,622 branches, on home and in the CI alike; the floor raised again. Then 93.14 % on 2026-12-18, 1,548 of 1,662, the kernel on Xh3edf counted (#207), on the Mac; the floor raised to it. Then 93.15 % on 2026-12-19, 1,550 of 1,664, the start disarming the slots, on the Mac; raised again. Then 93.48 % the same day, 1,763 of 1,886, its event-driven tasks, queues and buffers, `test_ipc` run on it, on the Mac; raised again. Then 93.51 % on 2026-12-20, 1,801 of 1,926, its pool of tasks created as it runs, on the Mac; raised again |
 | Random task sets, and every small pair of the power-aware kernel's, checked against the algorithms; by hand, sets a fuzzer steers | `tools/differential.py` and `tools/exhaustive.py` in the CI, the latter on `pa_edfstar`, `pa_dra` and `pa_drote`; `tools/fuzz.sh` and `tools/fuzz.py` by hand ("Task sets a fuzzer draws") | holds. The README did not name `exhaustive.py`, in the CI since 2026-12-10, nor the fuzzer. Its first run found the reference, not the kernel, wrong at a load of exactly 1 (#186) |
 | The STM32U5's idle task in Stop 2 keeps time to the microsecond, and no wake-up is late | three hours on 2026-09-27 (`docs/stm32u5.md`). At each commit, `board/u5` runs `SleepU5` for a minute within 2 µs (`tools/unoq_sleep.py`) | holds for the three hours. The bench checks 2 µs, not 1. The README now dates the three hours |
 | On an STM32U3, every start within 3 µs of its period | `board/u3`: `SleepU3` under the hard and the power-aware kernels, a minute each, within 2 µs | holds |
@@ -2083,3 +2083,23 @@ mutants, made by hand in its kernel, fails it: those of the periodic tasks give 
 those of the event-driven tasks `ABE`, under `hard_dm`, `soft_dm`, `pa_dm` and
 `pa_dmslack` (2026-12-20). The five declarations were taken out: the hard and the soft
 kernels keep 46 and 90 declarations, the power-aware kernel 96.
+
+### 2026-12-20: the kernel on Xh3edf, its pool of tasks created as it runs (#207)
+
+The mutants of the lines this change touched in `EscapementHardXh3edf.c` ran on the Mac
+on 2026-12-20 at 100 task sets, `tools/mutants.py xh3 --only` over each range,
+`test_xh3kernel_live` among the builds: the pool, the macro of the timings, the slots
+the other tasks take and the start's arming of the pool. A first run left three of 85
+alive: the initial value of a variable the loop always set, and the two calls that give
+the caller its interrupts back, which no test read. The loop was written without that
+value, and the modes `live` and `livehook` now read the interrupts after the calls: a
+task's after those of each instance, the hook's and a handler's after one of theirs;
+seen to fail without either. The second run, on the code changed so, planted 78, and the
+host test killed each. A review then found that a hook could give a task of the pool the
+slot of an overrun still to count; the kernel now keeps such a slot out of the pool
+(`test_xh3kernel_live liveovr`, seen to fail before). The third run, over every line
+changed since `main`, planted 83: 82 killed, and the initial value of the bits still to
+count left alive: its mutant, `= 1`, marked slot 0, outside the pool of the host's build
+(`ESCAPEMENT_LIVE_TASKS=4`, slots 4 to 7), which no creation of the pool reads. That
+value was removed, the variable left to `.bss`. A fourth run, the same day, on that code
+and over the same lines, planted 82, and the host test killed each.

@@ -205,14 +205,22 @@ void OSEndTask(void);
 ** Both functions are called by a task, an interrupt handler or the overrun hook, or
 ** before OSStartMultitasking. Each masks the interrupts briefly, leaving them as it found
 ** them, and, unless it refuses, raises the soft timer interrupt, whose handler does the
-** work; before the start, it waits for the handler's first pass. */
+** work; before the start, it waits for the handler's first pass. The kernel on Xh3edf
+** does the work in the call once it has started, its unit releasing the task, and
+** before, its start arms the slots of the pool's tasks created until then (docs/api.md,
+** "On escapement-core's Hazard3"). */
 #ifdef ESCAPEMENT_LIVE_TASKS
    #if SCHEDULER_REAL_TIME_MODE == DEADLINE_MONOTONIC_SCHEDULING
       #error "ESCAPEMENT_LIVE_TASKS is for EDF"
    #endif
    /* OSCreateTaskLive: Creates a periodic task as OSCreateTask does, its first instance
    ** released at once: when the timer's handler next runs, before the caller goes on if
-   ** the new task's deadline is earlier than its own, or the same.
+   ** the new task's deadline is earlier than its own, or the same. On the kernel on
+   ** Xh3edf no handler runs. Once the kernel runs, the call arms the slot, the unit
+   ** releases the task before it returns, and a task that preempts the caller does so
+   ** once the unit has raised its line, a few instructions later; before the start or
+   ** in f, the start arms it with the others (docs/api.md, "On escapement-core's
+   ** Hazard3").
    ** Returned value: (void *) the task, for OSDeleteTaskLive, or NULL when the pool is
    **   empty or the timing is refused. */
    void *OSCreateTaskLive(void task(void *), UINT16 periodCycles, INT32 periodOffset,
@@ -223,7 +231,10 @@ void OSEndTask(void);
    ** otherwise once the instance, which runs to its end, has ended and its next release
    ** is due; a task may delete itself. An instance that overruns is counted as any.
    ** Once the block is back, the handle may name the task that takes it next: a task is
-   ** deleted once.
+   ** deleted once. On the kernel on Xh3edf, a task created as it runs is released by
+   ** the time its creation returns, and its block comes back once its instance has
+   ** ended and an overrun read for it is counted, an overrun after the deletion not
+   ** counted (docs/api.md, "On escapement-core's Hazard3").
    ** Returned value: TRUE, or FALSE for a task not from the pool, one not yet released,
    **   or one whose deletion is already asked for. */
    BOOL OSDeleteTaskLive(void *task);

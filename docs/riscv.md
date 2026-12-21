@@ -71,6 +71,7 @@ make ARCH=riscv KERNEL=SOFT             # the soft kernel
 make ARCH=riscv SCHEDULER=DEADLINE_MONOTONIC_SCHEDULING
 make ARCH=riscv LIVE=4                  # the pool of live tasks, and LiveTasksPico2
 make ARCH=riscv KERNEL=XH3EDF           # the kernel on escapement-core's Xh3edf
+make ARCH=riscv KERNEL=XH3EDF LIVE=4    # its pool of live tasks: LiveTasksPico2 alone
 make ARCH=riscv RISCV_CROSS_COMPILE=riscv64-unknown-elf-   # Ubuntu's toolchain
 ```
 
@@ -89,12 +90,16 @@ runs" below).
 `KERNEL=XH3EDF` builds the kernel that gives scheduling to Xh3edf, the EDF unit of
 escapement-core's Hazard3 (#207, `api.md`, "On escapement-core's Hazard3"). The
 RP2350 has no such unit: its images run on escapement-core's SoC, not on the Pico 2.
-It takes only EDF, without `LIVE`, and builds the fourteen examples the hard kernel
-builds there, `LiveTasksPico2` aside.
+It takes only EDF, and builds the fourteen examples the hard kernel builds there. With
+`LIVE=4` it builds `LiveTasksPico2` alone, and refuses another image even named: the
+pool takes four of the unit's eight slots, and `SoakPico2`, whose eight tasks fill
+them, does not check its creations. It takes `LIVE` from the command line only: from
+the environment, a `LIVE=4` left there would build that image alone without a word.
 
-The CI builds the four variants, `LIVE=4` and `KERNEL=XH3EDF`, with Ubuntu's GCC 14.2,
-and checks that a rebuild gives the same bytes (job `riscv`). Homebrew publishes no
-`riscv64-elf-gcc` for Linux.
+The CI builds the four variants of the hard and soft kernels under EDF and DM, `LIVE=4`,
+`KERNEL=XH3EDF` and `KERNEL=XH3EDF LIVE=4`, with Ubuntu's GCC 14.2, and checks that a
+rebuild gives the same bytes (job `riscv`). Homebrew publishes no `riscv64-elf-gcc` for
+Linux.
 
 ## On the board
 
@@ -165,7 +170,8 @@ elsewhere and need another row.
 `tools/check_order.py` reads the RISC-V objects too, since 2026-11-07 (#78). It turns
 each RISC-V instruction into the Arm one it already reads. `fence rw,rw` is the barrier.
 A call is an `auipc` and a `jalr`. A variable is named by its relocations. The CI runs
-it on the four variants, `LIVE=4` and `KERNEL=XH3EDF`, built with GCC 14.2.
+it on the four variants of the hard and soft kernels under EDF and DM, `LIVE=4`,
+`KERNEL=XH3EDF` and `KERNEL=XH3EDF LIVE=4`, built with GCC 14.2.
 `tools/check_order_mutants.sh` with `ARCH=riscv` removes each barrier in turn. It also
 moves or removes the stores of a task that the timer interrupt relies on. On 2026-11-07,
 with GCC 16.2, the check caught the 9 barriers of the slot buffers, the 7 of the queue,
@@ -293,9 +299,25 @@ only with `--tick-cycles 150`, which makes the two one. `SoakPico2`'s heartbeat,
 period of 10^6 ticks, takes 8 s of the SoC, past its watchdog of 3 s, counted in the
 microseconds of its own tick: without `--tick-cycles 150`, the watchdog resets the SoC
 before the second heartbeat (40 million cycles, one heartbeat, no error). No example
-signals an event from core 1. The current `soc_sim` stops at the first word of `Results`
-once written unless `Results` has 5 words: the images ran with the symbol renamed
-(`objcopy --redefine-sym`), their bytes the same.
+signals an event from core 1. The `soc_sim` of then stopped at the first word of
+`Results` once written unless `Results` had 5 words: the images ran with the symbol
+renamed (`objcopy --redefine-sym`), their bytes the same. Since escapement-core#3,
+merged into its `integration` on 2026-12-20, `soc_sim --no-stop` runs such an image
+to `--cycles` as it is.
+
+With `LIVE=4`, `LiveTasksPico2` ran on the SoC on 2026-12-20, 20 million cycles at the
+native tick, built from this code once `Uncounted` and `SlotEnded` were written, with
+the `soc_sim` of escapement-core's `soc-sim-no-stop` (36b31e0, its option `--no-stop`,
+made for beber007/escapement-core#2, merged since by escapement-core#3), the symbol left
+as it is: 67 instances of the manager, 44 creations, 40 deletions, 394 instances of the
+workers, 9 fifth workers refused, four blocks handed out, and no refusal of a slot's
+creation, no instance late or due after its deletion, no wrong answer. The periods the
+example counts in microseconds, the manager's 2,000 and the workers', and its bound
+`LATE_US`, 200, are ticks there, 8 us each: the manager's period is some 16 ms, the
+bound 1.6 ms, and the run some 133,000 ticks. The image built from the tree the run's
+was built from and the image of the code as it stands are the same, byte for byte
+(`objcopy -O binary`, 2026-12-20): only comments, a message of `#error` and the
+Makefile's guards changed since.
 
 ## Measurements
 

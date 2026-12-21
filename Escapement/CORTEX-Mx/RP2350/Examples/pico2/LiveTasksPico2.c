@@ -21,6 +21,12 @@
 ** due after its deletion returned is a ghost. Results counts them, for
 ** escapement_pico2.robot, tools/pico2_check.py or a debugger to read: Refused, Late,
 ** Ghosts and Errors must stay 0.
+** What precedes is the hard kernel's. Under KERNEL=XH3EDF (make ARCH=riscv KERNEL=XH3EDF
+** LIVE=4), on escapement-core's SoC, the periods and LATE_US count the unit's ticks,
+** and a deleted slot goes back to the pool once its last instance has ended and its
+** overrun, if any, is counted, which the next creation reads, not at its next release
+** (docs/api.md, "On escapement-core's Hazard3"); neither tool above runs that image,
+** escapement-core's soc_sim does, with --no-stop (docs/riscv.md).
 ** Platform version: RP2350 (Raspberry Pi Pico 2).
 */
 
@@ -44,7 +50,7 @@ typedef struct SLOT {
   void *Task;              /* the worker, NULL when the slot is empty */
   INT32 Period;
   volatile INT32 Due;      /* the worker's next instance, modulo 2^30 */
-  volatile INT32 DeletedAt; /* read once the deletion returned, and the handler served it */
+  volatile INT32 DeletedAt; /* the time the deletion returned at */
   volatile BOOL Deleting;
   volatile UINT32 Runs;    /* instances of the worker under way */
 } SLOT;
@@ -122,7 +128,7 @@ int main(void)
   #endif
   OSInitializeSystemClocks();
   OSCreateTask(ManagerTask,0,MANAGER_US,MANAGER_US,NULL);
-  /* Before the start: released at the first time the timer's handler reads. */
+  /* Before the start: released when the kernel starts. */
   if (!Create(0,0))
      Results.Errors += 1;
   return OSStartMultitasking(NULL,NULL);
