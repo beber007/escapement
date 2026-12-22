@@ -135,6 +135,10 @@ BOOL OSCreateTask(void task(void *), UINT16 periodCycles, INT32 periodOffset,
      return FALSE;
   if (Started || Slots == FIXED_SLOTS)
      return FALSE;
+  #ifdef ESCAPEMENT_UMODE
+     if (((UINTPTR)task & 1) && _OSXh3edfUserTop == NULL)
+        return FALSE;   /* no stack to run on: OSSetUserMemory first */
+  #endif
   _OSXh3edfTasks[Slots].Entry = task;
   _OSXh3edfTasks[Slots].Argument = argument;
   Period[Slots] = (UINT32)periodCycles << 30 | (UINT32)periodOffset;
@@ -256,6 +260,33 @@ UINT32 OSGetTaskCycles(INT32 slot)
 #endif /* ESCAPEMENT_BUDGET */
 
 
+#ifdef ESCAPEMENT_UMODE
+/* User mode (EscapementHard.h, "USER MODE"): the faults, and what the port's handler
+** reads (EscapementXh3edf.h). */
+volatile OSUSERFAULT OSUserFault;
+volatile UINT32 _OSXh3edfCut;
+static void (*volatile UserFaultHook)(INT32 slot) = NULL;
+
+void OSSetUserFaultHook(void (*hook)(INT32 slot))
+{
+  UserFaultHook = hook;
+} /* end of OSSetUserFaultHook */
+
+void _OSXh3edfUserFault(UINT32 cause, UINT32 address)
+{
+  UINT32 done = _OSXh3edfRead(XH3EDF_EDFDONE);
+  INT32 slot = (done & 31) == 0 ? -1 : (INT32)(done >> 8 & 15);
+  void (*hook)(INT32) = UserFaultHook;
+  OSUserFault.Count += 1;
+  OSUserFault.Cause = cause;
+  OSUserFault.Address = address;
+  OSUserFault.Slot = slot;
+  if (hook != NULL)
+     hook(slot);
+} /* end of _OSXh3edfUserFault */
+#endif /* ESCAPEMENT_UMODE */
+
+
 #ifdef ESCAPEMENT_LIVE_TASKS
 /* The overruns _OSXh3edfOverrun has read and not yet counted, a bit a slot: a hook it
 ** calls may create a task of the pool, which must not take one of those slots
@@ -278,8 +309,15 @@ static UINT32 Uncounted;
 ** cleared, would have the interrupt taken again at once, for ever (#217). It is
 ** cleared and counted nowhere. EDFBUD itself is not written: a unit built without
 ** budgets traps on it, and EDFOVR takes the write either way. */
+#ifdef ESCAPEMENT_UMODE
+UINT32 _OSXh3edfOverrun(UINT32 user)
+#else
 void _OSXh3edfOverrun(void)
+#endif
 {
+  #ifdef ESCAPEMENT_UMODE
+     UINT32 end = FALSE, done = _OSXh3edfRead(XH3EDF_EDFDONE);
+  #endif
   UINT32 ovr = _OSXh3edfRead(XH3EDF_EDFOVR);
   UINT32 bits = ovr & ((1u << XH3EDF_SLOTS) - 1);
   UINT32 slot;
@@ -299,6 +337,19 @@ void _OSXh3edfOverrun(void)
         BudgetOverruns += 1;
         #ifdef ESCAPEMENT_LIVE_TASKS
            BudgetsUncounted &= ~(1u << slot);
+        #endif
+        #ifdef ESCAPEMENT_UMODE
+           /* A user task ends, whatever the hook says: here, or as the handler goes
+           ** back to it when another interrupt came first. */
+           if ((UINTPTR)_OSXh3edfTasks[slot].Entry & 1) {
+              if (user && (done & 31) != 0 && (done >> 8 & 15) == slot)
+                 end = TRUE;
+              else
+                 _OSXh3edfCut |= 1u << slot;
+              if (hook != NULL)
+                 (void)hook(_OSXh3edfTasks[slot].Argument);
+              continue;
+           }
         #endif
         if (hook != NULL &&
             hook(_OSXh3edfTasks[slot].Argument) != OS_OVERRUN_CONTINUE) {
@@ -321,6 +372,9 @@ void _OSXh3edfOverrun(void)
         while (TRUE);  // the stop, which the host test meets in a child process
      }
   }
+  #ifdef ESCAPEMENT_UMODE
+     return end;
+  #endif
 } /* end of _OSXh3edfOverrun */
 
 
@@ -381,6 +435,10 @@ void *OSCreateTaskLive(void task(void *), UINT16 periodCycles, INT32 periodOffse
   UINT32 mstatus, i, slot;
   if (BadTiming(periodCycles,periodOffset,deadline))
      return NULL;
+  #ifdef ESCAPEMENT_UMODE
+     if ((UINTPTR)task & 1)   // a user task is OSCreateTask's
+        return NULL;
+  #endif
   #ifdef DEBUG_MODE
      if (_OSXh3edfCore() != 0)
         while (TRUE);  // COVERAGE-LINE: an assertion of DEBUG_MODE
@@ -538,6 +596,10 @@ BOOL OSCreateSynchronousTask(void task(void *), INT32 workLoad, void *event, voi
   if (event == NULL || ((FIFOQUEUE *)event)->QueueLength == 0xFF ||
       workLoad <= 0 || workLoad >= 0x40000000)
      return FALSE;
+  #ifdef ESCAPEMENT_UMODE
+     if ((UINTPTR)task & 1)   // a user task is periodic
+        return FALSE;
+  #endif
   if (QueuesBuilt || Slots == FIXED_SLOTS)
      return FALSE;
   etcb = &EventTasks[Slots];
@@ -700,8 +762,13 @@ BOOL OSStartMultitasking(void (*f)(void *), void *arg)
   #endif
   /* Ties: an arrival of the running task's deadline preempts it, as the ready queue of
   ** EscapementHard.c puts a task arriving before those of its deadline. */
-  _OSXh3edfWrite(XH3EDF_EDFCTRL, (UINT32)(XH3EDF_TICK_CYCLES - 1) << 16 |
-                 XH3EDF_CTRL_TIES | XH3EDF_CTRL_ENABLE);
+  #ifdef ESCAPEMENT_UMODE
+     _OSXh3edfWrite(XH3EDF_EDFCTRL, (UINT32)(XH3EDF_TICK_CYCLES - 1) << 16 |
+                    XH3EDF_CTRL_USER | XH3EDF_CTRL_TIES | XH3EDF_CTRL_ENABLE);
+  #else
+     _OSXh3edfWrite(XH3EDF_EDFCTRL, (UINT32)(XH3EDF_TICK_CYCLES - 1) << 16 |
+                    XH3EDF_CTRL_TIES | XH3EDF_CTRL_ENABLE);
+  #endif
   _OSEnableInterrupts();
   _OSXh3edfIdle();
   return FALSE;

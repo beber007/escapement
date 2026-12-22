@@ -613,6 +613,8 @@ release does not hold it to the 8 hours of endurance, and ships none of its imag
   below.
 - The core's windows of registers, `make ARCH=riscv KERNEL=XH3EDF WINDOWS=1`
   (`ESCAPEMENT_WINDOWS`), below.
+- Tasks in user mode, `make ARCH=riscv KERNEL=XH3EDF BUDGET=1 UMODE=1`
+  (`ESCAPEMENT_UMODE`), below.
 - EDF only. Deadline-monotonic scheduling, the execution times and the trace stop its
   compilation.
 
@@ -628,17 +630,19 @@ device are one there, 4 to 14 with `WINDOWS=1` (`Escapement_RISCV.h`).
 **Budgets.** A budget tells a task that runs too long from one its period finds
 unfinished. `OSSetBudget(slot, ticks)` gives one to a task, from its next instance on.
 The slot is 0 for the task created first, 1 for the next, or `OS_THIS_TASK` for the
-caller. An instance that runs past it is counted (`OSGetBudgetOverruns`) and
-told to the hook of `OSSetBudgetHook`, once. The task goes on, unless the hook returns
-`OS_OVERRUN_STOP`. `OSGetMaxCycles` and `OSGetTaskCycles` read the cycles of a task's
-longest instance ended, and of its instance under way or last, with a budget or
-without. What to know:
+caller. An instance that runs past it is counted (`OSGetBudgetOverruns`) and told to the
+hook of `OSSetBudgetHook`, once. The task goes on, unless the hook returns
+`OS_OVERRUN_STOP`; a user task's instance ends (below). `OSGetMaxCycles` and
+`OSGetTaskCycles` read the cycles of a task's longest instance ended, and of its
+instance under way or last, with a budget or without. What to know:
 
-- A budget warns; it does not end the instance, whose frames are on the stack all tasks
-  share.
+- A budget warns; it does not end the instance of a machine-mode task, whose frames are
+  on the stack all tasks share.
 - The unit counts the cycles of the task, and with them those of the handler that starts
   it, up to some 50 on escapement-core's simulated SoC (`docs/riscv.md`): a budget of
-  one tick, 150 cycles, leaves the task some 100. Those of the tasks that preempt it and
+  one tick, 150 cycles, leaves the task some 100. A user task's count holds its way into
+  user mode and back too, up to 92 cycles for one that does nothing, 76 with the windows
+  (2026-12-24): one tick leaves it some 60. The cycles of the tasks that preempt it and
   of the devices' handlers are left out, where the hard kernel's `make WCET=1` counts
   the peripheral interrupts.
 - Before a task's first instance, `OSGetTaskCycles` reads what its slot counted last,
@@ -661,7 +665,7 @@ without. What to know:
 but `sp`, `gp` and `tp`. Under `WINDOWS=1`, the handlers leave the registers of what
 they interrupt there, where the start of a task pushes 32 words otherwise:
 `LatencyPico2` goes from 68.0 cycles to 40.0 (`riscv.md`), and a task that preempts
-another takes 16 bytes of stack for it rather than 144. What to know:
+another takes 16 bytes of stack for it rather than 144, 32 with `UMODE=1`. What to know:
 
 - The core has 16 windows, and one trap too many overwrites the first without a word.
   The idle task, the unit's 8 tasks, the overruns' interrupt and a fault take 11, which
@@ -671,6 +675,58 @@ another takes 16 bytes of stack for it rather than 144. What to know:
 - `OSStartMultitasking` returns `FALSE` on a core without windows. Core 1, whose faults
   go through the same handlers, turns its own on as `OSLaunchCore1` starts it, and stops
   there if it has none. A core built with fewer than 16 is not told apart.
+
+**User mode.** Under `BUDGET=1 UMODE=1` (`ESCAPEMENT_UMODE`), a task can run in the
+core's user mode, where the core's memory protection lets it write one region alone,
+that of `OSSetUserMemory`: a write outside it ends its instance, and leaves the kernel
+and the machine-mode tasks as they were.
+
+```c
+static struct __attribute__((aligned(4096))) {
+  UINT8 Stack[2048];
+  UINT32 Data[512];
+} User;
+...
+OSSetUserMemory(&User, sizeof(User), sizeof(User.Stack));
+OSCreateTask(OS_USER_TASK(Worker), 0, 1000, 1000, User.Data);
+OSSetBudget(0, 200);
+```
+
+A user task is periodic, and ends by returning, not by `OSEndTask`. It calls nothing of
+the kernel but `OSUserTime`, `OSUserMask`, `OSUserUnmask`, `OSUserReadPins` and
+`OSUserWritePins`: `OSEndTask`, and any call that writes the kernel's memory or masks
+the interrupts, fault. `OSSetUserIdle` runs a function in user mode in place of the idle
+loop. What to know:
+
+- A fault ends the instance, and is recorded in `OSUserFault` and told to the hook of
+  `OSSetUserFaultHook`; the next instance runs as usual. The function of `OSSetUserIdle`
+  starts again instead, with the argument 1. A fault in machine mode still stops the
+  core.
+- A budget spent ends the instance too, whatever its hook returns. Give one to each user
+  task: one without that loops holds the tasks of later deadlines, and its own next
+  arrival is an overrun, which stops the kernel without an overrun hook. A budget spent
+  in the few cycles the kernel takes to end an instance that returned is neither counted
+  nor told.
+- `OSUserMask` holds the releases and the peripherals' interrupts, not the budgets: an
+  instance that masks and loops past its budget is cut, and the interrupts are on again.
+  A task without a budget, and the function of `OSSetUserIdle`, which has none, would
+  hold every task. A mask as long as a period is an overrun of the tasks it holds up,
+  which stops the kernel too without an overrun hook.
+- All the user tasks share the region and one stack in it. They are kept off the kernel,
+  not off one another, and they can read the whole SRAM but the 1 KB of the stack's
+  guard, where a read faults too.
+- The pins 0 to 31 are open to every user task, whatever `OSSetUserDevices` opens:
+  `OSUserWritePins` drives any of them, those of a machine-mode task included. The
+  application cannot limit them. On escapement-core's SoC, no other peripheral is open
+  without `OSSetUserDevices`, which opens one range; the SRAM within it stays closed to
+  writes. The RP2350's own Hazard3, which has no Xh3edf, has three regions fixed that
+  open its ROM, its peripherals and SIO to user mode. A range that holds the watchdog
+  lets a user task stop it.
+- `OSCreateTask` refuses a user task before `OSSetUserMemory`. A stack pointer that a
+  user task makes odd, which the calling convention excludes, comes back even from an
+  interrupt.
+- The event-driven tasks, the queues, the buffers and the pool stay in machine mode:
+  `OSCreateSynchronousTask` and `OSCreateTaskLive` refuse a user task.
 
 Where it schedules otherwise than `EscapementHard.c`:
 

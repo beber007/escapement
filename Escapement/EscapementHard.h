@@ -294,10 +294,11 @@ UINT32 OSGetTaskOverruns(void);
 ** once, and the hook the application gave is called. The task goes on, unless that hook
 ** returns OS_OVERRUN_STOP, which stops the system as at an overrun: without a hook, the
 ** budget only counts. The instance cannot be ended, its frames being on the stack all
-** tasks share. No other kernel has budgets. A unit built without them traps on each
-** creation of a task, and on OSSetBudget, OSGetMaxCycles and OSGetTaskCycles
-** (docs/api.md, "On escapement-core's Hazard3"). These three are core 0's, whose unit
-** runs the tasks: on core 1, DEBUG_MODE stops there.
+** tasks share; but a user task's is, whatever the hook returns (USER MODE, below). No
+** other kernel has budgets. A unit built without them traps on each creation of a task,
+** and on OSSetBudget, OSGetMaxCycles and OSGetTaskCycles (docs/api.md, "On
+** escapement-core's Hazard3"). These three are core 0's, whose unit runs the tasks: on
+** core 1, DEBUG_MODE stops there.
 ** A task is named by its slot, 0 for the first created by OSCreateTask or
 ** OSCreateSynchronousTask, 1 for the next, periodic and event-driven alike; or by
 ** OS_THIS_TASK, the task that calls, the one way for a task of the pool
@@ -335,6 +336,77 @@ UINT32 OSGetTaskOverruns(void);
    ** holds. */
    UINT32 OSGetMaxCycles(INT32 slot);
    UINT32 OSGetTaskCycles(INT32 slot);
+#endif
+
+
+/* USER MODE (ESCAPEMENT_UMODE), the kernel on Xh3edf alone ----------------------- */
+/* Tasks that run in the core's user mode, where the PMP lets them write their own
+** memory alone (docs/api.md, "On escapement-core's Hazard3"). They read the kernel's
+** memory, and are not kept from one another. A fault ends the instance it comes in, and
+** so does a budget spent. A user task is periodic; it ends by returning, and makes no
+** call of the kernel but the OSUser ones below: OSEndTask and any call that writes the
+** kernel's memory or masks the interrupts fault. */
+#ifdef ESCAPEMENT_UMODE
+   #if !defined(ESCAPEMENT_VERSION_HARD_XH3EDF) || !defined(ESCAPEMENT_BUDGET)
+      #error "ESCAPEMENT_UMODE is not an option of this kernel without budgets"
+   #endif
+   /* OS_USER_TASK: The code of a user task, for OSCreateTask. */
+   #define OS_USER_TASK(task) ((void (*)(void *))((UINTPTR)(task) | 1))
+
+   /* OSSetUserMemory: Gives user mode the memory it may write, its stack at the bottom,
+   ** so that an overflow faults; before the first user task or idle code is created.
+   ** Parameters: (1) (void *) the memory, aligned on its size;
+   **   (2) (UINT32) its size, a power of 2, 32 at least;
+   **   (3) (UINT32) the stack's size within, a multiple of 16.
+   ** Returned value: FALSE, and nothing done, for others. */
+   BOOL OSSetUserMemory(void *base, UINT32 size, UINT32 stack);
+   /* OSSetUserDevices: Opens one range outside the SRAM to user mode, to read and
+   ** write, none without it on escapement-core's SoC (docs/api.md); the same rules for
+   ** the address and the size. The SRAM within the range stays closed to writes: 0 and
+   ** 0x80000000 open the SDRAM of that SoC and the peripherals together. */
+   BOOL OSSetUserDevices(UINT32 base, UINT32 size);
+   /* OSSetUserIdle: Runs idle in user mode in place of the idle loop, before the start.
+   ** It has no budget. It starts again, its argument 1 rather than 0, after a fault or
+   ** a return. FALSE without OSSetUserMemory. */
+   BOOL OSSetUserIdle(void (*idle)(UINT32 again));
+
+   /* The last fault in user mode, which user mode may read: the count of all, mcause (8
+   ** for the idle code's return), mepc, and the task's slot, -1 for the idle code. */
+   typedef struct {
+     UINT32 Count, Cause, Address;
+     INT32 Slot;
+   } OSUSERFAULT;
+   extern volatile OSUSERFAULT OSUserFault;
+   /* OSSetUserFaultHook: Gives the kernel the function it calls at each fault, NULL for
+   ** none, in machine mode, interrupts off, before it ends the instance. It receives
+   ** the slot, must be short, and leaves the interrupts masked. */
+   void OSSetUserFaultHook(void (*hook)(INT32 slot));
+
+   /* OSUserTime: The unit's time, in ticks, counted on 32 bits; not a call. */
+   #define OSUserTime() _OSXh3edfRead(XH3EDF_EDFTIME)
+   /* OSUserCall: The calls below, each of which changes a0, t0 and t1 alone. */
+   #ifdef __riscv
+   static inline UINT32 OSUserCall(UINT32 call, UINT32 arg1, UINT32 arg2)
+   {
+     UINT32 answer;
+     __asm volatile ("mv a0, %1\n mv a1, %2\n mv a2, %3\n ecall\n mv %0, a0" :
+                     "=r"(answer) : "r"(call), "r"(arg1), "r"(arg2) :
+                     "a0", "a1", "a2", "t0", "t1", "memory");
+     return answer;
+   }
+   #endif
+   /* OSUserMask: Masks the interrupts of the tasks and of the peripherals, and returns
+   ** whether they were on; a budget spent still ends the task, which unmasks them, as
+   ** its end does. OSUserUnmask: Unmasks them. */
+   #define OSUserMask()   OSUserCall(1,0,0)
+   #define OSUserUnmask() ((void)OSUserCall(2,0,0))
+   /* OSUserReadPins: The level of the pins 0 to 31. OSUserWritePins: Writes mask to
+   ** SIO's register at offset, one of GPIO_OUT's SET, CLR and XOR (0x18, 0x20, 0x28)
+   ** and of GPIO_OE's SET and CLR (0x38, 0x40); FALSE for another. Open to every user
+   ** task on all these pins, whatever OSSetUserDevices opens. */
+   #define OSUserReadPins()              OSUserCall(3,0,0)
+   #define OSUserWritePins(offset,mask)  \
+              ((offset) != 0 && OSUserCall(3,offset,mask) == 0)
 #endif
 
 

@@ -137,9 +137,12 @@
 #ifdef ESCAPEMENT_BUDGET
    #error "ESCAPEMENT_BUDGET is not an option of this kernel"
 #endif
-/* Nor has another kernel its windows of registers. */
+/* Nor has another kernel its windows of registers or its user mode. */
 #ifdef ESCAPEMENT_WINDOWS
    #error "ESCAPEMENT_WINDOWS is not an option of this kernel"
+#endif
+#ifdef ESCAPEMENT_UMODE
+   #error "ESCAPEMENT_UMODE is not an option of this kernel"
 #endif
 
 /* REAL-TIME SCHEDULING MODE --------------------------------------------------------- */

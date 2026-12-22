@@ -65,8 +65,10 @@ UNIT = xh3edf
 # The kernel on Xh3edf, on the model of the unit (test_xh3kernel.c), twice more, the
 # unit given fewer slots than the kernel or more, where the start refuses, and once with
 # a pool of four tasks created and deleted as it runs, there on a unit built without
-# budgets, which the kernel must not touch, and once with that pool and the budgets.
-XH3 = xh3kernel xh3kernel_few xh3kernel_more xh3kernel_live xh3kernel_budget
+# budgets, which the kernel must not touch, and once with that pool and the budgets,
+# then with the tasks in user mode too.
+XH3 = xh3kernel xh3kernel_few xh3kernel_more xh3kernel_live xh3kernel_budget \
+      xh3kernel_user
 FLAGS_xh3_edf = -DHOST_KERNEL_XH3EDF
 FLAGS_xh3kernel_few  = -DHOST_XH3EDF_SLOTS=4 -DHOST_KERNEL_SLOTS=8
 FLAGS_xh3kernel_more = -DHOST_KERNEL_SLOTS=4
@@ -74,6 +76,9 @@ FLAGS_xh3kernel_more = -DHOST_KERNEL_SLOTS=4
 FLAGS_xh3_pool = $(FLAGS_xh3_edf) -DESCAPEMENT_LIVE_TASKS=4
 FLAGS_xh3kernel_live = $(FLAGS_xh3_pool) -DHOST_XH3EDF_BUDGET_BITS=0
 FLAGS_xh3kernel_budget = $(FLAGS_xh3_pool) -DESCAPEMENT_BUDGET -DXH3EDF_TICK_CYCLES=150
+# Bit 0 of a task's address marks one of user mode: each function on an even address,
+# which GCC does not give them on x86-64 at -O1.
+FLAGS_xh3kernel_user = $(FLAGS_xh3kernel_budget) -DESCAPEMENT_UMODE -falign-functions=16
 FLAGS_hard_edf = -DHOST_SCHEDULER=1
 FLAGS_hard_dm  = -DHOST_SCHEDULER=2
 FLAGS_soft_edf = -DHOST_SCHEDULER=1 -DHOST_KERNEL_SOFT
@@ -264,6 +269,11 @@ run: $(BUILDS:%=$(BUILD)/test_scheduler_%) $(IPC:%=$(BUILD)/test_ipc_%) \
 	            livehook liveovr; do \
 	      ./$(BUILD)/test_xh3kernel_budget $$m || exit 1; done;; \
 	esac
+	@case " $(XH3) " in *" xh3kernel_user "*) echo; echo "=== xh3kernel_user"; \
+	   for m in user userover userquiet budgets budgetstop budgetcore budgetlive \
+	            budgetboth overrun live; do \
+	      ./$(BUILD)/test_xh3kernel_user $$m || exit 1; done;; \
+	esac
 
 # make refused: a scheduler or a policy that a kernel does not name is refused when it
 # is compiled (#92). The preprocessor reads an unknown name as 0 in each #if:
@@ -271,10 +281,10 @@ run: $(BUILDS:%=$(BUILD)/test_scheduler_%) $(IPC:%=$(BUILD)/test_ipc_%) \
 # without a word. Each refused case must stop on the #error it names; EDF* (3) and NONE
 # under the power-aware kernel must compile, and the kernel on Xh3edf refuses
 # deadline-monotonic scheduling, the unit scheduling by EDF, and a pool of tasks created
-# as it runs outside 1 to its slots. The other three refuse its budgets and windows. The
-# host tests refuse NONE themselves: they need a policy under the power-aware kernel
-# (#126). The CI runs this target as a step of its own: run, which tools/mutants.py runs
-# on each mutant, does not include it.
+# as it runs outside 1 to its slots. The other three refuse its budgets, windows and
+# user mode. The host tests refuse NONE themselves: they need a policy under the
+# power-aware kernel (#126). The CI runs this target as a step of its own: run, which
+# tools/mutants.py runs on each mutant, does not include it.
 refused:
 	@of= && check() { want=$$1 what=$$2 k=$$3; shift 3; \
 	   if $(CC) $(CFLAGS) -fsyntax-only "$$@" $$k 2>$(BUILD)/refused.txt; then got=taken; \
@@ -304,6 +314,7 @@ refused:
 	check refused pool $(XH3EDF) $(FLAGS_xh3_edf) -DESCAPEMENT_LIVE_TASKS=9 && \
 	check taken - $(XH3EDF) $(FLAGS_xh3kernel_live) && \
 	check taken - $(XH3EDF) $(FLAGS_xh3_edf) -DESCAPEMENT_BUDGET && \
+	check taken - $(XH3EDF) $(FLAGS_xh3_edf) -DESCAPEMENT_BUDGET -DESCAPEMENT_UMODE && \
 	check refused option $(HARD) -DHOST_SCHEDULER=1 -DESCAPEMENT_BUDGET && \
 	check refused option $(SOFT) -DHOST_KERNEL_SOFT -DHOST_SCHEDULER=1 \
 	      -DESCAPEMENT_BUDGET && \
@@ -314,6 +325,14 @@ refused:
 	check refused option $(HARD) -DHOST_SCHEDULER=1 -DESCAPEMENT_WINDOWS && \
 	check refused option $(SOFT) -DHOST_KERNEL_SOFT -DHOST_SCHEDULER=1 \
 	      -DESCAPEMENT_WINDOWS && \
+	check refused option $(XH3EDF) $(FLAGS_xh3_edf) -DESCAPEMENT_UMODE && \
+	check refused option $(HARD) -DHOST_SCHEDULER=1 -DESCAPEMENT_BUDGET \
+	      -DESCAPEMENT_UMODE && \
+	check refused option $(HARD) -DHOST_SCHEDULER=1 -DESCAPEMENT_UMODE && \
+	check refused option $(SOFT) -DHOST_KERNEL_SOFT -DHOST_SCHEDULER=1 \
+	      -DESCAPEMENT_UMODE && \
+	check refused option $(PA) -DHOST_KERNEL_PA -DHOST_SCHEDULER=1 \
+	      -DESCAPEMENT_UMODE && \
 	of="the host tests" && \
 	check refused policy test_scheduler.c -DHOST_KERNEL_PA -DHOST_SCHEDULER=1 \
 	      -DPOWER_MANAGEMENT=NONE && \
@@ -322,8 +341,8 @@ refused:
 	check refused policy test_scheduler.c -DHOST_KERNEL_PA -DHOST_SCHEDULER=3 \
 	      -DPOWER_MANAGEMENT=NONE && \
 	echo "every kernel refuses a scheduler or a policy it does not name," \
-	     "the kernel on Xh3edf a pool it cannot hold, the others its budgets and" \
-	     "windows," \
+	     "the kernel on Xh3edf a pool it cannot hold, the others its budgets," \
+	     "windows and user mode, it user mode without budgets," \
 	     "and the host tests refuse the power-aware kernel without a policy"
 
 # Each binary keeps beside it, in <binary>.flags, the command that made it, and is made

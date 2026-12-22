@@ -33,6 +33,7 @@
 #define XH3EDF_EDFREL  0xbcb   /* written: releases an event-driven slot, its number */
 
 #define XH3EDF_MWINDOWS 0xbcc  /* the windows of registers, a trap each (bit 0) */
+#define XH3EDF_MWINDOWS_KEEP 2        /* the next mret is no trap's exit */
 #define XH3EDF_MWINDOWS_OVERFLOW 4u   /* set when traps nested past the last window */
 
 /* The budgets, which a unit built with EDF_BUDGET_BITS 0 does not have: an access is
@@ -44,6 +45,7 @@
 
 #define XH3EDF_CTRL_ENABLE  1u
 #define XH3EDF_CTRL_TIES    2u
+#define XH3EDF_CTRL_USER    4u   /* user mode may read the time */
 #define XH3EDF_CFG_PERIODIC 1u
 #define XH3EDF_CFG_ACTIVE   4u   /* read: released and not ended */
 

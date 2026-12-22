@@ -66,7 +66,13 @@ cores, a stack run past its end faulted there (`StackGuardPico2`, 2026-12-17). A
 catches only the accesses that land in it: a frame of about 1 KB or more, an interrupt's
 stacking below it included, may write below it unseen (`docs/api.md`, "Memory"). The
 stack given to core 1 is not guarded. A task that misbehaves on purpose is therefore not
-a vulnerability. A fault of the kernel that lets the timing, the order of the tasks or
-the data passed between them (the FIFO queues, the slot buffers, the queue between the
+a vulnerability. One option differs, on escapement-core's Hazard3 alone and still
+experimental: under `make ARCH=riscv KERNEL=XH3EDF BUDGET=1 UMODE=1`, a user task runs
+in the core's user mode, where the PMP lets it write one region (`docs/api.md`, "User
+mode"). There, a way for it to write outside what the application opened to it, or to
+run in machine mode, is a vulnerability. That it reads the SRAM, disturbs the other user
+tasks, or drives any of the pins 0 to 31, which the kernel's calls open to every user
+task, is not. A fault of the kernel that lets the timing, the order of the tasks or the
+data passed between them (the FIFO queues, the slot buffers, the queue between the
 cores) go wrong under a valid use of its API is one, as is a fault of the tools that
 build or check it.

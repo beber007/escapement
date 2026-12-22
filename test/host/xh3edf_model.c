@@ -331,7 +331,7 @@ void HostXh3edfWrite(UINT32 csr, UINT32 value)
      case XH3EDF_EDFCTRL:
         Enable = (value & XH3EDF_CTRL_ENABLE) != 0;
         Ties = (value & XH3EDF_CTRL_TIES) != 0;
-        UTime = (value & 4) != 0;
+        UTime = (value & XH3EDF_CTRL_USER) != 0;
         Divider = value >> 16;
         break;
      case XH3EDF_EDFTIME:      /* the server starts again from the time written */
