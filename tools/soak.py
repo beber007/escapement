@@ -228,8 +228,9 @@ class Pico:
         return values if len(values) == n else None
 
     def load(self):
-        """None, or what failed. An image in the flash is written there and booted, the
-        flasher ending with its verification's outcome (a review, 2026-10-11)."""
+        """None, or what failed. An image in the flash is written there and booted; the
+        flasher fails if its verification does (a review, 2026-10-11), and the Pico 2's
+        if the reset does too (#208)."""
         if self.in_flash():
             out = subprocess.run(["sh", os.path.join(ROOT, "tools", self.flasher), self.elf],
                                  capture_output=True, text=True, timeout=180)
@@ -312,7 +313,8 @@ class Pico2(Pico):
             sequence = ("reset halt",
                         f"mww {pico2_check.PSM_FRCE_OFF_SET:#x} {pico2_check.PSM_PROC1:#x}",
                         f"load_image {seed} 0x20000000 bin", "resume 0x20000000",
-                        "wait_halt 500", f"load_image {self.elf}", "resume 0x20000000")
+                        "wait_halt 500", pico2_check.clear_bss(self.elf),
+                        f"load_image {self.elf}", "resume 0x20000000")
             out = self.ocd(*sequence)
             if out.count("bytes written") < 2:
                 # An image of the Hazard3 before, this script's own among them, leaves
