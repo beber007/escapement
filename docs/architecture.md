@@ -220,8 +220,8 @@ bench runs them. Each is described below.
   `LitmusPico2`. They run under Renode on a platform of our own (`emulation.md`). That
   covers the 2^30 wrap of the kernel clock, both slot buffers between the two cores and
   the queue between them, and `IdlePico2` built with `SLEEP_GATE=1`, for its gate's
-  release of the timer (#165). `IdlePico2` otherwise, `SleepPico2`, `StackGuardPico2`,
-  `LposcPico2`, `DormantPico2`, the three variants of the latter
+  release of the timer (#165). `IdlePico2` otherwise, `BusyPico2`, `SleepPico2`,
+  `StackGuardPico2`, `LposcPico2`, `DormantPico2`, the three variants of the latter
   (`DormantCalAsleepPico2`, `AwakeCalAsleepPico2`, `RoscCalAsleepPico2`),
   `LatencyPico2`, `SuspendPico2` and `BenchDVFSPico2` are for the board only. Renode
   shows that the examples it runs schedule, not that the clocks are programmed right. A

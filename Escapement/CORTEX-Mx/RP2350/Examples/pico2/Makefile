@@ -348,9 +348,9 @@ endif
 
 # Under KERNEL=PA, the examples the Pico builds under it, and BenchDVFSPico2. The others
 # are this chip's own, written for the hard and the soft kernel; KERNEL=XH3EDF builds
-# those of the Hazard3 cores. With LIVE=4, KERNEL=XH3EDF builds LiveTasksPico2 alone:
-# its pool takes four of the unit's eight slots, and SoakPico2's eight tasks, whose
-# creation it does not check, would lose four without a word (#207).
+# those of the Hazard3 cores but the PPK2's. With LIVE=4, KERNEL=XH3EDF builds
+# LiveTasksPico2 alone: its pool takes four of the unit's eight slots, and SoakPico2's
+# eight tasks, whose creation it does not check, would lose four without a word (#207).
 IMAGES =
 ifeq ($(KERNEL)$(strip $(LIVE)),XH3EDF4)
 IMAGES += $(B)/LiveTasksPico2.elf
@@ -370,6 +370,9 @@ IMAGES += $(B)/BudgetPico2.elf
 endif
 ifeq ($(KERNEL),XH3EDF)
 IMAGES += $(B)/LatencyTickPico2.elf
+else
+# For the PPK2, which measures a Pico 2: not the images of escapement-core's Hazard3.
+IMAGES += $(B)/IdlePico2.elf $(B)/BusyPico2.elf
 endif
 ifneq ($(strip $(LIVE)),)
 IMAGES += $(B)/LiveTasksPico2.elf
@@ -383,6 +386,10 @@ IMAGES += $(B)/TaskLEDPico2.elf $(B)/UARTEchoPico2.elf $(B)/TestTimerEventPico2.
           $(B)/LposcPico2.elf $(B)/DormantPico2.elf $(B)/DormantCalAsleepPico2.elf \
           $(B)/AwakeCalAsleepPico2.elf $(B)/RoscCalAsleepPico2.elf \
           $(B)/LatencyPico2.elf $(B)/SuspendPico2.elf
+# BusyPico2 never sleeps, and refuses SLEEP_GATE.
+ifndef SLEEP_GATE
+IMAGES += $(B)/BusyPico2.elf
+endif
 ifneq ($(strip $(LIVE)),)
 IMAGES += $(B)/LiveTasksPico2.elf
 endif
@@ -519,6 +526,8 @@ $(B)/BenchDVFSPico2.o : BenchDVFSPico2.c
 	$(CC) $(CFLAGS) $(INCLUDE_ESCAPEMENT) -o $@ $<
 $(B)/IdlePico2.o : IdlePico2.c
 	$(CC) $(CFLAGS) $(INCLUDE_ESCAPEMENT) -o $@ $<
+$(B)/BusyPico2.o : IdlePico2.c
+	$(CC) $(CFLAGS) -DIDLE_BUSY $(INCLUDE_ESCAPEMENT) -o $@ $<
 $(B)/Escapement_SleepGate.o : ../../Escapement_SleepGate.c
 	$(CC) $(CFLAGS) $(INCLUDE_ESCAPEMENT) -o $@ $<
 
@@ -577,6 +586,9 @@ $(B)/SleepPico2.elf : $(COMMON) $(B)/SleepPico2.o
 	$(CC) $(LDFLAGS) -o $@ $(COMMON) $(B)/SleepPico2.o -T$(LINKERFILE) -lgcc
 $(B)/IdlePico2.elf : $(COMMON) $(SLEEPGATE) $(B)/Escapement_TimerEvent.o $(B)/IdlePico2.o
 	$(CC) $(LDFLAGS) -o $@ $(COMMON) $(SLEEPGATE) $(B)/Escapement_TimerEvent.o $(B)/IdlePico2.o -T$(LINKERFILE) -lgcc
+# BusyPico2: IdlePico2, its idle task computing rather than sleeping (IdlePico2.c).
+$(B)/BusyPico2.elf : $(COMMON) $(B)/Escapement_TimerEvent.o $(B)/BusyPico2.o
+	$(CC) $(LDFLAGS) -o $@ $(COMMON) $(B)/Escapement_TimerEvent.o $(B)/BusyPico2.o -T$(LINKERFILE) -lgcc
 
 # BenchDVFSPico2: the changes of operating point of the DVFS driver, timed, which only the
 # power-aware kernel builds (BenchDVFSPico2.c).

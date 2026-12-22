@@ -135,11 +135,11 @@ end late (`SoakU5.c`).
 > board:
 >
 > - `FourSlotCoresPico`, `SleepPico`, `SuspendPico` and the four benches of the Pico;
-> - `IdlePico2` unless built with `SLEEP_GATE=1`, `SleepPico2`, `DormantPico2`
->   and its three variants (`DormantCalAsleepPico2`, `AwakeCalAsleepPico2`,
->   `RoscCalAsleepPico2`), `LposcPico2`, `StackGuardPico2`, `LatencyPico2`,
->   `SuspendPico2` and `BenchDVFSPico2`, and every image of the Pico 2's RISC-V cores
->   (`riscv.md`);
+> - `IdlePico2` unless built with `SLEEP_GATE=1`, `BusyPico2`, `SleepPico2`,
+>   `DormantPico2` and its three variants (`DormantCalAsleepPico2`,
+>   `AwakeCalAsleepPico2`, `RoscCalAsleepPico2`), `LposcPico2`, `StackGuardPico2`,
+>   `LatencyPico2`, `SuspendPico2` and `BenchDVFSPico2`, and every image of the Pico 2's
+>   RISC-V cores (`riscv.md`);
 > - `StackGuardU5`;
 > - `ClockU3`, `StackGuardU3`, `BenchDVFSU3` and `DVFSU3Flash` (`DVFSU3Short` and
 >   `BenchDVFSU3Short` run in their place).
