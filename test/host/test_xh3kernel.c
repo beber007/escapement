@@ -20,6 +20,9 @@
 **   test_xh3kernel overrunstop     the same without a hook, and with one that answers
 **                                  OS_OVERRUN_STOP, and with one that unmasks and stops,
 **                                  in a child process: the kernel stops, masked
+**   test_xh3kernel budget          the overrun of a budget an image before left, raised
+**                                  inside an instance: cleared by the handler, counted
+**                                  nowhere (#217)
 **   test_xh3kernel slots           built with a unit of fewer slots or more than the
 **                                  kernel's (test_xh3kernel_few, _more): the start refuses
 **   test_xh3kernel events          event-driven tasks beside periodic ones over 30,000
@@ -574,6 +577,40 @@ static void TestOverrunStop(void)
   OverrunStopsIn(NULL, "  without a hook, the kernel stops at the overrun, masked");
   OverrunStopsIn(StopOnOverrun, "  the hook told of it answers OS_OVERRUN_STOP: it stops");
   OverrunStopsIn(UnmaskAndStop, "  the same from a hook that unmasked: masked again");
+}
+
+/* TestBudget: A budget an image before this one left in a slot's EDFBUD, which the
+** kernel does not use: the unit sets the slot's bit in EDFOVR[31:16] once an instance
+** of its task counts a cycle past it, and that bit raises the timer's interrupt as an
+** overrun does (#217). The handler must clear it, or the interrupt is taken again at
+** every unmasking, for ever; it is no overrun of the kernel's, counted nowhere. Raised
+** at 51, inside the instance released at 50: the unit counts a task's cycles only once
+** it is claimed, on its stack. */
+static UINT32 BudgetSpentAt = 0, BudgetStillRaised = 0;
+static void SpendBudget(void)
+{
+  if (BudgetSpentAt == 0 && Now >= 51 && Current == 0) {
+     HostXh3edfBudgetSpent(0);
+     BudgetSpentAt = (UINT32)Now;
+  }
+  else if (BudgetSpentAt != 0 && HostXh3edfOverrun())
+     BudgetStillRaised += 1;
+}
+
+static void TestBudget(void)
+{
+  printf("an overrun of a budget an image before left\n\n");
+  NbTasks = 1;
+  Tasks[0].Period = 10; Tasks[0].Deadline = 10; Tasks[0].Takes = 2;
+  Check("  a task created", Create());
+  OSSetOverrunHook(GoOn);
+  Device = SpendBudget;
+  Check("  the kernel started", Run(100, NULL));
+  Check("  the budget's overrun raised at 51, the task running", BudgetSpentAt == 51);
+  Check("  cleared by the first pass of the handler", BudgetStillRaised == 0 &&
+        (HostXh3edfRead(XH3EDF_EDFOVR) >> 16) == 0);
+  Check("  counted nowhere, the hook not called", OSGetOverruns() == 0 && HookCalls == 0);
+  Check("  the task run at each period", Ends() == 0 && Tasks[0].Runs == 10);
 }
 
 /* TestSlots: Built with a unit whose slots are not the kernel's. */
@@ -1703,6 +1740,8 @@ int main(int argc, char *argv[])
      TestOverrun();
   else if (argc > 1 && strcmp(argv[1], "overrunstop") == 0)
      TestOverrunStop();
+  else if (argc > 1 && strcmp(argv[1], "budget") == 0)
+     TestBudget();
   else if (argc > 1 && strcmp(argv[1], "slots") == 0)
      TestSlots();
   else if (argc > 1 && strcmp(argv[1], "events") == 0)

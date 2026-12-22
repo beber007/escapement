@@ -243,7 +243,7 @@ run: $(BUILDS:%=$(BUILD)/test_scheduler_%) $(IPC:%=$(BUILD)/test_ipc_%) \
 	      grep -q '^T 30' || exit 1; \
 	done
 	@case " $(XH3) " in *" xh3kernel "*) echo; echo "=== xh3_edf"; \
-	   for m in "" create start overrun overrunstop events signals turns suspend \
+	   for m in "" create start overrun overrunstop budget events signals turns suspend \
             createevents buffers fifo core; do \
 	      ./$(BUILD)/test_xh3kernel $$m || exit 1; done; \
 	   printf 'P 2 10 10 2\nE 3 20\nS 4 1\n' | ./$(BUILD)/test_xh3kernel trace 30 | \

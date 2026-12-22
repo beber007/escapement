@@ -260,8 +260,8 @@ escapement-core's Hazard3 has Xh3edf, a unit that schedules by earliest deadline
 The RP2350 has no such unit: the images run on escapement-core's SoC, which its
 `make -C sw/edf port PORT_KERNEL=XH3EDF` builds from this Makefile with a linker script
 of 64 KiB. A tick is 150 cycles. On the SoC, at 18.75 MHz, that is 8 us, the unit's
-time and not TIMER0's. On 2026-12-20, the images of this code, with its event-driven
-tasks, on its simulated SoC (`soc_sim`):
+time and not TIMER0's. On 2026-12-20, the images of the code before #217, with its
+event-driven tasks, on its simulated SoC (`soc_sim`):
 
 | Image | Result |
 |---|---|
@@ -270,17 +270,17 @@ tasks, on its simulated SoC (`soc_sim`):
 | `StackGuardPico2` | Depth 110, `_OSFault` 7 at `Recurse`'s store, Sentinel kept, as on the soft timer's port, where `Depth` was 112 on 2026-12-17 ("The stack's guard" above) |
 
 On 2026-12-19, before the event-driven tasks, the same three gave the same, but `Depth`
-112, again on 2026-12-20: that code takes less memory, its `_OSStackGuard` at 0x20000c00
-where this one's is at 0x20001000, this one's stack 1 KiB shorter. On escapement-core's
-`sim/rp2350` `tb-edf`, one core on the RP2350's bus, its wait states and the contention
-of the core's two ports, `LatencyPico2` linked for the RP2350 measured 70.8 cycles, 70
-to 72, on 2026-12-19, on the code before the event-driven tasks. `TaskWrapPico2` was not
-run: the kernel's time, the unit's read modulo 2^30, crosses 2^30 after 2^30 ticks,
-2.4 h of the SoC.
+112, again on 2026-12-20. The code before those tasks takes less memory: its
+`_OSStackGuard` is at 0x20000c00, that of the code with them at 0x20001000, which leaves
+the latter a stack 1 KiB shorter. On escapement-core's `sim/rp2350` `tb-edf`, one core
+on the RP2350's bus, its wait states and the contention of the core's two ports,
+`LatencyPico2` linked for the RP2350 measured 70.8 cycles, 70 to 72, on 2026-12-19, on
+the code before the event-driven tasks. `TaskWrapPico2` was not run: the kernel's time,
+the unit's read modulo 2^30, crosses 2^30 after 2^30 ticks, 2.4 h of the SoC.
 
 The examples of the event-driven tasks, the queues and the buffers ran on the SoC on
-2026-12-19 and 20, their images byte for byte those of this code, with no fault and no
-deadline missed:
+2026-12-19 and 20, their images byte for byte those of the code before #217, with no
+fault and no deadline missed:
 
 | Image | Result |
 |---|---|
@@ -306,18 +306,26 @@ merged into its `integration` on 2026-12-20, `soc_sim --no-stop` runs such an im
 to `--cycles` as it is.
 
 With `LIVE=4`, `LiveTasksPico2` ran on the SoC on 2026-12-20, 20 million cycles at the
-native tick, built from this code once `Uncounted` and `SlotEnded` were written, with
-the `soc_sim` of escapement-core's `soc-sim-no-stop` (36b31e0, its option `--no-stop`,
-made for beber007/escapement-core#2, merged since by escapement-core#3), the symbol left
-as it is: 67 instances of the manager, 44 creations, 40 deletions, 394 instances of the
-workers, 9 fifth workers refused, four blocks handed out, and no refusal of a slot's
-creation, no instance late or due after its deletion, no wrong answer. The periods the
-example counts in microseconds, the manager's 2,000 and the workers', and its bound
-`LATE_US`, 200, are ticks there, 8 us each: the manager's period is some 16 ms, the
-bound 1.6 ms, and the run some 133,000 ticks. The image built from the tree the run's
-was built from and the image of the code as it stands are the same, byte for byte
-(`objcopy -O binary`, 2026-12-20): only comments, a message of `#error` and the
-Makefile's guards changed since.
+native tick, built from the code before #217, once `Uncounted` and `SlotEnded` were
+written, with the `soc_sim` of escapement-core's `soc-sim-no-stop` (36b31e0, its option
+`--no-stop`, made for beber007/escapement-core#2, merged since by escapement-core#3),
+the symbol left as it is: 67 instances of the manager, 44 creations, 40 deletions, 394
+instances of the workers, 9 fifth workers refused, four blocks handed out, and no
+refusal of a slot's creation, no instance late or due after its deletion, no wrong
+answer. The periods the example counts in microseconds, the manager's 2,000 and the
+workers', and its bound `LATE_US`, 200, are ticks there, 8 us each: the manager's period
+is some 16 ms, the bound 1.6 ms, and the run some 133,000 ticks. The image built from
+the tree the run's was built from and the image of the code just before #217 are the
+same, byte for byte (`objcopy -O binary`, 2026-12-20): only comments, a message of
+`#error` and the Makefile's guards changed then.
+
+#217 changed `_OSXh3edfOverrun` since, which now clears the high half of `EDFOVR` too:
+every image of `KERNEL=XH3EDF` differs from those measured above, and none was run on
+the SoC again (2026-12-21). The function runs only when a bit of `EDFOVR` is set; but
+the code after it moves, and placement alone moves a latency: escapement-core's own
+`LatencyEDF` went from 40.0 to 43.0 cycles on the SoC when its overrun handler moved the
+code, on 2026-12-13 (its `docs/history.md`), and measured 43.0 again on 2026-12-15 (its
+`docs/results.md`, "On the SoC").
 
 ## Measurements
 
