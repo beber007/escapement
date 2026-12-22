@@ -36,7 +36,11 @@ typedef char LivePoolOfFour[ESCAPEMENT_LIVE_TASKS == 4 ? 1 : -1];
 
 #define SLOTS     4
 #define MANAGER_US 2000
-#define LATE_US   200    /* the workers take a few us; the manager, the longest, some 20 */
+/* The tasks hold the processor far less: the manager at most 7 us in 30,134 instances;
+** the last worker to take each block of the pool at most 2 us, in its few instances
+** (the Pico at 125 MHz, a minute on 2026-12-22, make LIVE=4 WCET=1, tools/wcet.py).
+** The rest is left to the kernel. */
+#define LATE_US   200
 
 typedef struct SLOT {
   void *Task;              /* the worker, NULL when the slot is empty */
