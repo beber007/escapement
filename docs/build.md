@@ -97,6 +97,7 @@ are chosen on the command line (`architecture.md`):
 | `SMPS=1` | `nucleo-u575` | the STM32U575's SMPS rather than its LDO |
 
 On the command line, a `SCHEDULER` or a `POWER` given by another name is refused (#92).
+A switch, an option given as `=1` above, is refused with any other value (#255).
 Each Makefile lists all it takes in `OPTIONS` and comments the others, for the bench
 alone (`NOHSE`, `WAKE`, `RUN`, `DEEP` and more). The Pico's and the Pico 2's take
 `SLEEP_GATE`, for the bench too; the CI builds it for the Pico 2 alone, to run

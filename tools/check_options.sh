@@ -5,7 +5,8 @@
 # Each example's Makefile refuses an option it does not take
 # (Escapement/CORTEX-Mx/Options.mk, #86). It refuses a KERNEL and an ARCH it does not
 # build, a SCHEDULER or a POWER the code does not name (#92), a SCHEDULER the power
-# policy would replace (#96), and on the Pico and the Pico 2 a LIVE other than 4 (#91).
+# policy would replace (#96), a switch other than 1 (#255), and on the Pico and the
+# Pico 2 a LIVE other than 4 (#91).
 # It still takes the options the CI and the tools pass it. A Makefile that dropped an
 # option built another image without a word: in #84, a mutant of the DM code built under
 # EDF passed for missed. Last, each Makefile that takes FLASH=1 removes the images of
@@ -15,10 +16,13 @@
 # compiled: make -n runs for the options, and for the rest make runs on the file of the
 # flags, which reading the Makefile writes. Under a minute, without a toolchain.
 set -u
-unset ARCH KERNEL SCHEDULER POWER LIVE
-
 cd "$(dirname "$0")/.." || exit 1
 M=Escapement/CORTEX-Mx
+# Every option a Makefile reads, so that one exported for something else changes
+# nothing: the cases below that need one export it.
+# shellcheck disable=SC2046
+unset $(sed -n '/^ALL_OPTIONS/,/[^\\]$/p' $M/Options.mk |
+        sed 's/ALL_OPTIONS *=//; s/\\//')
 P=$M/RP2040/Examples/pico
 P2=$M/RP2350/Examples/pico2
 U3=$M/STM32U3/Examples/nucleo-u385
@@ -72,6 +76,52 @@ for d in "$P" "$P2" "$U3"; do
     check refused "$d" KERNEL=PA SLEEP_SPEED=7
     check refused "$d" KERNEL=PA SLEEP_SPEED=-1
 done
+# A switch is 1 or not given: the Makefiles' ifdef would take 0 for 1, and build an
+# image below the specified voltage for KERNEL=PA UNDERVOLT=0 (#255). RUN is one on the
+# Pico and the Pico 2, and a time on the STM32s.
+switch() {   # DIR OPTION [ARGS...]
+    in=$1 option=$2
+    shift 2
+    for v in 0 no "1 1"; do
+        check refused "$in" "$option=$v" "$@"
+    done
+    check taken "$in" "$option=1" "$@"
+    check taken "$in" "$option=" "$@"
+}
+for o in FLASH RUN SLEEP_GATE TRACE WCET; do
+    switch "$P" "$o"
+    switch "$P2" "$o"
+done
+switch "$P" UNDERVOLT KERNEL=PA
+switch "$P2" DEEP
+for o in FAST FLASH TRACE WCET; do
+    switch "$U3" "$o"
+done
+for o in FLASH NOHSE SMPS; do
+    switch "$U5" "$o"
+done
+for o in NOHSE TRACE WCET; do
+    switch "$Q" "$o"
+done
+for d in "$U3" "$U5" "$Q"; do
+    check taken "$d" PHASES=30 RUN=80000
+done
+# From the environment too, where ifdef reads it as well.
+CHECK_ENV=FLASH=0
+for d in "$P" "$P2" "$U3" "$U5"; do
+    check refused "$d"
+done
+check taken "$Q"
+# Nor does a SWITCHES of the environment add RUN to the STM32s' switches.
+CHECK_ENV=SWITCHES=RUN
+for d in "$U3" "$U5" "$Q"; do
+    check taken "$d" PHASES=30 RUN=80000
+done
+CHECK_ENV=
+# A space, which make drops on its command line, ifdef takes from the environment.
+export FLASH=' '
+check refused "$P"
+unset FLASH
 # SCHEDULER and POWER take the names of the code only. The compiler would take another
 # word for 0, and build a kernel nobody asked for (#92).
 for d in "$P" "$P2" "$U3" "$U5" "$Q"; do
