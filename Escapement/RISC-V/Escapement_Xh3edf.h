@@ -32,6 +32,9 @@
 #define XH3EDF_EDFDONE 0xbca   /* written: ends the task on top; read: the depth */
 #define XH3EDF_EDFREL  0xbcb   /* written: releases an event-driven slot, its number */
 
+#define XH3EDF_MWINDOWS 0xbcc  /* the windows of registers, a trap each (bit 0) */
+#define XH3EDF_MWINDOWS_OVERFLOW 4u   /* set when traps nested past the last window */
+
 /* The budgets, which a unit built with EDF_BUDGET_BITS 0 does not have: an access is
 ** then an illegal instruction. The kernel makes one under ESCAPEMENT_BUDGET alone. */
 #define XH3EDF_EDFBUD  0xbd4   /* the slot's budget in cycles, 0 for none */
@@ -62,6 +65,12 @@
               __asm volatile ("csrr %0, " OS_CSR_XSTR(csr) : "=r"(v_) :: "memory"); v_; })
    #define _OSXh3edfWrite(csr,value) \
       __asm volatile ("csrw " OS_CSR_XSTR(csr) ", %0" :: "r"((UINT32)(value)) : "memory")
+   /* Turns the windows of the core that runs on, outside any trap and interrupts off; 0
+   ** on a core that has one alone, where the bit reads back 0. The core does not
+   ** say how many it has: the levels of Escapement_RISCV.h take 16, and one built with
+   ** 4 or 8 passes here and loses registers once the traps nest past them. */
+   #define _OSXh3edfWindows() __extension__ ({ _OSXh3edfWrite(XH3EDF_MWINDOWS, 1); \
+              _OSXh3edfRead(XH3EDF_MWINDOWS) & 1; })
    /* The core that runs: the unit's registers are each core's. */
    #define _OSXh3edfCore() __extension__ ({ UINT32 h_; \
               __asm volatile ("csrr %0, mhartid" : "=r"(h_)); h_; })

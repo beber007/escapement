@@ -73,6 +73,7 @@ make ARCH=riscv LIVE=4                  # the pool of live tasks, and LiveTasksP
 make ARCH=riscv KERNEL=XH3EDF           # the kernel on escapement-core's Xh3edf
 make ARCH=riscv KERNEL=XH3EDF LIVE=4    # its pool of live tasks: LiveTasksPico2 alone
 make ARCH=riscv KERNEL=XH3EDF BUDGET=1  # its budgets of cycles, and BudgetPico2
+make ARCH=riscv KERNEL=XH3EDF WINDOWS=1 # its windows of registers, and WindowsPico2
 make ARCH=riscv RISCV_CROSS_COMPILE=riscv64-unknown-elf-   # Ubuntu's toolchain
 ```
 
@@ -95,16 +96,17 @@ has no such unit: its images run on escapement-core's SoC, not on the Pico 2. Th
 is experimental: while no ULX3S, the FPGA board that carries that SoC, is on the bench,
 a release does not hold it to the 8 hours of endurance, and ships none of its images
 (`CLAUDE.md`, "Before a release", item 3). This kernel takes only EDF, and builds the
-fourteen examples the hard kernel builds there, and `BudgetPico2` with `BUDGET=1`. With
-`LIVE=4` it builds `LiveTasksPico2` alone, and refuses another image even named: the
-pool takes four of the unit's eight slots, and `SoakPico2`, whose eight tasks fill them,
-does not check its creations. It takes `LIVE` from the command line only: from the
-environment, a `LIVE=4` left there would build that image alone without a word.
+fourteen examples the hard kernel builds there, `BudgetPico2` with `BUDGET=1` and
+`WindowsPico2` with `WINDOWS=1`. With `LIVE=4` it builds `LiveTasksPico2` alone, and
+refuses another image even named: the pool takes four of the unit's eight slots, and
+`SoakPico2`, whose eight tasks fill them, does not check its creations. It takes `LIVE`
+from the command line only: from the environment, a `LIVE=4` left there would build that
+image alone without a word.
 
 The CI builds the four variants of the hard and soft kernels under EDF and DM, `LIVE=4`,
-`KERNEL=XH3EDF` and `KERNEL=XH3EDF LIVE=4`, these two with `BUDGET=1` too, with Ubuntu's
-GCC 14.2, and checks that a rebuild gives the same bytes (job `riscv`). Homebrew
-publishes no `riscv64-elf-gcc` for Linux.
+`KERNEL=XH3EDF` and `KERNEL=XH3EDF LIVE=4`, these two with `BUDGET=1`, with `WINDOWS=1`
+and with both too, with Ubuntu's GCC 14.2, and checks that a rebuild gives the same
+bytes (job `riscv`). Homebrew publishes no `riscv64-elf-gcc` for Linux.
 
 ## On the board
 
@@ -176,8 +178,8 @@ elsewhere and need another row.
 each RISC-V instruction into the Arm one it already reads. `fence rw,rw` is the barrier.
 A call is an `auipc` and a `jalr`. A variable is named by its relocations. The CI runs
 it on the four variants of the hard and soft kernels under EDF and DM, `LIVE=4`,
-`KERNEL=XH3EDF` and `KERNEL=XH3EDF LIVE=4`, these two with `BUDGET=1` too, built with
-GCC 14.2.
+`KERNEL=XH3EDF` and `KERNEL=XH3EDF LIVE=4`, these two with `BUDGET=1`, with
+`WINDOWS=1` and with both too, built with GCC 14.2.
 `tools/check_order_mutants.sh` with `ARCH=riscv` removes each barrier in turn. It also
 moves or removes the stores of a task that the timer interrupt relies on. On 2026-11-07,
 with GCC 16.2, the check caught the 9 barriers of the slot buffers, the 7 of the queue,
@@ -259,8 +261,8 @@ escapement-core's Hazard3 has Xh3edf, a unit that schedules by earliest deadline
   The core's timer interrupt, which the unit's overruns raise, takes them to
   `_OSXh3edfOverrun`, above the devices.
 - `Escapement_Xh3edf.c` sets the lines, that of depth d at the core's priority d, 0 to
-  7, and `Escapement_RISCV.h` gives the devices 8 to 15. `Escapement_RISCV.c` leaves
-  the soft timer interrupt out.
+  7, and `Escapement_RISCV.h` gives the devices 8 to 15, 11 to 15 with `WINDOWS=1`.
+  `Escapement_RISCV.c` leaves the soft timer interrupt out.
 - `RP2350/Escapement_Xh3edf_Timer.c` reads the kernel's time from the unit's.
 
 The RP2350 has no such unit: the images run on escapement-core's SoC, which its
@@ -283,6 +285,17 @@ cycles. The hook was called for the three instances past their budget and for no
 3 or 4 cycles past it. The count of a task holds 54 cycles besides its own, the
 handler's before it and the call that reads it, or 38 when it starts at the end of
 another.
+
+With the core's windows of registers, `WINDOWS=1` (`api.md`), `LatencyPico2` took 40.0
+cycles there on 2026-12-22, 39 to 40 over 30 instances, where the same code without the
+option took 68.0, 68 to 69; the handler has not changed since. `WindowsPico2` reached
+its deepest nesting, 8 tasks then 5 peripherals' interrupts, in each of its 4 rounds,
+with no register changed and no overflow, on 2026-12-24. With its code changed to leave
+the windows off, it found registers changed in 12 checks; changed to give the
+peripherals 8 levels, it stopped on the overflow; to give its five peripherals one
+level, `Deepest` stayed at 0. `BudgetPico2`, built with `BUDGET=1 WINDOWS=1`, passed the
+same day without those 16 cycles allowed: the count of a task holds 45 cycles besides
+its own, or 39 when it starts at the end of another.
 
 On 2026-12-19, before the event-driven tasks, the three images of the table gave the
 same, but `Depth` 112, again on 2026-12-20. The code before those tasks takes less

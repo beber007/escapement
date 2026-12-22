@@ -19,7 +19,8 @@
 ** in the pico-sdk (multicore_launch_core1_with_stack, hardware/hazard3/instructions.h):
 ** the word of the vector table is the value of mtvec, the table in vectored mode; sev
 ** and wfe are h3.unblock and h3.block, two hints of the Hazard3 written as slt to x0;
-** and core 1 sets nothing first, there being no ACTLR.
+** and core 1 sets nothing first, there being no ACTLR, but its windows of registers
+** under ESCAPEMENT_WINDOWS (Core1Start).
 **
 ** Platform version: RP2350 (Raspberry Pi Pico 2).
 */
@@ -99,14 +100,19 @@ void OSLaunchCore1(void (*entry)(void), UINT32 *stackTop)
 } /* end of OSLaunchCore1 */
 
 
-/* Core1Start: Where core 1 starts: its ACTLR on the Cortex-M33, then the function it was
-** given. */
+/* Core1Start: Where core 1 starts: its ACTLR on the Cortex-M33, its windows of
+** registers when the handlers it shares with core 0, that of a fault among them, keep
+** the registers there, then the function it was given. */
 static void Core1Start(void)
 {
   #ifndef __riscv
      ACTLR |= ACTLR_EXTEXCLALL;
      __asm volatile ("dsb" ::: "memory");
      __asm volatile ("isb" ::: "memory");
+  #endif
+  #ifdef ESCAPEMENT_WINDOWS
+     if (!_OSXh3edfWindows())
+        while (TRUE);   /* a core without them: a trap would lose registers */
   #endif
   Core1Entry();
 } /* end of Core1Start */

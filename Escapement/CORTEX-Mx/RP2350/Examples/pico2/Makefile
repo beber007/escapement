@@ -66,15 +66,15 @@ ifeq ($(ARCH),riscv)
    LINKERFILE = ../../../../RISC-V/RP2350/RP2350_SRAM.ld
    B = build-riscv
    INCLUDE_ESCAPEMENT = -I. -I../../ -I../../../../RISC-V -I../../../ -I../../../../
-   # Its images are built in SRAM, KERNEL, SCHEDULER, LIVE and BUDGET their only options
-   # so far (#77). DEEP, RUN, RUN_VSEL and PHASE_PERIODS are SleepPico2's only, which
-   # ARCH=riscv does not build (#90).
+   # Its images are built in SRAM, KERNEL, SCHEDULER, LIVE, BUDGET and WINDOWS their
+   # only options so far (#77). DEEP, RUN, RUN_VSEL and PHASE_PERIODS are SleepPico2's
+   # only, which ARCH=riscv does not build (#90).
    RISCV_NOT = $(strip $(foreach o,FLASH TRACE WCET SLEEP_GATE DEEP RUN RUN_VSEL \
                  PHASE_PERIODS,$(if $($(o)),$(o)=$($(o)))))
    ifneq ($(RISCV_NOT),)
       $(error ARCH=riscv does not take $(RISCV_NOT): its images are built in SRAM, \
-              KERNEL, SCHEDULER, LIVE and BUDGET their only options so far (issue \
-              #77), and it \
+              KERNEL, SCHEDULER, LIVE, BUDGET and WINDOWS their only options so far \
+              (issue #77), and it \
               does not build SleepPico2, the image DEEP, RUN, RUN_VSEL and \
               PHASE_PERIODS are for)
    endif
@@ -175,6 +175,19 @@ ifneq ($(strip $(BUDGET)),)
    endif
    CFLAGS += -DESCAPEMENT_BUDGET
 endif
+# make ARCH=riscv KERNEL=XH3EDF WINDOWS=1 has the handlers of the kernel on Xh3edf keep
+# the registers in the core's windows rather than on the stack (Escapement_Xh3edf_a.S),
+# for a core that has 16, and builds WindowsPico2, which checks them, but with LIVE=4,
+# whose example it builds alone; the start refuses a core without windows.
+ifneq ($(strip $(WINDOWS)),)
+   ifneq ($(KERNEL),XH3EDF)
+      $(error WINDOWS=$(WINDOWS) is not an option of \
+              $(if $(KERNEL),KERNEL=$(KERNEL),the hard kernel): \
+              give ARCH=riscv KERNEL=XH3EDF)
+   endif
+   CFLAGS += -DESCAPEMENT_WINDOWS
+   AFLAGS += -DESCAPEMENT_WINDOWS
+endif
 # make LIVE=4 gives the hard kernel, under EDF, a pool of 4 tasks created and deleted
 # while it runs (EscapementHard.h, "LIVE TASKS"), and builds LiveTasksPico2, which uses
 # it; so with KERNEL=XH3EDF, whose pool takes the last four of its unit's slots, and
@@ -237,7 +250,7 @@ endif
 
 # The options taken here; any other is refused (CORTEX-Mx/Options.mk, #86).
 OPTIONS = ARCH BUDGET DEEP FLASH KERNEL LIVE PHASE_PERIODS POWER RUN RUN_VSEL \
-          SCHEDULER SLEEP_GATE SLEEP_SPEED TRACE WCET
+          SCHEDULER SLEEP_GATE SLEEP_SPEED TRACE WCET WINDOWS
 KERNELS = SOFT PA XH3EDF
 SWITCHES = RUN
 ARCHS = riscv
@@ -355,6 +368,11 @@ ifeq ($(KERNEL),SOFT)
 IMAGES += $(B)/SoakFirmPico2.elf
 endif
 
+ifneq ($(strip $(WINDOWS)),)
+ifeq ($(strip $(LIVE)),)
+IMAGES += $(B)/WindowsPico2.elf
+endif
+endif
 all: $(IMAGES)
 
 clean:
@@ -431,6 +449,8 @@ $(B)/AwakeCalAsleepPico2.o : DormantPico2.c
 	$(CC) $(CFLAGS) -DCAL_ASLEEP_CLOCKS -DSTAY_AWAKE $(INCLUDE_ESCAPEMENT) -o $@ $<
 $(B)/RoscCalAsleepPico2.o : DormantPico2.c
 	$(CC) $(CFLAGS) -DCAL_ASLEEP_CLOCKS -DSLEEP_ON_ROSC $(INCLUDE_ESCAPEMENT) -o $@ $<
+$(B)/WindowsPico2.o : WindowsPico2.c
+	$(CC) $(CFLAGS) $(INCLUDE_ESCAPEMENT) -o $@ $<
 $(B)/LatencyPico2.o : LatencyPico2.c
 	$(CC) $(CFLAGS) $(INCLUDE_ESCAPEMENT) -o $@ $<
 $(B)/BudgetPico2.o : BudgetPico2.c
@@ -484,6 +504,8 @@ $(B)/AwakeCalAsleepPico2.elf : $(COMMON) $(B)/AwakeCalAsleepPico2.o
 	$(CC) $(LDFLAGS) -o $@ $(COMMON) $(B)/AwakeCalAsleepPico2.o -T$(LINKERFILE) -lgcc
 $(B)/RoscCalAsleepPico2.elf : $(COMMON) $(B)/RoscCalAsleepPico2.o
 	$(CC) $(LDFLAGS) -o $@ $(COMMON) $(B)/RoscCalAsleepPico2.o -T$(LINKERFILE) -lgcc
+$(B)/WindowsPico2.elf : $(COMMON) $(B)/WindowsPico2.o
+	$(CC) $(LDFLAGS) -o $@ $(COMMON) $(B)/WindowsPico2.o -T$(LINKERFILE) -lgcc
 $(B)/LatencyPico2.elf : $(COMMON) $(B)/LatencyPico2.o
 	$(CC) $(LDFLAGS) -o $@ $(COMMON) $(B)/LatencyPico2.o -T$(LINKERFILE) -lgcc
 $(B)/BudgetPico2.elf : $(COMMON) $(B)/BudgetPico2.o

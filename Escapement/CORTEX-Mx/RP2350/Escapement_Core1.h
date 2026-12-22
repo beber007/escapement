@@ -23,7 +23,9 @@
 ** Parameters:
 **   (1) (void (*)(void)) the function core 1 runs;
 **   (2) (UINT32 *) the top of its stack, 8-byte aligned; on the Hazard3, rounded down
-**       to 16 bytes. */
+**       to 16 bytes.
+** Under ESCAPEMENT_WINDOWS, core 1 first turns its windows of registers on, and stops
+** there if it has none. */
 void OSLaunchCore1(void (*entry)(void), UINT32 *stackTop);
 
 #endif /* ESCAPEMENT_CORE1_H */

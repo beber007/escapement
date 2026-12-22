@@ -126,6 +126,10 @@
 #ifdef ESCAPEMENT_BUDGET
    #error "ESCAPEMENT_BUDGET is not an option of this kernel"
 #endif
+/* Nor has another kernel its windows of registers. */
+#ifdef ESCAPEMENT_WINDOWS
+   #error "ESCAPEMENT_WINDOWS is not an option of this kernel"
+#endif
 
 /* The execution times (ESCAPEMENT_MEASURE_WCET) are measured by the hard and soft kernels
 ** only: here an instance takes longer at a lower speed, and its ticks would need scaling

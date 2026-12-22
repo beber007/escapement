@@ -12,7 +12,8 @@
 ** unit raises line d, interrupt XH3EDF_IRQ_BASE + d at priority d, while a slot
 ** preempts the task at depth d: the handler, entered at that level, claims the slot
 ** (EDFNEXT), which pushes it on the unit's stack, and calls its task interrupts on, at
-** the level of line d, so that only line d + 1 and the devices, at 8 to 15, preempt it.
+** the level of line d, so that only line d + 1 and the devices, at 8 to 15, or 11 to
+** 15 under ESCAPEMENT_WINDOWS, preempt it.
 ** A task never returns: it ends with OSEndTask, or OSSuspendSynchronousTask for an
 ** event-driven one, which call _OSXh3edfEndTask interrupts off. That takes the stack
 ** back to the registers the handler pushed once its first claim succeeded, ends the task
@@ -32,6 +33,14 @@
 ** tasks called after it never give back, since they do not return, and the previous
 ** _OSStackBasePointer, which then holds the stack pointer the end of a task takes back:
 **   0 the previous _OSStackBasePointer, 4 s0 ... 48 s11.
+**
+** Under ESCAPEMENT_WINDOWS (make WINDOWS=1), each trap has a window of registers of its
+** own, all but sp, gp and tp (MWINDOWS, escapement-core's docs/xh3edf.md): those of the
+** code interrupted, s0 to s11 among them, stay in the window below, and nothing is
+** pushed at the entry. The handler keeps mepc, mstatus and meicontext in s0 to s2. A
+** task ends in the middle of its code and leaves these in any state, so once the first
+** claim succeeds they are pushed, 16 bytes:
+**   0 the previous _OSStackBasePointer, 4 mepc, 8 mstatus, 12 meicontext.
 **
 ** The handler is derived from escapement-core's sw/edf/edf_a.S, under the Apache License
 ** 2.0 there, which its author, Escapement's, puts under Escapement's terms here (NOTICE).
@@ -81,7 +90,11 @@
 #include "Escapement_RISCV.h"
 
 #define FRAME      80
-#define KEPT       64
+#ifdef ESCAPEMENT_WINDOWS
+   #define KEPT    16
+#else
+   #define KEPT    64
+#endif
 #define F_MEPC     64
 #define F_MSTATUS  68
 #define F_CONTEXT  72
@@ -98,6 +111,26 @@
     lw a0, 16(sp); lw a1, 20(sp); lw a2, 24(sp); lw a3, 28(sp)
     lw a4, 32(sp); lw a5, 36(sp); lw a6, 40(sp); lw a7, 44(sp)
     lw t3, 48(sp); lw t4, 52(sp); lw t5, 56(sp); lw t6, 60(sp)
+.endm
+
+/* What a claim pushes above the previous _OSStackBasePointer, and takes back. */
+.macro SAVE_KEPT
+#ifdef ESCAPEMENT_WINDOWS
+    sw   s0, 4(sp);  sw s1, 8(sp);   sw s2, 12(sp)
+#else
+    sw   s0, 4(sp);  sw s1, 8(sp);   sw s2, 12(sp);  sw s3, 16(sp)
+    sw   s4, 20(sp); sw s5, 24(sp);  sw s6, 28(sp);  sw s7, 32(sp)
+    sw   s8, 36(sp); sw s9, 40(sp);  sw s10, 44(sp); sw s11, 48(sp)
+#endif
+.endm
+.macro RESTORE_KEPT
+#ifdef ESCAPEMENT_WINDOWS
+    lw   s0, 4(sp);  lw s1, 8(sp);   lw s2, 12(sp)
+#else
+    lw   s0, 4(sp);  lw s1, 8(sp);   lw s2, 12(sp);  lw s3, 16(sp)
+    lw   s4, 20(sp); lw s5, 24(sp);  lw s6, 28(sp);  lw s7, 32(sp)
+    lw   s8, 36(sp); lw s9, 40(sp);  lw s10, 44(sp); lw s11, 48(sp)
+#endif
 .endm
 
 .global _OSVectorTable
@@ -128,6 +161,11 @@ _OSVectorTable:
 .option pop
     /* +0x2c: machine external interrupt, cause 11, the handler inlined. */
 ExternalHandler:
+#ifdef ESCAPEMENT_WINDOWS
+    csrr s0, mepc
+    csrr s1, mstatus
+    csrr s2, OS_CSR_MEICONTEXT
+#else
     addi sp, sp, -FRAME
     SAVE_CALLER
     csrr a0, mepc
@@ -136,6 +174,7 @@ ExternalHandler:
     sw   a0, F_MEPC(sp)
     sw   a1, F_MSTATUS(sp)
     sw   a2, F_CONTEXT(sp)
+#endif
 ExternalNext:
     csrrsi a0, OS_CSR_MEINEXT, 1     /* the line, meicontext's level set to its own */
     bltz a0, ExternalDone
@@ -154,9 +193,7 @@ ExternalClaim:
     lw   a3, 0(a2)
     addi sp, sp, -KEPT
     sw   a3, 0(sp)
-    sw   s0, 4(sp);  sw s1, 8(sp);   sw s2, 12(sp);  sw s3, 16(sp)
-    sw   s4, 20(sp); sw s5, 24(sp);  sw s6, 28(sp);  sw s7, 32(sp)
-    sw   s8, 36(sp); sw s9, 40(sp);  sw s10, 44(sp); sw s11, 48(sp)
+    SAVE_KEPT
     sw   sp, 0(a2)                   /* _OSStackBasePointer <- sp */
 ExternalRun:
     /* Slot a1's task: 8 bytes a slot of _OSXh3edfTasks, its code then its argument. */
@@ -181,13 +218,16 @@ _OSXh3edfEndTask:
     csrr a1, XH3EDF_EDFNEXT
     bgez a1, ExternalRun
     lw   a3, 0(sp)
-    lw   s0, 4(sp);  lw s1, 8(sp);   lw s2, 12(sp);  lw s3, 16(sp)
-    lw   s4, 20(sp); lw s5, 24(sp);  lw s6, 28(sp);  lw s7, 32(sp)
-    lw   s8, 36(sp); lw s9, 40(sp);  lw s10, 44(sp); lw s11, 48(sp)
+    RESTORE_KEPT
     addi sp, sp, KEPT
     sw   a3, 0(a2)                   /* _OSStackBasePointer <- the previous one */
     j    ExternalNext
 ExternalDone:
+#ifdef ESCAPEMENT_WINDOWS
+    csrw mepc, s0
+    csrw mstatus, s1
+    csrw OS_CSR_MEICONTEXT, s2
+#else
     lw   a0, F_MEPC(sp)
     lw   a1, F_MSTATUS(sp)
     lw   a2, F_CONTEXT(sp)
@@ -196,6 +236,7 @@ ExternalDone:
     csrw OS_CSR_MEICONTEXT, a2
     RESTORE_CALLER
     addi sp, sp, FRAME
+#endif
     mret
 
 /* OverrunHandler: The core's timer interrupt, which a bit of EDFOVR raises, interrupts off
@@ -203,11 +244,15 @@ ExternalDone:
 ** mepc and mstatus are not saved: a hook that unmasked the interrupts and went on would
 ** let a nested trap overwrite them (docs/api.md, "On escapement-core's Hazard3"). */
 OverrunHandler:
+#ifdef ESCAPEMENT_WINDOWS
+    call _OSXh3edfOverrun            /* in this trap's window */
+#else
     addi sp, sp, -OVERRUN
     SAVE_CALLER
     call _OSXh3edfOverrun
     RESTORE_CALLER
     addi sp, sp, OVERRUN
+#endif
     mret
 
 /* ExceptionHandler: An exception, a fault of the application or of the kernel, as in

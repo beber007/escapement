@@ -131,6 +131,12 @@ void _OSIOHandler(UINT32 irq)
      }
   #endif
   peripheralIODescriptor = _OSTabDevice[irq];
+  #if defined(DEBUG_MODE) && defined(ESCAPEMENT_WINDOWS)
+     if (_OSXh3edfRead(XH3EDF_MWINDOWS) & XH3EDF_MWINDOWS_OVERFLOW) {
+        _OSDisableInterrupts();
+        while (TRUE); // traps nested past the core's windows: registers are lost.
+     }
+  #endif
   #ifdef DEBUG_MODE
      if (peripheralIODescriptor == NULL) {
         _OSDisableInterrupts();

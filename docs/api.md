@@ -611,6 +611,8 @@ release does not hold it to the 8 hours of endurance, and ships none of its imag
   and refuse a task more. The Pico 2's Makefile then builds `LiveTasksPico2` alone.
 - Budgets of cycles, `make ARCH=riscv KERNEL=XH3EDF BUDGET=1` (`ESCAPEMENT_BUDGET`),
   below.
+- The core's windows of registers, `make ARCH=riscv KERNEL=XH3EDF WINDOWS=1`
+  (`ESCAPEMENT_WINDOWS`), below.
 - EDF only. Deadline-monotonic scheduling, the execution times and the trace stop its
   compilation.
 
@@ -621,7 +623,7 @@ TIMER0's microseconds there, not in those ticks (`docs/riscv.md`).
 `OSStartMultitasking` returns `FALSE` on a unit of another size than `XH3EDF_SLOTS`. The
 tasks run at the lowest levels of the interrupt controller, those of the unit's lines,
 so a device's handler preempts any task. To leave the lines room, levels 7 to 14 of a
-device are one there (`Escapement_RISCV.h`).
+device are one there, 4 to 14 with `WINDOWS=1` (`Escapement_RISCV.h`).
 
 **Budgets.** A budget tells a task that runs too long from one its period finds
 unfinished. `OSSetBudget(slot, ticks)` gives one to a task, from its next instance on.
@@ -654,6 +656,21 @@ without. What to know:
 - A unit built without budgets (`EDF_BUDGET_BITS` 0) takes each creation of a task, and
   those three calls, for illegal instructions. Without `BUDGET=1`, the kernel touches
   none of these registers.
+
+**Windows of registers.** The core can give each trap a set of registers of its own, all
+but `sp`, `gp` and `tp`. Under `WINDOWS=1`, the handlers leave the registers of what
+they interrupt there, where the start of a task pushes 32 words otherwise:
+`LatencyPico2` goes from 68.0 cycles to 40.0 (`riscv.md`), and a task that preempts
+another takes 16 bytes of stack for it rather than 144. What to know:
+
+- The core has 16 windows, and one trap too many overwrites the first without a word.
+  The idle task, the unit's 8 tasks, the overruns' interrupt and a fault take 11, which
+  leaves 5 to the peripherals: their priority levels 4 to 14 are one, where they are 7
+  to 14 without the option. Under `DEBUG_MODE`, a peripheral's interrupt stops there
+  once the core says that it ran out of windows.
+- `OSStartMultitasking` returns `FALSE` on a core without windows. Core 1, whose faults
+  go through the same handlers, turns its own on as `OSLaunchCore1` starts it, and stops
+  there if it has none. A core built with fewer than 16 is not told apart.
 
 Where it schedules otherwise than `EscapementHard.c`:
 
