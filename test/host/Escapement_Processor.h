@@ -159,7 +159,9 @@ HOST_EXCLUSIVE(OSUINTPTR, UINTPTR, "x", "")
    #else
       #define XH3EDF_SLOTS HOST_XH3EDF_SLOTS
    #endif
-   #define XH3EDF_TICK_CYCLES 1
+   #ifndef XH3EDF_TICK_CYCLES               /* 150 in test_xh3kernel_budget */
+      #define XH3EDF_TICK_CYCLES 1
+   #endif
 #endif
 void _OSIOHandler(void);
 void *OSMalloc(UINT16 size);

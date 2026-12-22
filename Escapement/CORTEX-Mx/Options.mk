@@ -17,7 +17,7 @@
 # are the Makefiles' own checks of the options they take, such as LIVE's (#91). An
 # option given empty is not set, as ifdef has it. A name outside ALL_OPTIONS, such as a
 # misspelt one, is not checked.
-ALL_OPTIONS = ARCH DEEP DVFS_PHASE_S FAST FLASH KERNEL LIVE MHZ NOHSE PHASES \
+ALL_OPTIONS = ARCH BUDGET DEEP DVFS_PHASE_S FAST FLASH KERNEL LIVE MHZ NOHSE PHASES \
               PHASE_PERIODS POWER RUN RUN_VSEL SCHEDULER SLEEP_GATE SLEEP_SPEED SMPS \
               TRACE UNDERVOLT WAKE WCET
 comma := ,
@@ -31,7 +31,7 @@ $(foreach o,$(NOT_TAKEN),$(if $(call GIVEN,$(o)),$(error \
 # from the environment too: KERNEL=PA UNDERVOLT=0 built an image below the specified
 # voltage, and FLASH=0 one for the flash (#255). RUN is a switch on the Pico and the
 # Pico 2 alone, whose Makefiles name it in SWITCHES; the STM32s' take a time.
-SWITCHES += DEEP FAST FLASH NOHSE SLEEP_GATE SMPS TRACE UNDERVOLT WCET
+SWITCHES += BUDGET DEEP FAST FLASH NOHSE SLEEP_GATE SMPS TRACE UNDERVOLT WCET
 IS_ONE = $(if $(word 2,$(1)),,$(filter 1,$(1)))
 $(foreach o,$(filter $(OPTIONS),$(SWITCHES)),$(if $($(o)), \
    $(if $(call IS_ONE,$($(o))),,$(error $(o)=$($(o)), from the $(origin $(o)), is not a \

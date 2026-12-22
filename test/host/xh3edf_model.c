@@ -17,13 +17,14 @@
 ** the lowest slot among equal deadlines; the stack of running tasks, the claim and the
 ** end.
 **
-** What it leaves out: the budgets (EDFBUD, EDFUSED, EDFMAX, EDFRUN), which count
-** cycles; EDFPHASE, the cycles since the last tick; the register windows (MWINDOWS),
-** which belong to the core; the time stopped by a debugger; U-mode. An access to one
-** of those registers stops the test, rather than answer what the unit would not. The
-** budgets' overruns, the high half of EDFOVR, are kept: read, cleared by a write of 1
-** and raising the timer's line as the unit does, set by a test inside an instance,
-** where the unit would have counted a budget out (HostXh3edfBudgetSpent).
+** The budgets (EDFBUD, EDFUSED, EDFMAX, EDFRUN) count cycles, which the model does not
+** see pass: a test says how many the task on top runs (HostXh3edfCharge). The counts,
+** their width, the budget loaded at the claim and its overrun are the unit's.
+**
+** What it leaves out: EDFPHASE, the cycles since the last tick; the register windows
+** (MWINDOWS), which belong to the core; the time stopped by a debugger; U-mode. An
+** access to one of those registers stops the test, rather than answer what the unit
+** would not.
 **
 ** THE ORDER WITHIN A TICK. The unit works by cycles, 150 a tick on escapement-core's
 ** bench, and this model by ticks. All that the unit does in the cycles of one tick
@@ -50,6 +51,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include "xh3edf_model.h"
+
+#if HOST_XH3EDF_BUDGET_BITS < 0 || HOST_XH3EDF_BUDGET_BITS > 32
+   #error "the unit counts cycles in 0 to 32 bits"
+#endif
+#define COUNT_MOST ((UINT32)((1ull << HOST_XH3EDF_BUDGET_BITS) - 1))
 
 #if HOST_XH3EDF_SLOTS < 1 || HOST_XH3EDF_SLOTS > 16
    #error "the unit has 1 to 16 slots"
@@ -79,6 +85,14 @@ static BOOL Past[HOST_XH3EDF_SLOTS];
 static BOOL Signal[HOST_XH3EDF_SLOTS];
 static UINT32 Depth;
 static UINT32 Stack[HOST_XH3EDF_LEVELS];
+/* The budgets: what EDFBUD holds, the cycles of each slot's instance and what is left
+** of its budget, the longest instance, and whether the instance has no overrun left to
+** set. */
+static UINT32 Budget[HOST_XH3EDF_SLOTS];
+static UINT32 Used[HOST_XH3EDF_SLOTS];
+static UINT32 Left[HOST_XH3EDF_SLOTS];
+static UINT32 Longest[HOST_XH3EDF_SLOTS];
+static BOOL Spent[HOST_XH3EDF_SLOTS];
 
 /* Before: Whether time a comes before time b, the times 32 bits that wrap: true while
 ** the two are less than 2^31 ticks apart, as the unit's function of that name. */
@@ -102,6 +116,8 @@ void HostXh3edfReset(void)
      Arrival[s] = Period[s] = RelDeadline[s] = AbsDeadline[s] = 0;
      Periodic[s] = Ready[s] = Active[s] = Overrun[s] = BudgetOverrun[s] = FALSE;
      Pending[s] = Signal[s] = FALSE;
+     Budget[s] = Used[s] = Left[s] = Longest[s] = 0;
+     Spent[s] = FALSE;
      /* The unit finds its deadlines of 0 passed in its first cycle out of reset, the
      ** time 0 too, before any access can move the time. */
      Past[s] = TRUE;
@@ -209,9 +225,20 @@ BOOL HostXh3edfOverrun(void)
   return FALSE;
 }
 
-void HostXh3edfBudgetSpent(UINT32 slot)
+void HostXh3edfCharge(UINT32 cycles)
 {
-  BudgetOverrun[slot] = TRUE;
+  UINT32 top;
+  if (HOST_XH3EDF_BUDGET_BITS == 0 || Depth == 0)
+     return;
+  top = Stack[Depth - 1];
+  Used[top] = cycles > COUNT_MOST - Used[top] ? COUNT_MOST : Used[top] + cycles;
+  if (cycles <= Left[top])
+     Left[top] -= cycles;
+  else {
+     Left[top] = 0;
+     if (!Spent[top])
+        Spent[top] = BudgetOverrun[top] = TRUE;
+  }
 }
 
 /* NotModelled: Stops the test on a CSR the model does not have. */
@@ -222,9 +249,17 @@ static void NotModelled(const char *access, UINT32 csr)
   exit(1);
 }
 
+/* IsBudget: Whether a CSR is one of the four a unit built without budgets lacks. */
+static BOOL IsBudget(UINT32 csr)
+{
+  return csr >= XH3EDF_EDFBUD && csr <= XH3EDF_EDFRUN;
+}
+
 UINT32 HostXh3edfRead(UINT32 csr)
 {
   UINT32 s, value = 0;
+  if (HOST_XH3EDF_BUDGET_BITS == 0 && IsBudget(csr))
+     NotModelled("a read", csr);
   switch (csr) {
      case XH3EDF_EDFCTRL:
         return Divider << 16 | (UINT32)UTime << 2 | (UINT32)Ties << 1 | (UINT32)Enable;
@@ -259,6 +294,9 @@ UINT32 HostXh3edfRead(UINT32 csr)
            return XH3EDF_NEXT_NONE;
         Ready[best] = FALSE;
         Stack[Depth++] = (UINT32)best;
+        Used[best] = 0;
+        Left[best] = Budget[best];
+        Spent[best] = Budget[best] == 0;
         return (UINT32)best;
      }
      case XH3EDF_EDFDONE:      /* the depth, and the slot on top in 11:8 */
@@ -270,6 +308,14 @@ UINT32 HostXh3edfRead(UINT32 csr)
            return 0;
         s = Stack[Depth - 1];
         return Periodic[s] ? AbsDeadline[s] - RelDeadline[s] : Arrival[s];
+     case XH3EDF_EDFBUD:
+        return SelOk ? Budget[Sel] : 0;
+     case XH3EDF_EDFUSED:
+        return SelOk ? Used[Sel] : 0;
+     case XH3EDF_EDFMAX:
+        return SelOk ? Longest[Sel] : 0;
+     case XH3EDF_EDFRUN:
+        return Depth == 0 ? 0 : Used[Stack[Depth - 1]];
      default:
         NotModelled("a read", csr);
         return 0;
@@ -279,6 +325,8 @@ UINT32 HostXh3edfRead(UINT32 csr)
 void HostXh3edfWrite(UINT32 csr, UINT32 value)
 {
   UINT32 s;
+  if (HOST_XH3EDF_BUDGET_BITS == 0 && IsBudget(csr))
+     NotModelled("a write", csr);
   switch (csr) {
      case XH3EDF_EDFCTRL:
         Enable = (value & XH3EDF_CTRL_ENABLE) != 0;
@@ -322,6 +370,8 @@ void HostXh3edfWrite(UINT32 csr, UINT32 value)
            break;
         s = Stack[--Depth];
         Active[s] = FALSE;
+        if (Used[s] > Longest[s])
+           Longest[s] = Used[s];
         /* The release kept is made now, or waits for the deadline of the instance that
         ** ends. */
         if (!Periodic[s] && Signal[s]) {
@@ -346,6 +396,16 @@ void HostXh3edfWrite(UINT32 csr, UINT32 value)
      case XH3EDF_EDFLEAD:
         Lead = value & 0xFFFF;
         break;
+     case XH3EDF_EDFBUD:       /* loaded at the slot's next claim */
+        if (SelOk)
+           Budget[Sel] = value & COUNT_MOST;
+        break;
+     case XH3EDF_EDFMAX:
+        if (SelOk)
+           Longest[Sel] = value & COUNT_MOST;
+        break;
+     case XH3EDF_EDFUSED:
+     case XH3EDF_EDFRUN:
      case XH3EDF_EDFABS:       /* read only: the unit drops the write */
      case XH3EDF_EDFNEXT:
      case XH3EDF_EDFSTART:

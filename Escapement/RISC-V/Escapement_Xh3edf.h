@@ -32,6 +32,13 @@
 #define XH3EDF_EDFDONE 0xbca   /* written: ends the task on top; read: the depth */
 #define XH3EDF_EDFREL  0xbcb   /* written: releases an event-driven slot, its number */
 
+/* The budgets, which a unit built with EDF_BUDGET_BITS 0 does not have: an access is
+** then an illegal instruction. The kernel makes one under ESCAPEMENT_BUDGET alone. */
+#define XH3EDF_EDFBUD  0xbd4   /* the slot's budget in cycles, 0 for none */
+#define XH3EDF_EDFUSED 0xbd5   /* its cycles in its instance under way, or its last */
+#define XH3EDF_EDFMAX  0xbd6   /* the most cycles of its instances that ended */
+#define XH3EDF_EDFRUN  0xbd7   /* the cycles so far of the task on top */
+
 #define XH3EDF_CTRL_ENABLE  1u
 #define XH3EDF_CTRL_TIES    2u
 #define XH3EDF_CFG_PERIODIC 1u

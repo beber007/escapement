@@ -199,7 +199,8 @@ instance that loops for ever still holds the processor, with interrupts running.
 The kernel notices an overrun only at the next release. Take a deadline shorter than
 the period. An instance that misses its deadline but ends before its next release is
 late, and nothing reports it. To notice an instance as it passes its `wcet`, the kernel
-would need a budget timer for each instance (issue #17).
+would need a budget timer for each instance (issue #17). The kernel on escapement-core's
+Xh3edf has one, the unit's, with `BUDGET=1` ("On escapement-core's Hazard3").
 
 ### Measuring execution times
 
@@ -608,6 +609,8 @@ release does not hold it to the 8 hours of endurance, and ships none of its imag
   kernel runs" above): `ESCAPEMENT_LIVE_TASKS` slots, the unit's last, `make ARCH=riscv
   KERNEL=XH3EDF LIVE=4`. `OSCreateTask` and `OSCreateSynchronousTask` take the others,
   and refuse a task more. The Pico 2's Makefile then builds `LiveTasksPico2` alone.
+- Budgets of cycles, `make ARCH=riscv KERNEL=XH3EDF BUDGET=1` (`ESCAPEMENT_BUDGET`),
+  below.
 - EDF only. Deadline-monotonic scheduling, the execution times and the trace stop its
   compilation.
 
@@ -619,6 +622,38 @@ TIMER0's microseconds there, not in those ticks (`docs/riscv.md`).
 tasks run at the lowest levels of the interrupt controller, those of the unit's lines,
 so a device's handler preempts any task. To leave the lines room, levels 7 to 14 of a
 device are one there (`Escapement_RISCV.h`).
+
+**Budgets.** A budget tells a task that runs too long from one its period finds
+unfinished. `OSSetBudget(slot, ticks)` gives one to a task, from its next instance on.
+The slot is 0 for the task created first, 1 for the next, or `OS_THIS_TASK` for the
+caller. An instance that runs past it is counted (`OSGetBudgetOverruns`) and
+told to the hook of `OSSetBudgetHook`, once. The task goes on, unless the hook returns
+`OS_OVERRUN_STOP`. `OSGetMaxCycles` and `OSGetTaskCycles` read the cycles of a task's
+longest instance ended, and of its instance under way or last, with a budget or
+without. What to know:
+
+- A budget warns; it does not end the instance, whose frames are on the stack all tasks
+  share.
+- The unit counts the cycles of the task, and with them those of the handler that starts
+  it, up to some 50 on escapement-core's simulated SoC (`docs/riscv.md`): a budget of
+  one tick, 150 cycles, leaves the task some 100. Those of the tasks that preempt it and
+  of the devices' handlers are left out, where the hard kernel's `make WCET=1` counts
+  the peripheral interrupts.
+- Before a task's first instance, `OSGetTaskCycles` reads what its slot counted last,
+  in an image or a task before it: the unit clears that count when the task starts.
+- `OSSetBudget`, `OSGetMaxCycles` and `OSGetTaskCycles` are core 0's, whose unit runs
+  the tasks. Under `DEBUG_MODE`, a call made on core 1 loops there.
+- The counts hold 2^24 cycles by default, 112 ms at 150 MHz, 0.9 s at the 18.75 MHz of
+  escapement-core's SoC. `OSSetBudget` returns `FALSE` for a longer budget, and the task
+  has none.
+- A task of the pool has no slot number to give: it sets its own budget, and its first
+  instance has none.
+- With the interrupts masked, the hook waits until they are unmasked. Like the overrun
+  hook, it leaves them masked while it runs (below).
+- Both told at once, the budget's hook is called before the overrun's.
+- A unit built without budgets (`EDF_BUDGET_BITS` 0) takes each creation of a task, and
+  those three calls, for illegal instructions. Without `BUDGET=1`, the kernel touches
+  none of these registers.
 
 Where it schedules otherwise than `EscapementHard.c`:
 
@@ -668,10 +703,11 @@ Where it schedules otherwise than `EscapementHard.c`:
   instance under way, released or started, runs to its end. The slot goes back to the
   pool once that instance has ended and an overrun the handler read for the slot is
   counted, which the next `OSCreateTaskLive` reads, not at the next release. Since the
-  unit counts an overrun at an arrival, an instance that overruns after the deletion
-  is not counted. Like the signals, the calls are core 0's:
-  under `DEBUG_MODE` a call made on core 1, once its arguments are checked, loops there
-  before it changes anything.
+  unit counts an overrun at an arrival, an instance that overruns after the deletion is
+  not counted; one that runs past its budget then still is, and told to the hook, before
+  the slot goes back. Like the signals, the calls are core 0's: under `DEBUG_MODE` a
+  call made on core 1, once its arguments are checked, loops there before it changes
+  anything.
 
 ## On the Arduino UNO Q
 

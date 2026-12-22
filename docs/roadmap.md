@@ -571,6 +571,15 @@ The items done are kept below, under Done.
 
 ### Issues closed
 
+- **Budgets of cycles for the kernel on Xh3edf (#238, its first part), 2026-12-22.**
+  `make ARCH=riscv KERNEL=XH3EDF BUDGET=1` gives tasks a budget, which the unit counts
+  in cycles: an instance that runs past it is counted and told to a hook, and goes on.
+  Without the option, the images are the same to the byte. A unit built without budgets
+  traps on their registers, which the kernel touches under the option alone. The host's
+  model of the unit counts them now, and `test_xh3kernel_budget` checks them. On
+  escapement-core's simulated SoC, `BudgetPico2` checks the unit's own count
+  (`docs/riscv.md`, "The kernel on Xh3edf").
+
 - **`make -n` with a long option (#267), 2026-12-23.** `make -n --no-print-directory
   KERNEL=SOFT`, after a build of the hard kernel, removed the examples' images on macOS,
   whose make 3.81 mixes the short options with the long ones in `MAKEFLAGS`: the guard

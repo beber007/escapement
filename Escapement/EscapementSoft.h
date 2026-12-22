@@ -132,6 +132,12 @@
    #error "ESCAPEMENT_LIVE_TASKS is for the hard kernel under EDF"
 #endif
 
+/* The budgets of cycles (ESCAPEMENT_BUDGET) are counted by escapement-core's unit,
+** which the kernel on Xh3edf alone reads (EscapementHard.h, "BUDGETS"). */
+#ifdef ESCAPEMENT_BUDGET
+   #error "ESCAPEMENT_BUDGET is not an option of this kernel"
+#endif
+
 /* REAL-TIME SCHEDULING MODE --------------------------------------------------------- */
 /* Escapement can operate under 2 possible scheduling algorithms. Under EDF, tasks are sche-
 ** duled according to their deadlines, the earliest one being placed in the ready queue

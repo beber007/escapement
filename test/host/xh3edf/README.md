@@ -22,14 +22,15 @@ hexadecimal after `0x`, and hold in 32 bits. A script starts from the unit's res
 | `t n` | n ticks of the time pass |
 | `i line overrun` | the unit's outputs: `line` is the scheduler's line raised, the depth of its stack, or `-1` for none; `overrun` is 1 when it raises the timer interrupt, else 0 |
 
-The registers are those the model holds: `EDFCTRL`, `EDFTIME`, `EDFSEL`, `EDFARR`,
+The registers a script takes are: `EDFCTRL`, `EDFTIME`, `EDFSEL`, `EDFARR`,
 `EDFPER`, `EDFDL`, `EDFABS`, `EDFCFG`, `EDFOVR`, `EDFNEXT`, `EDFDONE`, `EDFREL`,
 `EDFLEAD` and `EDFSTART`. A read of `EDFNEXT` claims, as on the core: `r EDFNEXT 2`
 says that slot 2 is claimed, `r EDFNEXT 0x80000000` that no slot preempts. A line that
 is none of these stops the replay: no step is passed over.
 
-There is no step for what the model leaves out: the budgets, `EDFPHASE`, the register
-windows, the debugger's halt.
+There is no step for the budgets, whose cycles the model counts only as a test tells it
+to, nor for what the model leaves out: `EDFPHASE`, the register windows, the debugger's
+halt.
 
 ## What a script means in cycles
 

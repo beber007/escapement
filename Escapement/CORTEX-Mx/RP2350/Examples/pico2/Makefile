@@ -66,14 +66,15 @@ ifeq ($(ARCH),riscv)
    LINKERFILE = ../../../../RISC-V/RP2350/RP2350_SRAM.ld
    B = build-riscv
    INCLUDE_ESCAPEMENT = -I. -I../../ -I../../../../RISC-V -I../../../ -I../../../../
-   # Its images are built in SRAM, KERNEL, SCHEDULER and LIVE their only options so far
-   # (#77). DEEP, RUN, RUN_VSEL and PHASE_PERIODS are SleepPico2's only, which
+   # Its images are built in SRAM, KERNEL, SCHEDULER, LIVE and BUDGET their only options
+   # so far (#77). DEEP, RUN, RUN_VSEL and PHASE_PERIODS are SleepPico2's only, which
    # ARCH=riscv does not build (#90).
    RISCV_NOT = $(strip $(foreach o,FLASH TRACE WCET SLEEP_GATE DEEP RUN RUN_VSEL \
                  PHASE_PERIODS,$(if $($(o)),$(o)=$($(o)))))
    ifneq ($(RISCV_NOT),)
       $(error ARCH=riscv does not take $(RISCV_NOT): its images are built in SRAM, \
-              KERNEL, SCHEDULER and LIVE their only options so far (issue #77), and it \
+              KERNEL, SCHEDULER, LIVE and BUDGET their only options so far (issue \
+              #77), and it \
               does not build SleepPico2, the image DEEP, RUN, RUN_VSEL and \
               PHASE_PERIODS are for)
    endif
@@ -164,6 +165,16 @@ ifdef WCET
    CFLAGS += -DESCAPEMENT_MEASURE_WCET
    AFLAGS += -DESCAPEMENT_MEASURE_WCET
 endif
+# make ARCH=riscv KERNEL=XH3EDF BUDGET=1 gives the kernel on Xh3edf its budgets of
+# cycles (EscapementHard.h, "BUDGETS"), for a unit built with them, and builds
+# BudgetPico2, which checks them, but with LIVE=4, whose example it builds alone.
+ifneq ($(strip $(BUDGET)),)
+   ifneq ($(KERNEL),XH3EDF)
+      $(error BUDGET=$(BUDGET) is not an option of $(if $(KERNEL),KERNEL=$(KERNEL),the \
+              hard kernel): give ARCH=riscv KERNEL=XH3EDF)
+   endif
+   CFLAGS += -DESCAPEMENT_BUDGET
+endif
 # make LIVE=4 gives the hard kernel, under EDF, a pool of 4 tasks created and deleted
 # while it runs (EscapementHard.h, "LIVE TASKS"), and builds LiveTasksPico2, which uses
 # it; so with KERNEL=XH3EDF, whose pool takes the last four of its unit's slots, and
@@ -225,8 +236,8 @@ ifdef PHASE_PERIODS
 endif
 
 # The options taken here; any other is refused (CORTEX-Mx/Options.mk, #86).
-OPTIONS = ARCH DEEP FLASH KERNEL LIVE PHASE_PERIODS POWER RUN RUN_VSEL SCHEDULER \
-          SLEEP_GATE SLEEP_SPEED TRACE WCET
+OPTIONS = ARCH BUDGET DEEP FLASH KERNEL LIVE PHASE_PERIODS POWER RUN RUN_VSEL \
+          SCHEDULER SLEEP_GATE SLEEP_SPEED TRACE WCET
 KERNELS = SOFT PA XH3EDF
 SWITCHES = RUN
 ARCHS = riscv
@@ -319,6 +330,9 @@ IMAGES += $(B)/TaskLEDPico2.elf $(B)/UARTEchoPico2.elf $(B)/TestTimerEventPico2.
           $(B)/TaskWrapPico2.elf $(B)/FIFOCoresPico2.elf $(B)/IPCPico2.elf \
           $(B)/SoakPico2.elf $(B)/LitmusPico2.elf $(B)/UARTSendersPico2.elf \
           $(B)/LatencyPico2.elf $(B)/SuspendPico2.elf $(B)/StackGuardPico2.elf
+ifneq ($(strip $(BUDGET)),)
+IMAGES += $(B)/BudgetPico2.elf
+endif
 ifneq ($(strip $(LIVE)),)
 IMAGES += $(B)/LiveTasksPico2.elf
 endif
@@ -419,6 +433,8 @@ $(B)/RoscCalAsleepPico2.o : DormantPico2.c
 	$(CC) $(CFLAGS) -DCAL_ASLEEP_CLOCKS -DSLEEP_ON_ROSC $(INCLUDE_ESCAPEMENT) -o $@ $<
 $(B)/LatencyPico2.o : LatencyPico2.c
 	$(CC) $(CFLAGS) $(INCLUDE_ESCAPEMENT) -o $@ $<
+$(B)/BudgetPico2.o : BudgetPico2.c
+	$(CC) $(CFLAGS) $(INCLUDE_ESCAPEMENT) -o $@ $<
 $(B)/SuspendPico2.o : SuspendPico2.c
 	$(CC) $(CFLAGS) $(INCLUDE_ESCAPEMENT) -o $@ $<
 $(B)/UARTEchoPico2.o : UARTEchoPico2.c
@@ -470,6 +486,8 @@ $(B)/RoscCalAsleepPico2.elf : $(COMMON) $(B)/RoscCalAsleepPico2.o
 	$(CC) $(LDFLAGS) -o $@ $(COMMON) $(B)/RoscCalAsleepPico2.o -T$(LINKERFILE) -lgcc
 $(B)/LatencyPico2.elf : $(COMMON) $(B)/LatencyPico2.o
 	$(CC) $(LDFLAGS) -o $@ $(COMMON) $(B)/LatencyPico2.o -T$(LINKERFILE) -lgcc
+$(B)/BudgetPico2.elf : $(COMMON) $(B)/BudgetPico2.o
+	$(CC) $(LDFLAGS) -o $@ $(COMMON) $(B)/BudgetPico2.o -T$(LINKERFILE) -lgcc
 $(B)/SuspendPico2.elf : $(COMMON) $(B)/SuspendPico2.o
 	$(CC) $(LDFLAGS) -o $@ $(COMMON) $(B)/SuspendPico2.o -T$(LINKERFILE) -lgcc
 $(B)/UARTEchoPico2.elf : $(COMMON) $(B)/Escapement_UART.o $(B)/UARTEchoPico2.o

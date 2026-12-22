@@ -115,7 +115,8 @@ jobs:
           n=0
           for v in "" "SCHEDULER=DEADLINE_MONOTONIC_SCHEDULING" "KERNEL=SOFT" \
                    "KERNEL=SOFT SCHEDULER=DEADLINE_MONOTONIC_SCHEDULING" "LIVE=4" \
-                   "KERNEL=XH3EDF" "KERNEL=XH3EDF LIVE=4"; do
+                   "KERNEL=XH3EDF" "KERNEL=XH3EDF LIVE=4" \
+                   "KERNEL=XH3EDF BUDGET=1" "KERNEL=XH3EDF LIVE=4 BUDGET=1"; do
             n=$((n + 1))
             out=build-riscv-$n
             make ARCH=riscv B=$out $v
@@ -137,7 +138,7 @@ jobs:
       - name: The compiled order of each variant, against the models (#78)
         run: |
           set -e
-          for n in 1 2 3 4 5 6 7; do
+          for n in 1 2 3 4 5 6 7 8 9; do
             python3 tools/check_order.py $(ls "$DIR"/build-riscv-$n/Escapement*.o |
                 grep -E '/Escapement[A-Za-z0-9]*\.o$|/Escapement_CoreQueue\.o$')
           done
