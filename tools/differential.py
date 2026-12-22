@@ -78,8 +78,10 @@ the order instances() takes for it, so its sets are checked as xh3_model's.
   BUILD=build-O2 python3 tools/differential.py  the binaries of another build of test/host
 """
 
+import contextlib
 import heapq
 import importlib.util
+import io
 import math
 import os
 import random
@@ -387,6 +389,16 @@ def instances(tasks, dm, duration=DURATION, written=None):
     return sorted(out, key=lambda x: (x[1], x[0]))
 
 
+# Seconds gone by a run may take, on a loaded machine too (#250). A kernel that loops is
+# ended by the test's own watchdog, after 20 s of its user time (test/host/test_*.c):
+# before this limit, unless that time is less than a fifteenth of the time gone by,
+# under a heavy load, or in a loop that prints, whose calls of the system it leaves out.
+LIMIT = 300
+# The exit status when a run went past LIMIT and no check failed: it says nothing of the
+# kernel.
+LATE = 3
+
+
 def run(build, tasks, phase=0, overruns=False, barriers=False, duration=DURATION,
         written=None):
     """The trace of tasks run by build. written: the signals as (time, task) in the
@@ -416,8 +428,8 @@ def run(build, tasks, phase=0, overruns=False, barriers=False, duration=DURATION
     # A faulty kernel, a mutant among them, may print memory as it is: decoded with
     # replacement, its output fails the checks rather than the script (2026-10-06).
     done = subprocess.run([binary, "trace", str(duration), str(phase)], input="\n".join(lines) + "\n",
-                          capture_output=True, text=True, errors="replace", timeout=60,
-                          env=env)
+                          capture_output=True, text=True, errors="replace",
+                          timeout=LIMIT, env=env)
     if done.returncode != 0:
         said = [l for l in (done.stdout + done.stderr).splitlines()
                 if l.strip() and not l[:2] in ("S ", "E ")]
@@ -849,8 +861,41 @@ def check(build, tasks, trace, speeds=True, phase=0, decisions=None, overruns=Fa
                               (i, longest[i], bound))
 
 
+def statuses():
+    """The exit status of main, a run failing a check or going past LIMIT, among the
+    sets and among those that overrun; the runs and the checks are stand-ins (#250)."""
+    global run, check
+    kept, argv = (run, check), sys.argv
+    late, wrong = subprocess.TimeoutExpired("a run", LIMIT), Failure("a check")
+    try:
+        sys.argv = [argv[0], "hard_edf", "3"]
+        check = lambda *_, **__: None
+        for name, plain, overrun, expected in (
+                ("every trace holding", None, None, 0),
+                ("a trace late", late, None, LATE),
+                ("a trace that fails", wrong, None, 1),
+                ("an overrunning set late", None, late, LATE),
+                ("an overrunning set that fails", None, wrong, 1)):
+            def run(*_, overruns=False, **__):
+                said = overrun if overruns else plain
+                if said:
+                    raise said
+                return ""
+            try:
+                with contextlib.redirect_stdout(io.StringIO()):
+                    main()
+                got = None
+            except SystemExit as e:
+                got = e.code
+            if got != expected:
+                sys.exit("self-test: %s: exit %s, not %s" % (name, got, expected))
+    finally:
+        (run, check), sys.argv = kept, argv
+
+
 def self_test():
-    """Traces made wrong by hand must fail, each for its reason."""
+    """Traces made wrong by hand must fail, each for its reason; and the exit status."""
+    statuses()
     tasks = [periodic(20, 100, 100, 15), periodic(30, 150, 120, 30)]
     good = "S 0 15 0 2\nE 15 0\nS 15 30 1 2\nE 45 1\nS 45 55 -1 0\nI 100\nS 100 15 0 2\n" \
            "E 115 0\nS 115 35 -1 0\nI 150\nS 150 30 1 2\nE 180 1\nS 180 20 -1 0\nT 200\n"
@@ -1249,7 +1294,7 @@ def main():
     builds = [args[0]] if args else BUILDS + UNIT_ORDER
     count = int(args[1]) if len(args) > 1 else 300
     seed = int(args[2]) if len(args) > 2 else 1
-    failed = 0
+    failed = late = 0
     for build in builds:
         # A build at the STM32U3's operating points runs the sets of its twin at the
         # RP2040's, the kept ones among them (#142).
@@ -1281,7 +1326,8 @@ def main():
                     check(build, tasks, run(build, tasks, phase), phase=phase,
                           decisions=decisions)
             except (Failure, subprocess.TimeoutExpired) as e:
-                failed += 1
+                failed += isinstance(e, Failure)
+                late += not isinstance(e, Failure)
                 print("%s, set %d of seed %d %s, phase %d: %s" %
                       (build, set_n, set_seed, tasks, phase, e))
                 break
@@ -1310,7 +1356,8 @@ def main():
                           written=written)
                     speeds_checked += speeds
                 except (Failure, subprocess.TimeoutExpired) as e:
-                    failed += 1
+                    failed += isinstance(e, Failure)
+                    late += not isinstance(e, Failure)
                     print("%s, overrunning set %d of seed %d %s, phase %d%s: %s" %
                           (build, set_n, set_seed, tasks, phase,
                            ", at the barriers" if barriers else "", e))
@@ -1325,7 +1372,7 @@ def main():
                        if build in UNIT_ORDER else "") +
                       (", the speeds checked in %d" % speeds_checked
                        if build.startswith("pa_") else ""))
-            if not failed and decisions["admitted"] + decisions["dropped"]:
+            if not failed and not late and decisions["admitted"] + decisions["dropped"]:
                 print("  optional instances: %(admitted)d admitted, %(dropped)d dropped (%(sure)d "
                       "checked), of which %(fits)d could have run, every instance taking its WCET "
                       "and keeping its deadline, "
@@ -1334,7 +1381,7 @@ def main():
                     print("  demand test (prototype): admits %(demand)d of the drops, %(demand_unsafe)d "
                           "of them unsafe, %(demand_short)d safe ones not; refuses %(demand_refuses)d "
                           "admitted; at most %(examined)d instances walked, %(examined_sum)d in all" % decisions)
-    sys.exit(1 if failed else 0)
+    sys.exit(1 if failed else LATE if late else 0)
 
 
 if __name__ == "__main__":

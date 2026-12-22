@@ -21,8 +21,11 @@ It is compiled into a directory of its own and run with the builds of its kernel
 make run BUILDS= IPC=xh3 UNIT= and its XH3), then with tools/differential.py on the same
 builds. A mutant is killed when a test fails or stops, survives when every test
 passes, and is invalid when it does not compile; the score is the share killed of the
-valid. A survivor is a behaviour no test checks, or a mutant that changes nothing (an
-equivalent one): each is to be read.
+valid. It is late when a step, or a trace of tools/differential.py, went past its limit
+of time, which the machine's load can do alone: the test's watchdog is there for a
+kernel that loops (test/host/watchdog.h). Late says nothing of the tests: left out of
+the score, it runs again when the run is started again. A survivor is a behaviour no
+test checks, or a mutant that changes nothing (an equivalent one): each is to be read.
 
 A mutant read and shown equivalent is declared in test/host/equivalent-mutants.jsonl,
 with its reason, and found by what it changes, not by its number. It still runs: one
@@ -35,13 +38,17 @@ those not declared equivalent.
   python3 tools/mutants.py hard --list          the mutants only, none run
   python3 tools/mutants.py hard --only 120-180  the mutants of those lines
   python3 tools/mutants.py xh3                  the kernel on Xh3edf
-  python3 tools/mutants.py hard --survivors R.jsonl   those that survived a run, again
+  python3 tools/mutants.py hard --survivors R.jsonl   those that survived a run, or were
+                                                late in it, again
   python3 tools/mutants.py pa --sets 300        differential.py on 300 task sets a build,
                                                 as the CI runs it, not 100
   python3 tools/mutants.py pa --score R.jsonl   the score of a run made before, none run
+  python3 tools/mutants.py --self-test          the verdicts, and which mutants
+                                                --survivors runs again
 
-Results go to test/host/build-mutants/<kernel>.jsonl as they come, one line a mutant,
-and a run started again skips those already there.
+Results go to test/host/build-mutants/<kernel>.jsonl as they come, a line for each
+mutant run. A run started again skips those already there, but the late ones: such a
+mutant then has two lines, and the last counts.
 """
 
 import argparse
@@ -53,6 +60,9 @@ import shutil
 import signal
 import subprocess
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import differential                                   # noqa: E402
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 HOST = os.path.join(ROOT, "test", "host")
@@ -74,7 +84,8 @@ KERNELS = {
 # builds XH3 of test/host/Makefile, its pool of live tasks among them, test_ipc_xh3, and
 # its build of differential.py, xh3_edf.
 XH3 = ["xh3kernel", "xh3kernel_few", "xh3kernel_more", "xh3kernel_live"]
-LIMIT = 600            # seconds a mutant may take, its build included
+LIMIT = 600            # seconds gone by each step of a mutant may take, its build one
+AGAIN = ("survived", "late")   # the verdicts --survivors runs again
 
 OPERATORS = [
     ("ror", r"(?<![<>=!-])<=(?!=)", "<"),
@@ -278,19 +289,120 @@ def run_mutant(kernel, mutant, sets=100):
             diff = run(["nice", "-n", "10", sys.executable,
                         os.path.join(ROOT, "tools", "differential.py"), b, str(sets)],
                        text=True, errors="replace", timeout=LIMIT, env=env)
+            if diff.returncode == differential.LATE:
+                record["verdict"], record["by"] = "late", "differential"
+                return record
             if diff.returncode:
                 record["verdict"] = "killed"
                 record["by"] = "differential: " + diff.stdout.strip().splitlines()[-1][:160]
                 return record
         record["verdict"] = "survived"
     except subprocess.TimeoutExpired:
-        record["verdict"], record["by"] = "killed", "timeout"
+        record["verdict"], record["by"] = "late", "a step past %d s" % LIMIT
     finally:
         shutil.rmtree(work, ignore_errors=True)
     return record
 
 
+def read_records(lines):
+    """The records of a results file, by number, the last of each mutant: one that was
+    late, then run again, has two."""
+    records = {r["id"]: r for r in (json.loads(l) for l in lines if l.strip())}
+    return sorted(records.values(), key=lambda r: r["id"])
+
+
+def to_run_again(before, todo):
+    """The mutants of todo that survived the run of the records before, or were late."""
+    # A mutant is found again by what it changes, not by its number: a source changed
+    # since numbers its mutants anew, and the numbers of the run before then named other
+    # mutants (2026-10-06). Mutants that change the same line alike are told apart by
+    # their rank among them.
+    #
+    # A record whose number still names the same mutant of this source is that mutant:
+    # a file of part of the mutants, as -again.jsonl is, ranks mutants alike among its
+    # part alone, and took the first of two alike for the second (2026-10-10).
+    current = {m[0]: m for m in todo}
+    same = {r["id"] for r in before if r["id"] in current and
+            (current[r["id"]][1], current[r["id"]][3].strip(),
+             current[r["id"]][4].strip()) == (r["op"], r["original"].strip(),
+                                              r["mutated"].strip())}
+    again = {k for k, r in zip(keyed((r["op"], r["original"], r["mutated"])
+                                     for r in before), before)
+             if r["verdict"] in AGAIN and r["id"] not in same}
+    survived = {r["id"] for r in before if r["verdict"] in AGAIN and r["id"] in same}
+    return [m for k, m in zip(keyed((m[1], m[3], m[4]) for m in todo), todo)
+            if m[0] in survived or (m[0] not in same and k in again)]
+
+
+def verdicts():
+    """What run_mutant says of a step past its limit and of the statuses of the test and
+    of differential.py, none of them run: the cases it gets wrong (#250)."""
+    global run
+    late = subprocess.TimeoutExpired("a step", LIMIT)
+    cases = (("the build late", late, 0, 0, "late"),
+             ("the build failed", 2, 0, 0, "invalid"),
+             ("the host test late", 0, late, 0, "late"),
+             ("the host test failed", 0, 2, 0, "killed"),
+             ("differential.py late", 0, 0, late, "late"),
+             ("a trace late", 0, 0, differential.LATE, "late"),
+             ("a trace failed", 0, 0, 1, "killed"),
+             ("every step passed", 0, 0, 0, "survived"))
+    wrong, kept = [], run
+    try:
+        for name, build, test, diff, expected in cases:
+            def run(args, **_):
+                said = diff if sys.executable in args else \
+                    test if "run" in args else build
+                if isinstance(said, Exception):
+                    raise said
+                return subprocess.CompletedProcess(args, said, "a line\n", "")
+            got = run_mutant("hard", (-1, "cst", 1, "", ""))["verdict"]
+            if got != expected:
+                wrong.append("%s: %s, not %s" % (name, got, expected))
+    finally:
+        run = kept
+    return len(cases), wrong
+
+
+def self_test():
+    """The verdict on a mutant; and those --survivors runs again, from files made
+    here."""
+    def mutant(ident, original="a = 1;"):
+        return (ident, "cst", 10 * ident, original, original.replace("1", "0"))
+
+    def line(m, verdict):
+        return json.dumps({"id": m[0], "op": m[1], "line": m[2], "original": m[3],
+                           "mutated": m[4], "verdict": verdict})
+
+    one, two, three = mutant(1), mutant(2), mutant(3, "b = 1;")
+    moved = [mutant(5), mutant(6), mutant(7, "b = 1;")]    # numbered anew
+    cases = (
+        ("the survivors and the late, no other",
+         [line(one, "survived"), line(two, "killed"), line(three, "late")],
+         [one, two, three], [1, 3]),
+        ("late, then killed", [line(one, "late"), line(one, "killed")], [one], []),
+        ("late, then survived", [line(one, "late"), line(one, "survived")], [one], [1]),
+        ("numbered anew", [line(one, "killed"), line(two, "survived")], moved, [6]),
+        ("numbered anew, the first of two alike late, then killed",
+         [line(one, "late"), line(two, "survived"), line(one, "killed")], moved, [6]),
+    )
+    failed = 0
+    for name, lines, todo, expected in cases:
+        got = [m[0] for m in to_run_again(read_records(lines), todo)]
+        if got != expected:
+            failed += 1
+            print("self-test: %s: runs %s again, not %s" % (name, got, expected))
+    tried, wrong = verdicts()
+    for said in wrong:
+        print("self-test: " + said)
+    failed += len(wrong)
+    print("self-test: %d cases, %d failed" % (len(cases) + tried, failed))
+    sys.exit(1 if failed else 0)
+
+
 def main():
+    if sys.argv[1:] == ["--self-test"]:
+        self_test()
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("kernel", choices=sorted(KERNELS))
     parser.add_argument("--jobs", type=int, default=1)
@@ -299,7 +411,7 @@ def main():
     parser.add_argument("--list", action="store_true")
     parser.add_argument("--only", help="FIRST-LAST: the lines whose mutants to run")
     parser.add_argument("--survivors", help="RESULTS.jsonl: run again those that survived "
-                        "there, into RESULTS-again.jsonl")
+                        "there or were late, into RESULTS-again.jsonl")
     parser.add_argument("--score", help="RESULTS.jsonl: its score, of the current source's "
                         "mutants, none run")
     args = parser.parse_args()
@@ -324,25 +436,8 @@ def main():
     os.makedirs(WORK, exist_ok=True)
     results = os.path.join(WORK, args.kernel + ".jsonl")
     if args.survivors:
-        # A mutant is found again by what it changes, not by its number: a source changed
-        # since numbers its mutants anew, and the numbers of the run before then named
-        # other mutants (2026-10-06). Mutants that change the same line alike are told
-        # apart by their rank among them.
         with open(args.survivors) as f:
-            before = sorted((json.loads(l) for l in f if l.strip()), key=lambda r: r["id"])
-        # A record whose number still names the same mutant of this source is that mutant:
-        # a file of part of the mutants, as -again.jsonl is, ranks mutants alike among its
-        # part alone, and took the first of two alike for the second (2026-10-10).
-        current = {m[0]: m for m in todo}
-        same = {r["id"] for r in before if r["id"] in current and
-                (current[r["id"]][1], current[r["id"]][3].strip(),
-                 current[r["id"]][4].strip()) == (r["op"], r["original"].strip(),
-                                                  r["mutated"].strip())}
-        again = {k for k, r in zip(keyed((r["op"], r["original"], r["mutated"]) for r in before),
-                                   before) if r["verdict"] == "survived" and r["id"] not in same}
-        survived = {r["id"] for r in before if r["verdict"] == "survived" and r["id"] in same}
-        todo = [m for k, m in zip(keyed((m[1], m[3], m[4]) for m in todo), todo)
-                if m[0] in survived or (m[0] not in same and k in again)]
+            todo = to_run_again(read_records(f), todo)
         results = args.survivors.replace(".jsonl", "-again.jsonl")
     if args.score:
         results = args.score
@@ -350,7 +445,7 @@ def main():
     done = set()
     if os.path.exists(results):
         with open(results) as f:
-            done = {json.loads(l)["id"] for l in f if l.strip()}
+            done = {r["id"] for r in read_records(f) if r["verdict"] != "late"}
     todo = [m for m in todo if m[0] not in done]
     print("%d mutants to run, %d already done, %d on lines the host does not compile" %
           (len(todo), len(done), len(skipped)), flush=True)
@@ -362,16 +457,20 @@ def main():
             print("%4d %-8s %s %d: %s" % (record["id"], record["verdict"], record["op"],
                                           record["line"], record["mutated"][:70]), flush=True)
     with open(results) as f:
-        records = [json.loads(l) for l in f if l.strip()]
+        records = read_records(f)
     # A run scored after the source changed holds the lines of its own source, which the
     # current one's numbers no longer name: its records were all compiled when it ran.
-    records = sorted((r for r in records if args.score or r["line"] in compiled),
-                     key=lambda r: r["id"])
-    valid = [r for r in records if r["verdict"] != "invalid"]
+    records = [r for r in records if args.score or r["line"] in compiled]
+    late = [r for r in records if r["verdict"] == "late"]
+    invalid = [r for r in records if r["verdict"] == "invalid"]
+    valid = [r for r in records if r["verdict"] in ("killed", "survived")]
     killed = [r for r in valid if r["verdict"] == "killed"]
     print("%d mutants: %d killed, %d survived, %d invalid; score %.1f %%" %
-          (len(records), len(killed), len(valid) - len(killed), len(records) - len(valid),
+          (len(records), len(killed), len(valid) - len(killed), len(invalid),
            100.0 * len(killed) / len(valid) if valid else 0))
+    if late:
+        print("%d of them late, out of the score, a step or a trace past its limit: "
+              "the command that ran them, given again, runs them again" % len(late))
     declared = equivalents(args.kernel)
     # A run scored after the source changed numbers its mutants as its own source did:
     # ranked among its records, which were then the whole source's.

@@ -570,6 +570,19 @@ The items done are kept below, under Done.
 
 ### Issues closed
 
+- **A limit of time gone by no longer reads as a fault caught (#250), 2026-12-22.**
+  `tools/mutants.py` recorded a mutant as killed when a step went past 600 s, or when
+  `tools/differential.py` went past 60 s on one trace. A loaded machine can do either
+  with a kernel that returns. Such a mutant is now late: out of the score, and run again
+  when the same command is given again. `differential.py` waits 300 s for a trace, and
+  exits with 3, not 1, when nothing but that limit failed. `tools/fuzz.py` takes the
+  same limit and the same status: it counted an input past its limits, 60 s for a trace
+  and 15 s for AFL++'s binary, as failed. A kernel that loops is ended by the tests'
+  watchdog (#235), after 20 s of its user time: before the limit, unless that time is
+  less than a fifteenth of the time gone by, under a heavy load or in a loop that
+  prints. In the CI, `mutants.py --self-test` checks the verdicts and which mutants
+  `--survivors` runs again, and `differential.py --self-test` its exit status.
+
 - **`FLASH=1` in a directory already built (#243), 2026-12-22.** Each Makefile removes
   its objects and images when its flags change, but the linker script was not among
   them. With the same `B=` given to both builds, one could keep the images of the other

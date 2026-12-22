@@ -64,7 +64,10 @@ Coverage says that a line runs. It does not say that a test would notice if the 
 were wrong. `tools/mutants.py` puts one small fault at a time into a kernel's source: a
 comparison turned round, `+` for `-`, `&&` for `||`, 0 for 1, or a one-line statement
 left out. Then it runs the host test and `tools/differential.py` on the builds of that
-kernel. A mutant is killed when a test fails. It survives when no test fails.
+kernel. A mutant is killed when a test fails. It survives when no test fails. A mutant
+whose run goes past the tool's limit of time is late, since #250: the machine's load can
+do that alone. It is left out of the score, and runs again when the same command is
+given again.
 
 `tools/mutants.py` leaves some lines out: those that no host build compiles, such as the code of a
 variant the host does not build. A mutant there changes nothing that the host runs.
@@ -1312,7 +1315,9 @@ Run whole on 9d9157c, at 300 task sets a build, the mutants scored:
 The run also showed a fault of `tools/mutants.py`. A test that ran past its time limit
 was reported killed, but only `make` was stopped. Three soft mutants (217, 218, 247)
 kept spinning an hour and forty minutes after the campaign, their parent gone. Each step
-now runs in a process group of its own, killed whole on the limit.
+now runs in a process group of its own, killed whole on the limit. Since #250, a mutant
+past the limit is no longer recorded as killed. A results file from before keeps its
+verdicts.
 
 Most of the soft kernel's survivors are in the test of its optional instances,
 `IsTaskSchedulable`. A mutant that leaves out a task's last partial instance in the

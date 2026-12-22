@@ -276,6 +276,7 @@ jobs:
           python3 tools/response_times.py --self-test
           python3 tools/soak.py --self-test
           python3 tools/differential.py --self-test
+          python3 tools/mutants.py --self-test
           sh tools/check_release.sh --self-test
       - name: Shell
         run: shellcheck --version | sed -n 2p && shellcheck -S warning tools/*.sh
