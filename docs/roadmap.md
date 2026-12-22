@@ -570,6 +570,18 @@ The items done are kept below, under Done.
 
 ### Issues closed
 
+- **The compiled order under GCC 14.2 with `WCET=1` and `LIVE=4` (#237), 2026-12-22.**
+  The CI's job for that compiler said it built every variant of each port. It never
+  built the execution times measured, read the pool of live tasks only as it planted its
+  mutants, and left out four builds of the power-aware kernel, EDF* under OTE and
+  `POWER=NONE` under EDF, DM and EDF*. It now builds and checks them: `WCET=1` with the
+  hard and the soft kernel, under EDF and DM, on the four ports; `LIVE=4`, alone and
+  with `WCET=1`, on the Pico and the Pico 2; those four builds on the Pico, the Pico 2
+  and the STM32U3. The power-aware kernel refuses the first two options, and on the Arm
+  cores `LIVE=4` is for the hard kernel under EDF alone. The job's comment says what is
+  built. The step goes from 31 builds to 63; the 31 took 40 to 52 s in four runs of the
+  CI on 2026-12-22.
+
 - **Another compiler, or an edited linker script (#249), 2026-12-22.** The flags kept in
   `$(B)/flags`, whose change removes the images, held neither: `make CROSS_COMPILE=`
   with another compiler answered that nothing was to be done, and an edit of a `.ld`

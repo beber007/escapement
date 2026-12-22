@@ -172,8 +172,10 @@ jobs:
     # The compiled order of the slot buffers and of the task-level stores under the other
     # toolchain of the image, Ubuntu's GCC 14.2, that of the stable distributions: GCC
     # moves stores differently from one version to the next, and the board bench, which
-    # checked a second one, now takes the CI's images. Every variant of each port, and the
-    # mutants that show the check can fail.
+    # checked a second one, now takes the CI's images. On the Arm cores, each kernel of
+    # each port, under each pair of a scheduler and a power policy it takes, and with
+    # WCET=1 and LIVE=4 where it takes them (#237); then the mutants that show the check
+    # can fail. The other options are not built here.
     name: Compiled order under GCC 14.2
     runs-on: ubuntu-26.04
     timeout-minutes: 30
@@ -188,7 +190,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - name: The compiler
         run: ${CROSS_COMPILE}gcc --version | head -1
-      - name: Every variant of the Pico, the Pico 2, the STM32U5 and the STM32U3
+      - name: The kernels of the Pico, the Pico 2, the STM32U5 and the STM32U3
         run: |
           check() {   # directory, options of check_order.py, then the make arguments
             dir=$1 opt=$2; shift 2
@@ -201,7 +203,11 @@ jobs:
           for v in "" SCHEDULER=DEADLINE_MONOTONIC_SCHEDULING KERNEL=SOFT \
                    "KERNEL=SOFT SCHEDULER=DEADLINE_MONOTONIC_SCHEDULING" KERNEL=PA \
                    "KERNEL=PA SCHEDULER=DEADLINE_MONOTONIC_SCHEDULING" "KERNEL=PA POWER=DRA" \
-                   "KERNEL=PA POWER=DR_OTE" "KERNEL=PA POWER=DM_SLACK"; do
+                   "KERNEL=PA POWER=DR_OTE" "KERNEL=PA POWER=DM_SLACK" \
+                   "KERNEL=PA SCHEDULER=EARLIEST_DEADLINE_FIRST_STAR" \
+                   "KERNEL=PA POWER=NONE" \
+                   "KERNEL=PA POWER=NONE SCHEDULER=DEADLINE_MONOTONIC_SCHEDULING" \
+                   "KERNEL=PA POWER=NONE SCHEDULER=EARLIEST_DEADLINE_FIRST_STAR"; do
             check $P "" $v
           done
           for dir in Escapement/CORTEX-Mx/RP2350/Examples/pico2 \
@@ -215,9 +221,28 @@ jobs:
           for dir in Escapement/CORTEX-Mx/RP2350/Examples/pico2 \
                      Escapement/CORTEX-Mx/STM32U3/Examples/nucleo-u385; do
             for v in KERNEL=PA "KERNEL=PA SCHEDULER=DEADLINE_MONOTONIC_SCHEDULING" \
-                     "KERNEL=PA POWER=DRA" "KERNEL=PA POWER=DR_OTE" "KERNEL=PA POWER=DM_SLACK"; do
+                     "KERNEL=PA POWER=DRA" "KERNEL=PA POWER=DR_OTE" \
+                     "KERNEL=PA POWER=DM_SLACK" \
+                     "KERNEL=PA SCHEDULER=EARLIEST_DEADLINE_FIRST_STAR" \
+                     "KERNEL=PA POWER=NONE" \
+                     "KERNEL=PA POWER=NONE SCHEDULER=DEADLINE_MONOTONIC_SCHEDULING" \
+                     "KERNEL=PA POWER=NONE SCHEDULER=EARLIEST_DEADLINE_FIRST_STAR"; do
               check $dir "" $v
             done
+          done
+          # The execution times measured, on the hard and the soft kernel, which alone
+          # take WCET=1; the pool of live tasks, on the hard kernel under EDF (#237).
+          for dir in $P Escapement/CORTEX-Mx/RP2350/Examples/pico2 \
+                     Escapement/CORTEX-Mx/STM32U5/Examples/uno-q \
+                     Escapement/CORTEX-Mx/STM32U3/Examples/nucleo-u385; do
+            for v in "" SCHEDULER=DEADLINE_MONOTONIC_SCHEDULING KERNEL=SOFT \
+                     "KERNEL=SOFT SCHEDULER=DEADLINE_MONOTONIC_SCHEDULING"; do
+              check $dir "" WCET=1 $v
+            done
+          done
+          for dir in $P Escapement/CORTEX-Mx/RP2350/Examples/pico2; do
+            check $dir "" LIVE=4
+            check $dir "" LIVE=4 WCET=1
           done
       - name: Show that the check fails without each barrier
         run: |
