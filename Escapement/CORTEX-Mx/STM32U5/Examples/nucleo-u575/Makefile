@@ -107,8 +107,10 @@ $(shell mkdir -p $(B))
 # The flags of the last build, in $(B)/flags: under other flags (make, then make
 # KERNEL=SOFT in the same directory), the objects are removed and made again rather than
 # linked as they were, which the dependencies of -MMD do not see; removed, not dated, since
-# make 3.81, macOS's, dates to the second.
-FLAGS := $(CFLAGS) $(AFLAGS)
+# make 3.81, macOS's, dates to the second. The linker script is among them: no other
+# flag changes with FLASH=1, and make FLASH=1 after make in one B= kept the SRAM's
+# images (#243).
+FLAGS := $(CFLAGS) $(AFLAGS) $(LINKERFILE)
 # Not under make -n, which only prints: tools/check_order_mutants.sh asks it for the
 # commands of other kernels, which would remove the images of this one.
 ifeq (,$(findstring n,$(firstword -$(MAKEFLAGS))))

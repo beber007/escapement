@@ -8,8 +8,10 @@
 # policy would replace (#96), and on the Pico and the Pico 2 a LIVE other than 4 (#91).
 # It still takes the options the CI and the tools pass it. A Makefile that dropped an
 # option built another image without a word: in #84, a mutant of the DM code built under
-# EDF passed for missed. Only make -n runs, which compiles nothing: a few seconds,
-# without a toolchain.
+# EDF passed for missed. Last, each Makefile that takes FLASH=1 removes the images of
+# the other memory from a B= the two builds share (#243). Nothing is compiled:
+# make -n runs for the options, and for FLASH=1 make runs on $B/flags, which reading the
+# Makefile writes. A few seconds, without a toolchain.
 set -u
 unset ARCH KERNEL SCHEDULER POWER LIVE
 
@@ -226,5 +228,35 @@ export LIVE=' '
 check taken "$P"
 unset LIVE
 
-[ "$failed" = 0 ] && echo "every Makefile takes its options and refuses the others"
+# FLASH=1 and its absence in one B=, each after the other: the image the build before
+# left must go, linked for the other memory. $B/flags is the target, which make writes
+# as it reads the Makefile, so nothing is compiled. The same build again keeps the
+# image.
+B=$(mktemp -d) || exit 1
+trap 'rm -rf "$B"' EXIT
+# built DIR FLASH: reads the Makefile as a build does, FLASH empty for the SRAM.
+built() {
+    make -s -C "$1" "B=$B" "$B/flags" "FLASH=$2" >/dev/null || failed=1
+}
+for d in "$P" "$P2" "$U3" "$U5"; do
+    for flash in 1 ''; do
+        if [ -n "$flash" ]; then before=''; else before=1; fi
+        built "$d" "$before"
+        : > "$B/image.elf"
+        built "$d" "$before"
+        if [ ! -e "$B/image.elf" ]; then
+            echo "${d#"$M"/} FLASH=$before twice: the image removed, should be kept"
+            failed=1
+        fi
+        : > "$B/image.elf"
+        built "$d" "$flash"
+        if [ -e "$B/image.elf" ]; then
+            echo "${d#"$M"/} FLASH=$flash after FLASH=$before: the image kept"
+            failed=1
+        fi
+    done
+done
+
+[ "$failed" = 0 ] && echo "every Makefile takes its options and refuses the others," \
+    "and FLASH=1 and its absence keep none of the other's images"
 exit "$failed"
