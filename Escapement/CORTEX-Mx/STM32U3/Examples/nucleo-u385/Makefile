@@ -118,6 +118,7 @@ endif
 OPTIONS = DVFS_PHASE_S FAST FLASH KERNEL MHZ PHASES POWER RUN SCHEDULER SLEEP_SPEED \
           TRACE WAKE WCET
 KERNELS = SOFT PA
+SWITCHES =
 include ../../../Options.mk
 
 # Every rule writes into build/ without ever creating it.

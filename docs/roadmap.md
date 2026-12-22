@@ -570,6 +570,14 @@ The items done are kept below, under Done.
 
 ### Issues closed
 
+- **`UNDERVOLT=0` and the other switches given 0 (#255), 2026-12-22.** The examples'
+  Makefiles test a switch with `ifdef`, which takes any value: `KERNEL=PA UNDERVOLT=0`
+  built the Pico's image below the specified voltage, `FLASH=0` one for the flash,
+  `TRACE=0` one with the trace, without a word. `Options.mk` now refuses a switch that
+  is not 1, on the command line or in the environment, which `ifdef` reads too. `RUN` is
+  a switch on the Pico and the Pico 2, a time on the STM32s. `tools/check_options.sh`
+  checks each switch of each board.
+
 - **The compiled order under GCC 14.2 with `WCET=1` and `LIVE=4` (#237), 2026-12-22.**
   The CI's job for that compiler said it built every variant of each port. It never
   built the execution times measured, read the pool of live tasks only as it planted its

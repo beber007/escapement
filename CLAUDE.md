@@ -262,8 +262,9 @@ sh tools/check_release.sh v0.2.0     # a tag's number against Escapement.h's, as
 sh tools/check_options.sh            # each example's Makefile refuses an option it does
                                      # not take, a SCHEDULER or a POWER the code does
                                      # not name, a SCHEDULER the POWER would replace,
-                                     # a LIVE other than 4 on the Pico and the Pico 2
-                                     # (CORTEX-Mx/Options.mk, #86, #92, #96, #91), and
+                                     # a switch such as FLASH other than 1, a LIVE
+                                     # other than 4 on the Pico and the Pico 2 (CORTEX-Mx/
+                                     # Options.mk, #86, #92, #96, #255, #91), and
                                      # FLASH=1 in a B= already built keeps no image of
                                      # the SRAM, nor the reverse (#243); none is kept
                                      # from another CROSS_COMPILE, nor from a linker

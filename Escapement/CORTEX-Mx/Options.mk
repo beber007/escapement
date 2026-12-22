@@ -7,13 +7,15 @@
 # missed.
 #
 # Before it includes this file, a Makefile names in OPTIONS the options it takes, in
-# KERNELS the values of KERNEL it builds besides the hard kernel's (KERNEL unset), and
-# in ARCHS those of ARCH besides the Arm cores'. Only the command line is checked: a
-# shell may set ARCH, say, for something else. Two checks read the environment too,
-# since from there a value would also go into the images: LIVE, in the Pico's and the
-# Pico 2's Makefiles (#91), and the pair of SCHEDULER and POWER, below (#96). An option
-# given empty is not set, as ifdef has it. A name outside ALL_OPTIONS, such as a
-# misspelt one, is not checked.
+# KERNELS the values of KERNEL it builds besides the hard kernel's (KERNEL unset), in
+# ARCHS those of ARCH besides the Arm cores', and in SWITCHES the switches of its own,
+# or none. An option not taken, and the names of KERNEL, ARCH, SCHEDULER and POWER, are
+# checked on the command line only: a shell may set ARCH, say, for something else. The
+# pair of SCHEDULER and POWER (#96) and the switches (#255), both below, are checked
+# wherever they come from, since a value of the environment would go into the images
+# too; so are the Makefiles' own checks of the options they take, such as LIVE's (#91).
+# An option given empty is not set, as ifdef has it. A name outside ALL_OPTIONS, such as
+# a misspelt one, is not checked.
 ALL_OPTIONS = ARCH DEEP DVFS_PHASE_S FAST FLASH KERNEL LIVE MHZ NOHSE PHASES \
               PHASE_PERIODS POWER RUN RUN_VSEL SCHEDULER SLEEP_GATE SLEEP_SPEED SMPS \
               TRACE UNDERVOLT WAKE WCET
@@ -23,6 +25,16 @@ NOT_TAKEN = $(filter-out $(OPTIONS),$(ALL_OPTIONS))
 GIVEN = $(and $(filter command line,$(origin $(1))),$($(1)))
 $(foreach o,$(NOT_TAKEN),$(if $(call GIVEN,$(o)),$(error \
    $(o)=$($(o)) is not an option of this Makefile, which takes: $(OPTIONS))))
+
+# A switch is 1, or not given. The Makefiles test it with ifdef, which takes any value,
+# from the environment too: KERNEL=PA UNDERVOLT=0 built an image below the specified
+# voltage, and FLASH=0 one for the flash (#255). RUN is a switch on the Pico and the
+# Pico 2 alone, whose Makefiles name it in SWITCHES; the STM32s' take a time.
+SWITCHES += DEEP FAST FLASH NOHSE SLEEP_GATE SMPS TRACE UNDERVOLT WCET
+IS_ONE = $(if $(word 2,$(1)),,$(filter 1,$(1)))
+$(foreach o,$(filter $(OPTIONS),$(SWITCHES)),$(if $($(o)), \
+   $(if $(call IS_ONE,$($(o))),,$(error $(o)=$($(o)), from the $(origin $(o)), is not a \
+   value of this switch: give $(o)=1, or nothing))))
 
 ifeq ($(origin KERNEL),command line)
    ifneq ($(filter-out $(KERNELS),$(KERNEL))$(word 2,$(KERNEL)),)

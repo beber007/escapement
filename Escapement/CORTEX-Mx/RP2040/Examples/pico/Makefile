@@ -88,7 +88,7 @@ endif
 # built by the CI.
 ifdef SLEEP_GATE
    ifdef SLEEP_SPEED
-      $(error SLEEP_GATE=1 sleeps at the operating point in effect: SLEEP_SPEED would be ignored)
+      $(error SLEEP_GATE sleeps at the operating point in effect: SLEEP_SPEED would be ignored)
    endif
    CFLAGS += -DSLEEP_GATE
    SLEEPGATE = $(B)/Escapement_SleepGate.o $(B)/Escapement_Core1.o
@@ -135,6 +135,7 @@ endif
 OPTIONS = FLASH KERNEL LIVE PHASE_PERIODS POWER RUN SCHEDULER SLEEP_GATE SLEEP_SPEED \
           TRACE UNDERVOLT WCET
 KERNELS = SOFT PA
+SWITCHES = RUN
 include ../../../Options.mk
 
 # Every rule writes into build/ without ever creating it.

@@ -14,11 +14,13 @@
 #
 #   tools/check_order_mutants.sh Escapement/CORTEX-Mx/RP2350/Examples/pico2 [ARCH=riscv]
 set -eu
-# Each kernel's flags are set below: one exported for something else would change the
-# objects, or, a POWER with KERNEL=PA, have Options.mk refuse the build (#96).
-unset KERNEL SCHEDULER POWER LIVE
-
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
+# Each build's options are set below: one exported for something else would change the
+# objects, or have Options.mk refuse the build, a POWER with KERNEL=PA (#96) or a switch
+# that is not 1 (#255).
+# shellcheck disable=SC2046
+unset $(sed -n '/^ALL_OPTIONS/,/[^\\]$/p' "$ROOT/Escapement/CORTEX-Mx/Options.mk" |
+        sed 's/ALL_OPTIONS *=//; s/\\//')
 EXAMPLE=$(cd "$1" && pwd)
 ARCH_FLAG=${2:-}
 OUT=build

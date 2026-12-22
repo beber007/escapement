@@ -102,6 +102,7 @@ endif
 # The options taken here; any other is refused (CORTEX-Mx/Options.mk, #86).
 OPTIONS = KERNEL MHZ NOHSE PHASES RUN SCHEDULER TRACE WAKE WCET
 KERNELS = SOFT
+SWITCHES =
 include ../../../Options.mk
 
 # Every rule writes into build/ without ever creating it.
