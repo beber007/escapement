@@ -1757,7 +1757,7 @@ Closed without work, on 2026-10-23:
   The Cortex-M0+ of the RP2040 has no stack limit: since 2026-10-05, the linker script
   keeps 1 KB between the globals and the stack. A region of the MPU closes that 1 KB to
   any access. On the Pico (probe1), `StackGuardPico` ended in the HardFault handler, 507
-  levels of 512 bytes deep. The stack pointer was at 0x20001780, inside the region,
+  levels of 520 bytes deep. The stack pointer was at 0x20001780, inside the region,
   above the end of the globals at 0x20001258. `Sentinel` was kept. Without the region,
   the stack went five levels further, to 0x20000f84, through the globals and into the
   code. `Sentinel` was written over (0xFFFFFFFF), and the core was still recursing. The
