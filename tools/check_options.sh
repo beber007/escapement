@@ -9,9 +9,11 @@
 # It still takes the options the CI and the tools pass it. A Makefile that dropped an
 # option built another image without a word: in #84, a mutant of the DM code built under
 # EDF passed for missed. Last, each Makefile that takes FLASH=1 removes the images of
-# the other memory from a B= the two builds share (#243). Nothing is compiled:
-# make -n runs for the options, and for FLASH=1 make runs on $B/flags, which reading the
-# Makefile writes. A few seconds, without a toolchain.
+# the other memory from a B= the two builds share (#243), and each Makefile those of the
+# compiler of another CROSS_COMPILE, or of a linker script edited since (#249). Another
+# compiler of the same name, updated or found first in the PATH, is not seen. Nothing is
+# compiled: make -n runs for the options, and for the rest make runs on the file of the
+# flags, which reading the Makefile writes. Under a minute, without a toolchain.
 set -u
 unset ARCH KERNEL SCHEDULER POWER LIVE
 
@@ -257,6 +259,69 @@ for d in "$P" "$P2" "$U3" "$U5"; do
     done
 done
 
+# So must an image of another CROSS_COMPILE, and one linked before a script of its
+# port was edited (#249): on a copy of each Makefile and of its port's scripts, to edit
+# them, and since the UNO Q's takes no B=. The compilers named are not there: none is
+# run.
+with() {   # with OPTIONS...: reads the copy's Makefile as a build does
+    make -s -C "$copy" build/flags "$@" >/dev/null || failed=1
+}
+kept() {   # kept WHAT: the image must be there still
+    if [ ! -e "$copy/build/image.elf" ]; then
+        echo "${d#"$M"/} $1: the image removed, should be kept"
+        failed=1
+    fi
+    : > "$copy/build/image.elf"
+}
+gone() {   # gone WHAT: the image must have gone
+    if [ -e "$copy/build/image.elf" ]; then
+        echo "${d#"$M"/} $1: the image kept"
+        failed=1
+    fi
+    : > "$copy/build/image.elf"
+}
+quoted="CROSS_COMPILE='/other (one)/arm-none-eabi-'"
+for d in "$P" "$P2" "$U3" "$U5" "$Q"; do
+    copy=$B/port/${d#"$M"/}
+    mkdir -p "$copy/build"
+    cp "$M/Options.mk" "$B/port"
+    cp "$d/Makefile" "$copy"
+    cp "$d"/../../*.ld "$copy/../.."
+    with
+    : > "$copy/build/image.elf"
+    with
+    kept "twice"
+    for script in "$copy"/../../*.ld; do
+        echo "/* edited */" >> "$script"
+        with
+        gone "after an edit of ${script##*/}"
+    done
+    with CROSS_COMPILE=/other/arm-none-eabi-
+    gone "with another CROSS_COMPILE"
+    with "$quoted"
+    gone "with a CROSS_COMPILE in quotes"
+    with "$quoted"
+    kept "twice with a CROSS_COMPILE in quotes"
+    with "$quoted" KERNEL=SOFT
+    gone "with KERNEL=SOFT and a CROSS_COMPILE in quotes"
+done
+# The Pico 2's Hazard3 cores, their compiler and their scripts.
+d=$P2 copy=$B/port/${P2#"$M"/} scripts=RISC-V/RP2350
+mkdir -p "$B/$scripts"
+cp Escapement/$scripts/*.ld "$B/$scripts"
+with ARCH=riscv B=build
+: > "$copy/build/image.elf"
+with ARCH=riscv B=build
+kept "ARCH=riscv twice"
+for script in "$B/$scripts"/*.ld; do
+    echo "/* edited */" >> "$script"
+    with ARCH=riscv B=build
+    gone "ARCH=riscv after an edit of ${script##*/}"
+done
+with ARCH=riscv B=build RISCV_CROSS_COMPILE=/other/riscv64-elf-
+gone "with another RISCV_CROSS_COMPILE"
+
 [ "$failed" = 0 ] && echo "every Makefile takes its options and refuses the others," \
-    "and FLASH=1 and its absence keep none of the other's images"
+    "and none keeps an image of another memory, of another CROSS_COMPILE or of a" \
+    "linker script edited since"
 exit "$failed"

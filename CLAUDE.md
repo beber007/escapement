@@ -265,7 +265,9 @@ sh tools/check_options.sh            # each example's Makefile refuses an option
                                      # a LIVE other than 4 on the Pico and the Pico 2
                                      # (CORTEX-Mx/Options.mk, #86, #92, #96, #91), and
                                      # FLASH=1 in a B= already built keeps no image of
-                                     # the SRAM, nor the reverse (#243)
+                                     # the SRAM, nor the reverse (#243); none is kept
+                                     # from another CROSS_COMPILE, nor from a linker
+                                     # script edited since (#249)
 sh tools/check_prerequisites.sh      # each image, made alone, builds the objects it
                                      # links, as make -j needs (#98)
 python3 tools/check_shared.py        # the kernels' shared FIFO and slot-buffer code, and
