@@ -148,7 +148,7 @@ FLAGS := $(CFLAGS) $(AFLAGS)
 # commands of other kernels, which would remove the images of this one.
 ifeq (,$(findstring n,$(firstword -$(MAKEFLAGS))))
 ifneq ($(FLAGS),$(shell cat $(B)/flags 2>/dev/null))
-   $(shell rm -f $(B)/*.o $(B)/*.d $(B)/*.elf; echo '$(FLAGS)' > $(B)/flags)
+   $(shell rm -f $(B)/*.o $(B)/*.d $(B)/*.elf $(B)/*.bin; echo '$(FLAGS)' > $(B)/flags)
 endif
 endif
 
@@ -170,22 +170,26 @@ ifdef FLASH
    COMMON += $(B)/Escapement_Boot2.o
 endif
 
-all: $(B)/TaskLEDPico.elf $(B)/UARTEchoPico.elf $(B)/UARTSendersPico.elf $(B)/TaskWrapPico.elf \
-     $(B)/TestTimerEventPico.elf $(B)/FourSlotCoresPico.elf $(B)/IPCPico.elf \
-     $(B)/SoakPico.elf $(B)/StackGuardPico.elf $(B)/SuspendPico.elf
+# The images all builds; bin converts each of them (#226).
+IMAGES = $(B)/TaskLEDPico.elf $(B)/UARTEchoPico.elf $(B)/UARTSendersPico.elf \
+         $(B)/TaskWrapPico.elf $(B)/TestTimerEventPico.elf $(B)/FourSlotCoresPico.elf \
+         $(B)/IPCPico.elf $(B)/SoakPico.elf $(B)/StackGuardPico.elf \
+         $(B)/SuspendPico.elf
 # The program of the README, built from the page itself, so that the two cannot part; it
 # is written for the hard kernel.
 ifeq ($(KERNEL),)
-all: $(B)/ReadmeExample.elf
+IMAGES += $(B)/ReadmeExample.elf
 endif
 # The soft kernel adds SoakFirmPico, SoakPico with an (m,k)-firm task whose optional
 # instances the kernel drops under load (SoakPico.c).
 ifeq ($(KERNEL),SOFT)
-all: $(B)/SoakFirmPico.elf
+IMAGES += $(B)/SoakFirmPico.elf
 endif
 ifneq ($(strip $(LIVE)),)
-all: $(B)/LiveTasksPico.elf
+IMAGES += $(B)/LiveTasksPico.elf
 endif
+
+all: $(IMAGES)
 
 clean:
 	rm -f $(B)/*.o $(B)/*.elf $(B)/*.bin $(B)/*.d $(B)/*.c $(B)/*.S
@@ -198,9 +202,7 @@ $(B)/ReadmeExample.o : $(B)/ReadmeExample.c
 $(B)/ReadmeExample.elf : $(COMMON) $(B)/ReadmeExample.o
 	$(CC) -mcpu=$(CPU) -Wl,--gc-sections -mthumb -nostdlib -o $@ $(COMMON) $(B)/ReadmeExample.o -T$(LINKERFILE) -lgcc
 
-bin: all $(B)/TaskLEDPico.bin $(B)/UARTEchoPico.bin $(B)/UARTSendersPico.bin $(B)/TaskWrapPico.bin \
-     $(B)/TestTimerEventPico.bin $(B)/FourSlotCoresPico.bin $(B)/IPCPico.bin \
-     $(B)/SoakPico.bin
+bin: all $(IMAGES:.elf=.bin)
 
 $(B)/%.bin : $(B)/%.elf
 	$(OBJCOPY) -O binary $< $@

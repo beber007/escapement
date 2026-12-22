@@ -568,6 +568,13 @@ The items done are kept below, under Done.
 
 ### Issues closed
 
+- **`make bin` converts each image `all` builds (#226), 2026-12-21.** The Pico's and the
+  Pico 2's `bin` listed images by hand, apart from `all`, and had not followed it:
+  `ReadmeExample` and `StackGuardPico`, among others, had no `.bin`. Each of their
+  Makefiles now gathers `all`'s images in `IMAGES`, and `bin` converts them all; the
+  NUCLEO-U575's, which had no `bin`, takes one the same way. `all`'s images are those of
+  `main` under every option. No tool nor CI job calls `bin`.
+
 - **cppcheck reads deadline-monotonic scheduling and each power algorithm on Arm too
   (#229), 2026-12-22.** On Arm, cppcheck kept `SCHEDULER_REAL_TIME_MODE` and
   `POWER_MANAGEMENT` at their defaults, EDF and OTE: no pass read, in a configuration a
