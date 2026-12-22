@@ -30,7 +30,7 @@ jobs:
       # init downloads CodeQL from GitHub. That download sometimes fails with a 504.
       # The fault is on GitHub's side, so we wait and try once more.
       - id: init
-        uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3  # v4.39.6
+        uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c  # v4.39.7
         continue-on-error: true
         with:
           languages: c-cpp
@@ -41,13 +41,13 @@ jobs:
         run: sleep 120
       - name: init, second try
         if: steps.init.outcome == 'failure'
-        uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3  # v4.39.6
+        uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c  # v4.39.7
         with:
           languages: c-cpp
           build-mode: manual
           queries: security-and-quality
       - name: Every kernel, algorithm and port
         run: sh tools/clang_check.sh
-      - uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3  # v4.39.6
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c  # v4.39.7
         with:
           category: /language:c-cpp
