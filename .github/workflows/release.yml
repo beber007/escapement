@@ -17,6 +17,10 @@ name: release
 #   keep. GitHub keeps the attestation too, which `gh attestation verify` reads
 #   (SECURITY.md).
 #
+# A tag vX.Y.Z whose number is not ESCAPEMENT_RELEASE's in Escapement.h builds nothing,
+# nor any tag, a candidate's too, whose header's four lines of the number disagree
+# (tools/check_release.sh, #202).
+#
 # It puts them in a draft release of the tag, a candidate's marked as a prerelease. The
 # notes are written there and the release published by hand, as "Before a release" has
 # it (CLAUDE.md, step 11). The files go in before it is published: a release made
@@ -67,6 +71,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
+
+      # Before any file is named after the tag: a release's must be the number
+      # Escapement.h gives, a candidate's may differ and is said beside it (#202).
+      - name: Check the tag's number against Escapement.h
+        env:
+          TAG: ${{ github.ref_name }}
+        run: sh tools/check_release.sh "$TAG"
 
       - name: Build the images the board checks run
         run: sh tools/board_images.sh images
