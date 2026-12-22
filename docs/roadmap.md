@@ -28,7 +28,11 @@ merged on 2026-11-07 (#79), with the hard and the soft kernel. The
 power-aware kernel is part of that comparison, so #23 was reopened on 2026-11-05. A
 kernel target for escapement-core, a Hazard3 core whose unit Xh3edf schedules earliest
 deadline first, was begun on 2026-12-17 (#207), with a model of that unit on the host;
-its kernel, periodic tasks first, runs on that model since 2026-12-18.
+its kernel, periodic tasks first, has run on that model since 2026-12-18, and on
+escapement-core's simulated SoC since 2026-12-19, then with event-driven tasks, queues
+and buffers, and with live tasks since 2026-12-20 (Done, below). It is experimental, out
+of a release's 8 hours of endurance while no ULX3S is on the bench (`CLAUDE.md`, "Before
+a release").
 
 Among the STM32, the **STM32U5** is the one kept. Its port was begun on 2026-09-25, for
 the STM32U585 of the Arduino UNO Q (`stm32u5.md`). It was written anew in the manner of
@@ -563,6 +567,16 @@ The items done are kept below, under Done.
 ## Done
 
 ### Issues closed
+
+- **The kernel on Xh3edf is experimental in a release (part of #236), 2026-12-21.**
+  Step 9's third decision (escapement-core's `docs/step9.md`, "Decisions") wanted
+  the target out of the 8 hours of endurance until a ULX3S, the FPGA board that carries
+  escapement-core's SoC, is on the bench. The pull request that made the target was to
+  write that exception to `CLAUDE.md`, "Before a release", item 3, and did not. The user
+  wrote it on 2026-12-21: the target is experimental and the release's notes are to say
+  so, it is held to no endurance, and its images are left out of the release's files, as
+  `release.yml` already does (`tools/board_images.sh` builds none). `docs/api.md` and
+  `docs/riscv.md` call it experimental, without endurance or images.
 
 - **The kernel on Xh3edf clears the overrun of a budget it did not set (#217),
   2026-12-20.** A budget of cycles an image before left in `EDFBUD` sets its slot's

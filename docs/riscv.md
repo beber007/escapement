@@ -88,13 +88,16 @@ the power-aware kernel runs on the Arm cores since 2026-12-14, not yet on the Ha
 runs" below).
 
 `KERNEL=XH3EDF` builds the kernel that gives scheduling to Xh3edf, the EDF unit of
-escapement-core's Hazard3 (#207, `api.md`, "On escapement-core's Hazard3"). The
-RP2350 has no such unit: its images run on escapement-core's SoC, not on the Pico 2.
-It takes only EDF, and builds the fourteen examples the hard kernel builds there. With
-`LIVE=4` it builds `LiveTasksPico2` alone, and refuses another image even named: the
-pool takes four of the unit's eight slots, and `SoakPico2`, whose eight tasks fill
-them, does not check its creations. It takes `LIVE` from the command line only: from
-the environment, a `LIVE=4` left there would build that image alone without a word.
+escapement-core's Hazard3 (#207, `api.md`, "On escapement-core's Hazard3"). The RP2350
+has no such unit: its images run on escapement-core's SoC, not on the Pico 2. The kernel
+is experimental: while no ULX3S, the FPGA board that carries that SoC, is on the bench,
+a release does not hold it to the 8 hours of endurance, and ships none of its images
+(`CLAUDE.md`, "Before a release", item 3). This kernel takes only EDF, and builds the
+fourteen examples the hard kernel builds there. With `LIVE=4` it builds `LiveTasksPico2`
+alone, and refuses another image even named: the pool takes four of the unit's eight
+slots, and `SoakPico2`, whose eight tasks fill them, does not check its creations. It
+takes `LIVE` from the command line only: from the environment, a `LIVE=4` left there
+would build that image alone without a word.
 
 The CI builds the four variants of the hard and soft kernels under EDF and DM, `LIVE=4`,
 `KERNEL=XH3EDF` and `KERNEL=XH3EDF LIVE=4`, with Ubuntu's GCC 14.2, and checks that a

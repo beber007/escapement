@@ -313,7 +313,12 @@ them as below. `docs/roadmap.md`, "Release 0.1", applies this list to the first 
    `board/pico2`, `board/u5`, `board/u3`).
 3. **8 hours of endurance on the candidate for each kernel on each platform** it runs
    on, each from its own board. A week until the user cut it to 24 h on 2026-10-10, then
-   the same day to 8 h for every kernel on every platform, changed or not.
+   the same day to 8 h for every kernel on every platform, changed or not. One
+   exception, written by the user on 2026-12-21: the kernel on escapement-core's Xh3edf
+   (`KERNEL=XH3EDF`, #207) is experimental while no ULX3S is on the bench. It is not
+   held to the 8 hours; the release's notes call it experimental, and its images are
+   left out of the release's files. The exception ends when a ULX3S joins the bench:
+   from then on the target takes its 8 hours as any other.
 4. **Each measurement the release cites was made on the code it ships**, or is taken
    out, or marked as made on an older version.
 5. **Each claim of `README.md` checked** on the candidate (`docs/method.md`, "What the
