@@ -33,6 +33,11 @@
 **                                  and its period, its slot given to another
 **   test_xh3kernel budgetboth      the same build: two budgets run past at once, one of
 **                                  a task of the pool deleted
+**   test_xh3kernel user            built with ESCAPEMENT_UMODE too
+**                                  (test_xh3kernel_user): a user task ended by its
+**                                  budget, there and as another task runs; a fault
+**   test_xh3kernel userover        the same, the other task of user mode too
+**   test_xh3kernel userquiet       the user task past its budget, without a hook
 **   test_xh3kernel slots           built with a unit of fewer slots or more than the
 **                                  kernel's (test_xh3kernel_few, _more): the start refuses
 **   test_xh3kernel events          event-driven tasks beside periodic ones over 30,000
@@ -168,6 +173,29 @@ static void Spend(void)
 
 static void Interrupts(void);
 
+/* InUser: Whether the core is in user mode (ESCAPEMENT_UMODE), in a task of that mode
+** and not in a device's handler over it, Handling. CutEnded: the instances the port's
+** handler ends as it goes back to them (_OSXh3edfCut), which BackToUser does. */
+#ifdef ESCAPEMENT_UMODE
+void *_OSXh3edfUserTop = NULL;   /* the port's */
+   static UINT32 CutEnded = 0;
+   static BOOL Handling = FALSE;
+   static BOOL InUser(void)
+   {
+     return !Handling && Current >= 0 &&
+            ((UINTPTR)_OSXh3edfTasks[Current].Entry & 1) != 0;
+   }
+   static void BackToUser(void)
+   {
+     if (InUser() && (_OSXh3edfCut & 1u << Current) != 0) {
+        _OSXh3edfCut &= ~(1u << Current);
+        CutEnded += 1;
+        HostMasked = 1;
+        _OSXh3edfEndTask();
+     }
+   }
+#endif
+
 /* Catch: The unit moves on to Now, if it has not yet, and the interrupts it raises are
 ** taken; the run stops once its time is out. A task that preempts and ends leaves the
 ** unit behind again: the task it preempted, or the idle loop, catches up first. */
@@ -207,12 +235,23 @@ static void External(void)
         ** same deadline, ties on, preempts the task before its first instruction. */
         HostMasked = 0;
         Interrupts();
+        #ifdef ESCAPEMENT_UMODE
+           if (InUser()) {
+              ((void (*)(void *))((UINTPTR)_OSXh3edfTasks[slot].Entry & ~(UINTPTR)1))
+                 (_OSXh3edfTasks[slot].Argument);
+              HostMasked = 1;       /* its return is a trap, and its end */
+              _OSXh3edfEndTask();
+           }
+        #endif
         _OSXh3edfTasks[slot].Entry(_OSXh3edfTasks[slot].Argument);
         Fail("a task returned from its call");
      }
      Current = interrupted;
   }
   Frame = outer;
+  #ifdef ESCAPEMENT_UMODE
+     BackToUser();
+  #endif
   HostMasked = 0;                  /* mret, which takes back the interrupted state */
   HostXh3edfCharge(MretCycles);
 }
@@ -234,7 +273,12 @@ static void Interrupts(void)
      ** a release for skipped where a line shows its task unfinished at that instant. */
      Segment(Now);
      HostMasked = 1;
-     _OSXh3edfOverrun();
+     #ifdef ESCAPEMENT_UMODE
+        if (_OSXh3edfOverrun(InUser()))
+           _OSXh3edfEndTask();
+     #else
+        _OSXh3edfOverrun();
+     #endif
      HostMasked = 0;
   }
   if (Device != NULL) {
@@ -938,6 +982,133 @@ static void TestBudgetBoth(void)
         BothArguments[1] == &BothPool);
   Check("  the task the hook created kept off the slot left to tell",
         BothHandle[1] != NULL && BothHandle[1] != BothHandle[0]);
+}
+#endif
+
+#ifdef ESCAPEMENT_UMODE
+/* TestUser: The kernel's part of user mode (EscapementHard.h, "USER MODE"); the port's,
+** the traps and the PMP, is UserPico2's to check. Slot 0, of period 10, in machine
+** mode, takes 2. Slot 1, a user task of period 50 and budget 10 ticks, takes 8, then
+** loops: its budget ends it at its 11th tick. Its third instance does so masked, as a
+** trap taken at that very tick leaves it: slot 0 is claimed first, and the budget told
+** in it. In the fifth, a device's handler comes first, and must go on. The hook answers
+** OS_OVERRUN_STOP, which a user task's budget does not heed. In the mode userover, slot
+** 0 is a user task too, which that budget must not end. */
+static UINT32 OverRuns = 0, OverEnds = 0;
+static void UserOver(void *argument)
+{
+  (void)argument;
+  OverRuns += 1;
+  TakeTicks(2);
+  OverEnds += 1;
+}
+
+static UINT32 UserRuns = 0, UserEnds = 0, UserCalls = 0, UserFaults = 0;
+static UINT32 UserEndedAt[3], UserPast = 0, Handled = 0;
+static INT32 UserFaultSlot = 9;
+
+static UINT8 UserStop(void *argument)
+{
+  if (UserCalls < 3)
+     UserEndedAt[UserCalls] = OSGetTaskCycles(1);
+  UserCalls += argument == &UserRuns;
+  return OS_OVERRUN_STOP;
+}
+
+static void UserFaultHook(INT32 slot)
+{
+  UserFaults += OSUserFault.Count == UserFaults + 1;
+  UserFaultSlot = slot;
+}
+
+static void UserWork(void *argument)
+{
+  UINT32 n = UserRuns++;
+  (void)argument;
+  if (n == 2) {
+     TakeTicks(7);
+     HostMasked = 1;
+     TakeTicks(9);                       /* past its budget, slot 0 arrived */
+     External();
+     UserPast += 1;
+  }
+  if (n == 4) {
+     TakeTicks(10);
+     HostMasked = 1;
+     TakeTicks(1);
+     Handling = TRUE;
+     HostMasked = 0;                     /* as the port calls a handler */
+     Interrupts();
+     Handled += 1;
+     Handling = FALSE;
+     BackToUser();
+     UserPast += 1;
+  }
+  TakeTicks(n == 1 ? 100 : 8);
+  if (n == 1)
+     UserPast += 1;
+  if (n == 3)
+     _OSXh3edfUserFault(7, 0x1234);
+  UserEnds += 1;
+}
+
+static void TestUser(BOOL over)
+{
+  void *event = OSCreateEventDescriptor();
+  printf("a task in user mode past its budget, and a fault\n\n");
+  Check("  a user task refused before its memory is given",
+        !OSCreateTask(OS_USER_TASK(UserWork), 0, 50, 50, NULL));
+  _OSXh3edfUserTop = &UserRuns;
+  Check(over ? "  two tasks created, of user mode" :
+               "  two tasks created, one of user mode",
+        OSCreateTask(over ? OS_USER_TASK(UserOver) : PlainTask, 0, 10, 10, NULL) &&
+        OSCreateTask(OS_USER_TASK(UserWork), 0, 50, 50, &UserRuns) &&
+        OSSetBudget(1, 10));
+  Check("  an event-driven one refused, its slot left free",
+        !OSCreateSynchronousTask(OS_USER_TASK(UserWork), 10, event, NULL) &&
+        _OSXh3edfTasks[2].Entry == NULL);
+  #ifdef ESCAPEMENT_LIVE_TASKS
+     Check("  one of the pool refused",
+           OSCreateTaskLive(OS_USER_TASK(UserWork), 0, 50, 50, NULL) == NULL &&
+           _OSXh3edfTasks[XH3EDF_SLOTS - ESCAPEMENT_LIVE_TASKS].Entry == NULL);
+  #endif
+  _OSXh3edfUserFault(2, 0x5678);
+  Check("  a fault without a hook counted, of no task's slot", OSUserFault.Count == 1 &&
+        OSUserFault.Cause == 2 && OSUserFault.Address == 0x5678 &&
+        OSUserFault.Slot == -1);
+  OSUserFault.Count = 0;
+  OSSetUserFaultHook(UserFaultHook);
+  OSSetBudgetHook(UserStop);
+  Check("  the kernel started", Run(250, NULL));
+  Check("  the unit's time open to user mode, its tick kept",
+        HostXh3edfRead(XH3EDF_EDFCTRL) == ((UINT32)(XH3EDF_TICK_CYCLES - 1) << 16 |
+        XH3EDF_CTRL_USER | XH3EDF_CTRL_TIES | XH3EDF_CTRL_ENABLE));
+  Check("  released at each period", UserRuns == 5);
+  Check("  ended past its budget, the others going on to their end", UserPast == 0 &&
+        UserEnds == 2);
+  Check("  its hook told, whose answer does not stop the kernel", UserCalls == 3 &&
+        OSGetBudgetOverruns() == 3 && UserEndedAt[0] == CYCLES(11));
+  Check("  told in another task or a device's handler, ended once back to it",
+        CutEnded == 2 && Handled == 1 && _OSXh3edfCut == 0);
+  Check("  the task above it not ended", OverEnds == OverRuns &&
+        OverRuns == (over ? 25 : 0));
+  Check("  a fault recorded and told, with its slot", UserFaults == 1 &&
+        UserFaultSlot == 1 && OSUserFault.Cause == 7 && OSUserFault.Address == 0x1234 &&
+        OSUserFault.Slot == 1);
+}
+
+/* TestUserQuiet: The same task without a hook: its budget ends it all the same. */
+static void TestUserQuiet(void)
+{
+  printf("a task in user mode past its budget, no hook set\n\n");
+  _OSXh3edfUserTop = &UserRuns;
+  Check("  two tasks created, one of user mode",
+        OSCreateTask(PlainTask, 0, 10, 10, NULL) &&
+        OSCreateTask(OS_USER_TASK(UserWork), 0, 50, 50, NULL) && OSSetBudget(1, 10));
+  Check("  the kernel started", Run(250, NULL));
+  Check("  each budget spent counted", OSGetBudgetOverruns() == 3);
+  Check("  and its instance ended, the others going on to their end", UserRuns == 5 &&
+        UserPast == 0 && UserEnds == 2 && CutEnded == 2);
 }
 #endif
 #endif /* ESCAPEMENT_BUDGET */
@@ -2078,6 +2249,14 @@ int main(int argc, char *argv[])
         TestBudgetStop();
      else if (argc > 1 && strcmp(argv[1], "budgetcore") == 0)
         TestBudgetCore();
+  #endif
+  #ifdef ESCAPEMENT_UMODE
+     else if (argc > 1 && strcmp(argv[1], "user") == 0)
+        TestUser(FALSE);
+     else if (argc > 1 && strcmp(argv[1], "userover") == 0)
+        TestUser(TRUE);
+     else if (argc > 1 && strcmp(argv[1], "userquiet") == 0)
+        TestUserQuiet();
   #endif
   #if defined(ESCAPEMENT_BUDGET) && defined(ESCAPEMENT_LIVE_TASKS)
      else if (argc > 1 && strcmp(argv[1], "budgetlive") == 0)

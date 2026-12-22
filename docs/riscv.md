@@ -74,6 +74,7 @@ make ARCH=riscv KERNEL=XH3EDF           # the kernel on escapement-core's Xh3edf
 make ARCH=riscv KERNEL=XH3EDF LIVE=4    # its pool of live tasks: LiveTasksPico2 alone
 make ARCH=riscv KERNEL=XH3EDF BUDGET=1  # its budgets of cycles, and BudgetPico2
 make ARCH=riscv KERNEL=XH3EDF WINDOWS=1 # its windows of registers, and WindowsPico2
+make ARCH=riscv KERNEL=XH3EDF BUDGET=1 UMODE=1   # its tasks in user mode, and UserPico2
 make ARCH=riscv RISCV_CROSS_COMPILE=riscv64-unknown-elf-   # Ubuntu's toolchain
 ```
 
@@ -96,17 +97,18 @@ has no such unit: its images run on escapement-core's SoC, not on the Pico 2. Th
 is experimental: while no ULX3S, the FPGA board that carries that SoC, is on the bench,
 a release does not hold it to the 8 hours of endurance, and ships none of its images
 (`CLAUDE.md`, "Before a release", item 3). This kernel takes only EDF, and builds the
-fourteen examples the hard kernel builds there, `BudgetPico2` with `BUDGET=1` and
-`WindowsPico2` with `WINDOWS=1`. With `LIVE=4` it builds `LiveTasksPico2` alone, and
-refuses another image even named: the pool takes four of the unit's eight slots, and
-`SoakPico2`, whose eight tasks fill them, does not check its creations. It takes `LIVE`
-from the command line only: from the environment, a `LIVE=4` left there would build that
-image alone without a word.
+fourteen examples the hard kernel builds there, `BudgetPico2` with `BUDGET=1`,
+`WindowsPico2` with `WINDOWS=1` and `UserPico2` with `BUDGET=1 UMODE=1`. With `LIVE=4`
+it builds `LiveTasksPico2` alone, and refuses another image even named: the pool takes
+four of the unit's eight slots, and `SoakPico2`, whose eight tasks fill them, does not
+check its creations. It takes `LIVE` from the command line only: from the environment, a
+`LIVE=4` left there would build that image alone without a word.
 
 The CI builds the four variants of the hard and soft kernels under EDF and DM, `LIVE=4`,
-`KERNEL=XH3EDF` and `KERNEL=XH3EDF LIVE=4`, these two with `BUDGET=1`, with `WINDOWS=1`
-and with both too, with Ubuntu's GCC 14.2, and checks that a rebuild gives the same
-bytes (job `riscv`). Homebrew publishes no `riscv64-elf-gcc` for Linux.
+`KERNEL=XH3EDF` and `KERNEL=XH3EDF LIVE=4`, these two with `BUDGET=1`, with `WINDOWS=1`,
+with both, and with `BUDGET=1 UMODE=1` without `WINDOWS=1` and with it, with Ubuntu's
+GCC 14.2, and checks that a rebuild gives the same bytes (job `riscv`). Homebrew
+publishes no `riscv64-elf-gcc` for Linux.
 
 ## On the board
 
@@ -179,7 +181,8 @@ each RISC-V instruction into the Arm one it already reads. `fence rw,rw` is the 
 A call is an `auipc` and a `jalr`. A variable is named by its relocations. The CI runs
 it on the four variants of the hard and soft kernels under EDF and DM, `LIVE=4`,
 `KERNEL=XH3EDF` and `KERNEL=XH3EDF LIVE=4`, these two with `BUDGET=1`, with
-`WINDOWS=1` and with both too, built with GCC 14.2.
+`WINDOWS=1`, with both, and with `BUDGET=1 UMODE=1` without `WINDOWS=1` and with it,
+built with GCC 14.2.
 `tools/check_order_mutants.sh` with `ARCH=riscv` removes each barrier in turn. It also
 moves or removes the stores of a task that the timer interrupt relies on. On 2026-11-07,
 with GCC 16.2, the check caught the 9 barriers of the slot buffers, the 7 of the queue,
@@ -255,9 +258,11 @@ escapement-core's Hazard3 has Xh3edf, a unit that schedules by earliest deadline
 
 - `Escapement_Xh3edf_a.S`, the handler, derived from escapement-core's `sw/edf/edf_a.S`.
   The external interrupt serves the devices through `_OSIOHandler`, and claims the
-  unit's lines: the tasks run inside it, on one stack, each preempted by the line of
-  the depth above. `OSEndTask`, and `OSSuspendSynchronousTask` for an event-driven
-  task, call `_OSXh3edfEndTask` masked, which ends the task on top and claims the next.
+  unit's lines: the tasks run inside it, on one stack, the user tasks of `UMODE=1` on
+  another, each preempted by the line of the depth above. `OSEndTask`, and
+  `OSSuspendSynchronousTask` for an event-driven task, call `_OSXh3edfEndTask` masked,
+  which ends the task on top and claims the next; a user task ends by returning, a call
+  that the exceptions' handler takes, which ends it and claims the next the same way.
   The core's timer interrupt, which the unit's overruns raise, takes them to
   `_OSXh3edfOverrun`, above the devices.
 - `Escapement_Xh3edf.c` sets the lines, that of depth d at the core's priority d, 0 to
@@ -296,6 +301,20 @@ peripherals 8 levels, it stopped on the overflow; to give its five peripherals o
 level, `Deepest` stayed at 0. `BudgetPico2`, built with `BUDGET=1 WINDOWS=1`, passed the
 same day without those 16 cycles allowed: the count of a task holds 45 cycles besides
 its own, or 39 when it starts at the end of another.
+
+With the tasks in user mode, `BUDGET=1 UMODE=1` (`api.md`), `UserPico2` found no error
+there on 2026-12-24, without the windows and with them, in runs of 320,000 cycles: 14
+faults ended the instances they came in and nothing else, a 15th started the idle code
+again, a task that masked the interrupts and looped was ended by its budget, and the
+kernel's memory stayed as it was. It found the errors of four kernels broken on purpose:
+without `MWINDOWS`'s KEEP bit, without the end of a task whose budget is told in
+another, with all the SRAM open to user mode, and with a budget spent as an instance
+ends left to end the next. A fifth was this port's own until that day: a user task that
+set its stack pointer to 0 passed for machine mode at its next interrupt, and the image
+never finished.
+`LatencyPico2`, whose task stays in machine mode, took 80.0 cycles with the option, 79
+to 80 over 30 instances, for 68.0 without; with the windows too 49.1, 49 to 51, for
+40.0. Each trap then finds which mode it came in, and which stack to take.
 
 On 2026-12-19, before the event-driven tasks, the three images of the table gave the
 same, but `Depth` 112, again on 2026-12-20. The code before those tasks takes less

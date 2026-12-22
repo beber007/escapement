@@ -33,6 +33,9 @@ void _OSXh3edfInitialize(void)
                                  (XH3EDF_IRQ_BASE + d) / 4);
   _OSCSRClear(OS_CSR_MEIFA, ((1u << XH3EDF_SLOTS) - 1) << 16 | XH3EDF_IRQ_BASE / 16);
   _OSCSRSet(OS_CSR_MEIEA, ((1u << XH3EDF_SLOTS) - 1) << 16 | XH3EDF_IRQ_BASE / 16);
+  #ifdef ESCAPEMENT_UMODE
+     __asm volatile ("csrw mscratch, zero");   // machine mode runs (MACHINE_STACK)
+  #endif
   __asm volatile ("csrs mie, %0" :: "r"(1u << 7) : "memory");   // MTIE
 } /* end of _OSXh3edfInitialize */
 
@@ -43,5 +46,61 @@ void _OSXh3edfIdleLoop(void)
 {
   _OSSleep();
 } /* end of _OSXh3edfIdleLoop */
+
+
+#ifdef ESCAPEMENT_UMODE
+/* User mode's memory (EscapementHard.h, "USER MODE"). The PMP's regions, the lowest
+** that matches deciding: 0, the stack's guard (Escapement_RISCV.c); 1, what user mode
+** writes; 2, the SRAM, the code and what user mode may only read; 3, the peripherals
+** OSSetUserDevices opens. Region 2 is the whole of 0x2xxxxxxx, over which
+** escapement-core's SoC repeats its SRAM: a region 3 as wide as it is given opens none
+** of these copies to a write. The RP2350's Hazard3 takes R from bit 2 of a region's
+** byte and X from bit 0, the other way round from the specification (its erratum E6),
+** which escapement-core's keeps. */
+#define PMP_READ_WRITE 0x1Eu   /* NAPOT, W and bit 2 */
+#define PMP_READ_CODE  0x1Du   /* NAPOT, bits 2 and 0 */
+#define NAPOT(base,size) (((base) | ((size) / 2 - 1)) >> 2)
+#define BadRegion(base,size) \
+        ((size) < 32 || ((size) & ((size) - 1)) != 0 || ((base) & ((size) - 1)) != 0)
+
+void *_OSXh3edfUserTop;       // the user stack's top; the handler's, as the next two
+void *_OSXh3edfUserStack;     // where the next user task launched starts it
+void (*_OSXh3edfUserIdle)(UINT32) = NULL;
+
+BOOL OSSetUserMemory(void *base, UINT32 size, UINT32 stack)
+{
+  if (BadRegion((UINT32)base,size) || stack == 0 || stack > size || (stack & 15) != 0)
+     return FALSE;
+  _OSXh3edfUserTop = _OSXh3edfUserStack = (UINT8 *)base + stack;
+  __asm volatile ("csrw pmpaddr1, %0" :: "r"(NAPOT((UINT32)base,size)) : "memory");
+  __asm volatile ("csrw pmpaddr2, %0" :: "r"(NAPOT(0x20000000u,0x10000000u))
+                  : "memory");
+  __asm volatile ("csrc pmpcfg0, %0" :: "r"(0x00FFFF00u) : "memory");
+  __asm volatile ("csrs pmpcfg0, %0" ::
+                  "r"(PMP_READ_CODE << 16 | PMP_READ_WRITE << 8) : "memory");
+  /* TW: wfi, and the Hazard3's h3.block and h3.unblock, which reach the other core,
+  ** fault in user mode. */
+  __asm volatile ("csrs mstatus, %0" :: "r"(1u << 21) : "memory");
+  return TRUE;
+} /* end of OSSetUserMemory */
+
+BOOL OSSetUserDevices(UINT32 base, UINT32 size)
+{
+  if (BadRegion(base,size))
+     return FALSE;
+  __asm volatile ("csrc pmpcfg0, %0" :: "r"(0xFF000000u) : "memory");
+  __asm volatile ("csrw pmpaddr3, %0" :: "r"(NAPOT(base,size)) : "memory");
+  __asm volatile ("csrs pmpcfg0, %0" :: "r"(PMP_READ_WRITE << 24) : "memory");
+  return TRUE;
+} /* end of OSSetUserDevices */
+
+BOOL OSSetUserIdle(void (*idle)(UINT32 again))
+{
+  if (_OSXh3edfUserTop == NULL)
+     return FALSE;
+  _OSXh3edfUserIdle = idle;
+  return TRUE;
+} /* end of OSSetUserIdle */
+#endif /* ESCAPEMENT_UMODE */
 
 #endif /* ESCAPEMENT_VERSION_HARD_XH3EDF */

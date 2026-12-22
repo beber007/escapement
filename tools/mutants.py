@@ -84,7 +84,7 @@ KERNELS = {
 # builds XH3 of test/host/Makefile, its pool of live tasks among them, test_ipc_xh3, and
 # its build of differential.py, xh3_edf.
 XH3 = ["xh3kernel", "xh3kernel_few", "xh3kernel_more", "xh3kernel_live",
-       "xh3kernel_budget"]
+       "xh3kernel_budget", "xh3kernel_user"]
 LIMIT = 600            # seconds gone by each step of a mutant may take, its build one
 AGAIN = ("survived", "late")   # the verdicts --survivors runs again
 
@@ -163,8 +163,10 @@ def compiled_lines(kernel):
         flags[name] = re.sub(r"\$\(FLAGS_(\w+)\)", lambda m: flags[m.group(1)], value)
     path = os.path.join(ROOT, "Escapement", source)
     lines = set()
-    # The kernel on Xh3edf's pool and budgets are compiled in test_xh3kernel_budget.
-    more = ["xh3kernel_live", "xh3kernel_budget"] if kernel == "xh3" else []
+    # The kernel on Xh3edf's pool, budgets and user mode are compiled in
+    # test_xh3kernel_user, and what replaces the last two in test_xh3kernel_live.
+    more = ["xh3kernel_live", "xh3kernel_budget", "xh3kernel_user"] if kernel == "xh3" \
+           else []
     for build in builds + more:
         out = subprocess.run(["cc", "-E", "-I" + HOST, "-I" + os.path.join(ROOT, "Escapement"),
                               "-DCompilerBarrier()=HostCompilerBarrier()"] +

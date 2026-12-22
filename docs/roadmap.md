@@ -571,6 +571,16 @@ The items done are kept below, under Done.
 
 ### Issues closed
 
+- **Tasks in user mode for the kernel on Xh3edf (#238, its third part), 2026-12-24.**
+  Under `make ARCH=riscv KERNEL=XH3EDF BUDGET=1 UMODE=1`, a periodic task can run in the
+  core's user mode, where the PMP lets it write one region alone. A fault, or its budget
+  spent, ends its instance and nothing else, and a function of user mode can take the
+  idle loop's place. The event-driven tasks, the queues and the buffers stay in machine
+  mode: escapement-forth, for which this is made, needs none of them in user mode.
+  `UserPico2` checks it on escapement-core's simulated SoC, and `test_xh3kernel_user`
+  the kernel's part on the host. Without the option, the images are the same to the
+  byte.
+
 - **The core's windows of registers for the kernel on Xh3edf (#238, its second part),
   2026-12-22.** Under `make ARCH=riscv KERNEL=XH3EDF WINDOWS=1`, the handlers leave the
   registers of what they interrupt in the core's windows. On escapement-core's simulated
