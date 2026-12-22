@@ -7,9 +7,10 @@
 ** The stack grows down toward the globals. _OSResetHandler puts a region of the MPU, no
 ** access, over the 1 KB the linker script keeps between them (Escapement_CortexMx.c), so
 ** the overflow must fault there and end in the HardFault handler, whose stacking the MPU
-** lets into the region: Sentinel, the last of the globals the linker places, keeps its
-** value, and Depth says how deep the task went. As StackGuardPico2, by the MPU rather
-** than MSPLIM. On the Pico on 2026-10-05: the handler, Depth 507, Sentinel kept.
+** lets into the region: Sentinel, near the end of the globals (only Depth follows it,
+** built with GCC 16.2 on 2026-12-20), keeps its value, and Depth says how deep the task
+** went. As StackGuardPico2, by the MPU rather than MSPLIM. On the Pico on 2026-10-05:
+** the handler, Depth 507, Sentinel kept.
 ** Platform version: RP2040 (Raspberry Pi Pico).
 */
 
@@ -45,11 +46,12 @@ int main(void)
 } /* end of main */
 
 
-/* Recurse: Takes 512 bytes of stack a level, every byte of it written, so that a stack run
-** past its end writes over whatever lies below, Sentinel included; and never returns. A
-** frame well under the guard's 1 KB does not step over it. Not inlined: GCC put two
-** levels in one frame of 1,536 bytes, which stepped over the guard and wrote over
-** Sentinel in the deadline-monotonic build (2026-10-05). */
+/* Recurse: Takes 520 bytes of stack a level, its array of 512 written whole, so that a
+** stack run past its end writes over whatever lies below, Sentinel included; and never
+** returns. The 520, read from GCC 16.2's code on 2026-12-20: push {r0, r4, lr}, then
+** sub sp, #508. A frame well under the guard's 1 KB does not step over it. Not
+** inlined: GCC put two levels in one frame of 1,536 bytes, which stepped over the guard
+** and wrote over Sentinel in the deadline-monotonic build (2026-10-05). */
 static UINT32 Recurse(UINT32 level)
 {
   volatile UINT8 frame[512];
