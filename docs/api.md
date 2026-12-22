@@ -577,8 +577,10 @@ in hardware. `EscapementHardXh3edf.c` is a hard kernel on it, under
 and counts the overruns, and the kernel keeps `EscapementHard.h`'s calls (#207). The
 Pico 2's Makefile builds it for that core, `make ARCH=riscv KERNEL=XH3EDF`, its images
 running on escapement-core's SoC (`docs/riscv.md`, "The kernel on Xh3edf"), and the host
-tests run it on a model of the unit (`test/host/README.md`, "The kernel on Xh3edf"). So
-far it takes:
+tests run it on a model of the unit (`test/host/README.md`, "The kernel on Xh3edf"). It
+is experimental: until a ULX3S, the FPGA board that carries that SoC, joins the bench, a
+release does not hold it to the 8 hours of endurance, and ships none of its images
+(`CLAUDE.md`, "Before a release", item 3). So far it takes:
 
 - Periodic and event-driven tasks, one a slot of the unit, `XH3EDF_SLOTS` at most
   (eight on escapement-core's Hazard3). `OSCreateTask` refuses one more, a period of
