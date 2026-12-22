@@ -799,8 +799,9 @@ declarations too are a guarantee rather than a fix.
 
 The board machine ran `tools/check_order.py` on what its own GCC 16.2 built, while the
 CI's compiler was 14.2. Since 2026-09-26, the CI builds with 16.2, and also checks the
-order of every variant under 14.2. The bench is now an Arduino UNO Q with no GCC 16. It
-runs the CI's images.
+order under 14.2. The job `second-compiler` lists the variants; `WCET=1`, `LIVE=4` and
+four more builds of the power-aware kernel joined them with #237. The bench is now an
+Arduino UNO Q with no GCC 16. It runs the CI's images.
 
 The code breaks the strict-aliasing rule, and GCC uses that rule. Built with
 `-fno-strict-aliasing`, all 88 images change. Among them are functions of the kernels,

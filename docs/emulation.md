@@ -27,16 +27,16 @@ for macOS does not expose these assemblies. `emulation/renode/RP2040.md` has the
 
 The jobs that build and emulate run in an image of our own, `ci/Dockerfile`. Since its
 third tag (2026-09-26), the image holds two ARM toolchains. GCC 16.2 from Homebrew is
-the one every job uses by default. Ubuntu's GCC 14.2 serves two jobs. One job checks the
-compiled order of every variant. The other job runs the Pico 2 suite on its images. The
-image also holds both versions of Renode and the RP2040 models, all pinned. The jobs
-install nothing, so the runners' apt mirrors no longer hold them up. Those mirrors once
-took 19 minutes over the toolchain alone. `.github/workflows/ci-image.yml` builds the
-image, by hand only, under a tag that both workflows name and that it refuses if it
-exists already. Since 2026-12-10, `build.yml` takes the image by its digest, the tag
-beside it (#173). Since its fifth tag (2026-12-11), what the image is built from is
-pinned too, all but `ca-certificates`, `openssl` and its library, which reaching
-Ubuntu's snapshot takes first (#177).
+the one every job uses by default. Ubuntu's GCC 14.2 serves two jobs. One job,
+`second-compiler` in `build.yml`, checks the compiled order of the kernels' variants.
+The other job runs the Pico 2 suite on its images. The image also holds both versions of
+Renode and the RP2040 models, all pinned. The jobs install nothing, so the runners' apt
+mirrors no longer hold them up. Those mirrors once took 19 minutes over the toolchain
+alone. `.github/workflows/ci-image.yml` builds the image, by hand only, under a tag that
+both workflows name and that it refuses if it exists already. Since 2026-12-10,
+`build.yml` takes the image by its digest, the tag beside it (#173). Since its fifth tag
+(2026-12-11), what the image is built from is pinned too, all but `ca-certificates`,
+`openssl` and its library, which reaching Ubuntu's snapshot takes first (#177).
 
 ## The STM32F4, the first target
 
