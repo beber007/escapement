@@ -570,6 +570,17 @@ The items done are kept below, under Done.
 
 ### Issues closed
 
+- **`FLASH=1` in a directory already built (#243), 2026-12-22.** Each Makefile removes
+  its objects and images when its flags change, but the linker script was not among
+  them. With the same `B=` given to both builds, one could keep the images of the other
+  memory without a word: on the Pico 2, `make` after `make FLASH=1`, and on the
+  NUCLEO-U575 and the NUCLEO-U385, `make FLASH=1` after `make`. The other order linked
+  again, for an object that one memory alone takes, unless an earlier build had left
+  that object there. The script is now among the flags kept in `$(B)/flags`. The Pico
+  was right: `FLASH=1` defines `IMAGE_IN_FLASH` there. The default directories, `build/`
+  and `build-flash/`, are apart. `tools/check_options.sh` now checks that both orders
+  remove the images, on the four boards.
+
 - **The host tests on a loaded machine (#235), 2026-12-22.** Their alarm of 10 s, there
   for a kernel that loops, counted the time gone by. Under macOS's background priority,
   tests of a kernel that returned went past it, those of `coverage.py` and the plain
