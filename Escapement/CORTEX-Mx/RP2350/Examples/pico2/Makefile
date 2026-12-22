@@ -237,7 +237,7 @@ FLAGS := $(CFLAGS) $(AFLAGS)
 # commands of other kernels, which would remove the images of this one.
 ifeq (,$(findstring n,$(firstword -$(MAKEFLAGS))))
 ifneq ($(FLAGS),$(shell cat $(B)/flags 2>/dev/null))
-   $(shell rm -f $(B)/*.o $(B)/*.d $(B)/*.elf; echo '$(FLAGS)' > $(B)/flags)
+   $(shell rm -f $(B)/*.o $(B)/*.d $(B)/*.elf $(B)/*.bin; echo '$(FLAGS)' > $(B)/flags)
 endif
 endif
 
@@ -288,65 +288,49 @@ endif
 # those of the Hazard3 cores. With LIVE=4, KERNEL=XH3EDF builds LiveTasksPico2 alone:
 # its pool takes four of the unit's eight slots, and SoakPico2's eight tasks, whose
 # creation it does not check, would lose four without a word (#207).
+IMAGES =
 ifeq ($(KERNEL)$(strip $(LIVE)),XH3EDF4)
-all: $(B)/LiveTasksPico2.elf
+IMAGES += $(B)/LiveTasksPico2.elf
 else ifeq ($(KERNEL),PA)
-all: $(B)/TaskLEDPico2.elf $(B)/UARTEchoPico2.elf $(B)/UARTSendersPico2.elf \
-     $(B)/TaskWrapPico2.elf $(B)/TestTimerEventPico2.elf $(B)/FourSlotCoresPico2.elf \
-     $(B)/IPCPico2.elf $(B)/SoakPico2.elf $(B)/StackGuardPico2.elf $(B)/SuspendPico2.elf \
-     $(B)/BenchDVFSPico2.elf
+IMAGES += $(B)/TaskLEDPico2.elf $(B)/UARTEchoPico2.elf $(B)/UARTSendersPico2.elf \
+          $(B)/TaskWrapPico2.elf $(B)/TestTimerEventPico2.elf \
+          $(B)/FourSlotCoresPico2.elf $(B)/IPCPico2.elf $(B)/SoakPico2.elf \
+          $(B)/StackGuardPico2.elf $(B)/SuspendPico2.elf $(B)/BenchDVFSPico2.elf
 else ifeq ($(ARCH),riscv)
-all: $(B)/TaskLEDPico2.elf $(B)/UARTEchoPico2.elf $(B)/TestTimerEventPico2.elf \
-     $(B)/FourSlotCoresPico2.elf $(B)/ThreeSlotCoresPico2.elf $(B)/TaskWrapPico2.elf \
-     $(B)/FIFOCoresPico2.elf $(B)/IPCPico2.elf $(B)/SoakPico2.elf $(B)/LitmusPico2.elf \
-     $(B)/UARTSendersPico2.elf $(B)/LatencyPico2.elf $(B)/SuspendPico2.elf \
-     $(B)/StackGuardPico2.elf
+IMAGES += $(B)/TaskLEDPico2.elf $(B)/UARTEchoPico2.elf $(B)/TestTimerEventPico2.elf \
+          $(B)/FourSlotCoresPico2.elf $(B)/ThreeSlotCoresPico2.elf \
+          $(B)/TaskWrapPico2.elf $(B)/FIFOCoresPico2.elf $(B)/IPCPico2.elf \
+          $(B)/SoakPico2.elf $(B)/LitmusPico2.elf $(B)/UARTSendersPico2.elf \
+          $(B)/LatencyPico2.elf $(B)/SuspendPico2.elf $(B)/StackGuardPico2.elf
 ifneq ($(strip $(LIVE)),)
-all: $(B)/LiveTasksPico2.elf
+IMAGES += $(B)/LiveTasksPico2.elf
 endif
 else
-all: $(B)/TaskLEDPico2.elf $(B)/UARTEchoPico2.elf $(B)/TestTimerEventPico2.elf \
-     $(B)/FourSlotCoresPico2.elf $(B)/ThreeSlotCoresPico2.elf $(B)/TaskWrapPico2.elf \
-     $(B)/FIFOCoresPico2.elf $(B)/IPCPico2.elf $(B)/SoakPico2.elf $(B)/LitmusPico2.elf \
-     $(B)/UARTSendersPico2.elf $(B)/SleepPico2.elf $(B)/IdlePico2.elf \
-     $(B)/StackGuardPico2.elf $(B)/LposcPico2.elf $(B)/DormantPico2.elf \
-     $(B)/DormantCalAsleepPico2.elf $(B)/AwakeCalAsleepPico2.elf \
-     $(B)/RoscCalAsleepPico2.elf $(B)/LatencyPico2.elf $(B)/SuspendPico2.elf
+IMAGES += $(B)/TaskLEDPico2.elf $(B)/UARTEchoPico2.elf $(B)/TestTimerEventPico2.elf \
+          $(B)/FourSlotCoresPico2.elf $(B)/ThreeSlotCoresPico2.elf \
+          $(B)/TaskWrapPico2.elf $(B)/FIFOCoresPico2.elf $(B)/IPCPico2.elf \
+          $(B)/SoakPico2.elf $(B)/LitmusPico2.elf $(B)/UARTSendersPico2.elf \
+          $(B)/SleepPico2.elf $(B)/IdlePico2.elf $(B)/StackGuardPico2.elf \
+          $(B)/LposcPico2.elf $(B)/DormantPico2.elf $(B)/DormantCalAsleepPico2.elf \
+          $(B)/AwakeCalAsleepPico2.elf $(B)/RoscCalAsleepPico2.elf \
+          $(B)/LatencyPico2.elf $(B)/SuspendPico2.elf
 ifneq ($(strip $(LIVE)),)
-all: $(B)/LiveTasksPico2.elf
+IMAGES += $(B)/LiveTasksPico2.elf
 endif
 endif
 # The soft kernel adds SoakFirmPico2, SoakPico2 with an (m,k)-firm task whose optional
 # instances the kernel drops under load (SoakPico2.c).
 ifeq ($(KERNEL),SOFT)
-all: $(B)/SoakFirmPico2.elf
+IMAGES += $(B)/SoakFirmPico2.elf
 endif
+
+all: $(IMAGES)
 
 clean:
 	rm -f $(B)/*.o $(B)/*.elf $(B)/*.bin $(B)/*.d
 
-# Under KERNEL=PA, those of its examples only: ThreeSlotCoresPico2, FIFOCoresPico2 and
-# LitmusPico2 are not written for it. Under KERNEL=XH3EDF, the hard kernel's list, and
-# LatencyPico2, StackGuardPico2 and SuspendPico2, which escapement-core's SoC runs; with
-# LIVE=4, LiveTasksPico2 alone.
-ifeq ($(KERNEL)$(strip $(LIVE)),XH3EDF4)
-bin: all $(B)/LiveTasksPico2.bin
-else ifeq ($(KERNEL),XH3EDF)
-bin: all $(B)/TaskLEDPico2.bin $(B)/UARTEchoPico2.bin $(B)/TestTimerEventPico2.bin \
-     $(B)/FourSlotCoresPico2.bin $(B)/ThreeSlotCoresPico2.bin $(B)/TaskWrapPico2.bin \
-     $(B)/FIFOCoresPico2.bin $(B)/IPCPico2.bin $(B)/SoakPico2.bin $(B)/LitmusPico2.bin \
-     $(B)/UARTSendersPico2.bin $(B)/LatencyPico2.bin $(B)/StackGuardPico2.bin \
-     $(B)/SuspendPico2.bin
-else ifeq ($(KERNEL),PA)
-bin: all $(B)/TaskLEDPico2.bin $(B)/UARTEchoPico2.bin $(B)/TestTimerEventPico2.bin \
-     $(B)/FourSlotCoresPico2.bin $(B)/TaskWrapPico2.bin $(B)/IPCPico2.bin \
-     $(B)/SoakPico2.bin $(B)/UARTSendersPico2.bin
-else
-bin: all $(B)/TaskLEDPico2.bin $(B)/UARTEchoPico2.bin $(B)/TestTimerEventPico2.bin \
-     $(B)/FourSlotCoresPico2.bin $(B)/ThreeSlotCoresPico2.bin $(B)/TaskWrapPico2.bin \
-     $(B)/FIFOCoresPico2.bin $(B)/IPCPico2.bin $(B)/SoakPico2.bin $(B)/LitmusPico2.bin \
-     $(B)/UARTSendersPico2.bin
-endif
+# Each image all builds under the same options (#226).
+bin: all $(IMAGES:.elf=.bin)
 
 $(B)/%.bin : $(B)/%.elf
 	$(OBJCOPY) -O binary $< $@

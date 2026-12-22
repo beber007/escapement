@@ -132,7 +132,7 @@ FLAGS := $(CFLAGS) $(AFLAGS)
 # commands of other kernels, which would remove the images of this one.
 ifeq (,$(findstring n,$(firstword -$(MAKEFLAGS))))
 ifneq ($(FLAGS),$(shell cat $(B)/flags 2>/dev/null))
-   $(shell rm -f $(B)/*.o $(B)/*.d $(B)/*.elf; echo '$(FLAGS)' > $(B)/flags)
+   $(shell rm -f $(B)/*.o $(B)/*.d $(B)/*.elf $(B)/*.bin; echo '$(FLAGS)' > $(B)/flags)
 endif
 endif
 

@@ -96,7 +96,8 @@ The Pico's and the Pico 2's take `SLEEP_GATE`, for the bench too; the CI builds 
 the Pico 2 alone, to run `IdlePico2` under Renode (#165).
 
 `make KERNEL=PA bench` builds the two benches of the Pico, `BenchDVFSPico` and
-`BenchVregPico`. `make bin` adds raw binaries of the examples.
+`BenchVregPico`. `make bin` adds a raw binary of each image `all` builds, under the
+same options, in every example directory (#226).
 
 `STM32U5/Examples/nucleo-u575` builds `SleepU5` and `SoakU5` for a NUCLEO-U575ZI-Q, from
 the sources of `uno-q`. `SleepU5` is for measuring the MCU's current (`stm32u5.md`).

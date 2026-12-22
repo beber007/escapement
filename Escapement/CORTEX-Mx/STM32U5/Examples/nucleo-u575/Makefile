@@ -28,6 +28,7 @@
 
 CROSS_COMPILE ?= arm-none-eabi-
 CC = $(CROSS_COMPILE)gcc
+OBJCOPY = $(CROSS_COMPILE)objcopy
 
 CPU = cortex-m33+nofp
 LINKERFILE = ../../STM32U5_SRAM.ld
@@ -112,14 +113,21 @@ FLAGS := $(CFLAGS) $(AFLAGS)
 # commands of other kernels, which would remove the images of this one.
 ifeq (,$(findstring n,$(firstword -$(MAKEFLAGS))))
 ifneq ($(FLAGS),$(shell cat $(B)/flags 2>/dev/null))
-   $(shell rm -f $(B)/*.o $(B)/*.d $(B)/*.elf; echo '$(FLAGS)' > $(B)/flags)
+   $(shell rm -f $(B)/*.o $(B)/*.d $(B)/*.elf $(B)/*.bin; echo '$(FLAGS)' > $(B)/flags)
 endif
 endif
 
-all: $(B)/SleepU5.elf $(B)/SoakU5.elf $(B)/SleepU5Flash.elf $(FIRM)
+# The images all builds; bin converts each of them (#226).
+IMAGES = $(B)/SleepU5.elf $(B)/SoakU5.elf $(B)/SleepU5Flash.elf $(FIRM)
+all: $(IMAGES)
 
 clean:
-	rm -f $(B)/*.o $(B)/*.elf $(B)/*.d
+	rm -f $(B)/*.o $(B)/*.elf $(B)/*.bin $(B)/*.d
+
+bin: all $(IMAGES:.elf=.bin)
+
+$(B)/%.bin : $(B)/%.elf
+	$(OBJCOPY) -O binary $< $@
 
 OBJECTS = $(B)/Escapement_CortexMx.o $(B)/Escapement_Port.o $(B)/Escapement_CortexMx_a.o \
           $(B)/Escapement_Atomic.o $(B)/Escapement_Interrupts.o \
