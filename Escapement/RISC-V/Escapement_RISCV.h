@@ -126,8 +126,13 @@ void _OSIOHandler(UINT32 irq);
 ** alone: a peripheral's level n becomes 15 - n, at least 1. Under the kernel on Xh3edf
 ** the unit's lines take 0 to 7, and a peripheral's level at least 8, levels 7 to 14 of
 ** the application then one (_OSXh3edfInitialize). The field is cleared before it is
-** set, as the pico-sdk does (irq_set_priority): there is no write of one field. */
-#ifdef ESCAPEMENT_VERSION_HARD_XH3EDF
+** set, as the pico-sdk does (irq_set_priority): there is no write of one field.
+** With the windows of registers, levels 4 to 14 are one: of the core's 16 windows, the
+** idle task takes 1, the unit's 8 tasks, the overruns' interrupt and a fault 1 each,
+** which leaves the peripherals 5. One more trap would overwrite the first window. */
+#if defined(ESCAPEMENT_VERSION_HARD_XH3EDF) && defined(ESCAPEMENT_WINDOWS)
+   #define OS_IRQ_LOWEST_LEVEL 4u
+#elif defined(ESCAPEMENT_VERSION_HARD_XH3EDF)
    #define OS_IRQ_LOWEST_LEVEL 7u
 #else
    #define OS_IRQ_LOWEST_LEVEL 14u

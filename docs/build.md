@@ -91,6 +91,7 @@ are chosen on the command line (`architecture.md`):
 | `SLEEP_SPEED=0` | `pico`, `nucleo-u385`, `pico2`, with `KERNEL=PA` | the idle task's WFI at the slowest point, 12 MHz on the Pico and the Pico 2, 48 on the U3; another point of the port by its number, any other value refused |
 | `MHZ=` | `nucleo-u575`, `uno-q`, `nucleo-u385` | another system clock (80, 40 or 16 MHz on the first two rather than 160, 48, 24 or 12 on the U385 rather than 96), not with `KERNEL=PA` |
 | `BUDGET=1` | `pico2`, with `ARCH=riscv KERNEL=XH3EDF` | the budgets of cycles of the kernel on Xh3edf, and, without `LIVE=4`, `BudgetPico2`, which checks them (`api.md`, "On escapement-core's Hazard3") |
+| `WINDOWS=1` | `pico2`, with `ARCH=riscv KERNEL=XH3EDF` | the registers of what an interrupt stops kept in the core's windows rather than on the stack, and, without `LIVE=4`, `WindowsPico2`, which checks them (`api.md`, "On escapement-core's Hazard3") |
 | `FLASH=1` | all but `uno-q`, not with `ARCH=riscv` | the images linked into the flash, in `build-flash/` |
 | `TRACE=1` | `pico`, `pico2`, `uno-q`, `nucleo-u385`, not with `ARCH=riscv` | a scheduling trace in RAM; the CI builds it for the Pico alone, `TestTimerEventPico` under the three kernels |
 | `PHASES=30` | `uno-q`, `nucleo-u575`, `nucleo-u385` | `SleepU5` or `SleepU3` alternates 30 s in Stop 2 and 30 s in Sleep |

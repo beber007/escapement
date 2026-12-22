@@ -20,9 +20,10 @@
 # each under EDF and under deadline-monotonic scheduling; then LIVE=4's pool and
 # LiveTasksPico2, the scheduling cost's build (#231), and the kernel on Xh3edf, make
 # ARCH=riscv KERNEL=XH3EDF's (#207), then with its budgets, BUDGET=1's, and BudgetPico2,
-# and with its pool, KERNEL=XH3EDF LIVE=4's, and LiveTasksPico2. SoakFirmPico2's
-# SOAK_FIRM is read on Arm alone, a defect planted in it found there (2026-12-21). The
-# kernel on Xh3edf is checked with the host test too, on its model of the unit.
+# with its windows of registers besides, WINDOWS=1's, and WindowsPico2, and with its
+# pool, KERNEL=XH3EDF LIVE=4's, and LiveTasksPico2. SoakFirmPico2's SOAK_FIRM is read on
+# Arm alone, a defect planted in it found there (2026-12-21). The kernel on Xh3edf is
+# checked with the host test too, on its model of the unit.
 #
 # The level is warning, portability and performance: what may be a defect. At the style
 # level cppcheck reports mostly pointers that could be const, and a few false positives
@@ -45,17 +46,18 @@ arm() {   # arm LABEL OPTIONS PORT_DIR EXAMPLE_DIR SOURCES...
     echo "== $port$label"
     # shellcheck disable=SC2086  # the options, one word each
     cppcheck --quiet --error-exitcode=1 --inline-suppr --std=c99 -U__riscv \
-        -UESCAPEMENT_VERSION_HARD_XH3EDF -UESCAPEMENT_BUDGET $options \
+        -UESCAPEMENT_VERSION_HARD_XH3EDF -UESCAPEMENT_BUDGET \
+        -UESCAPEMENT_WINDOWS $options \
         --enable=warning,portability,performance --platform=arm32-wchar_t4 \
         -I "$example" -I "$port" -I "$M" -I "$K" "$@"
 }
 check() {   # check PORT_DIR EXAMPLE_DIR
     port=$1 example=$2
-    # That of the kernel on Xh3edf, whose passes are below, is left out.
+    # Those of the kernel on Xh3edf, whose passes are below, are left out.
     examples=""
     for e in "$example"/*.c; do
         case $e in
-            */BudgetPico2*) ;;
+            */BudgetPico2*|*/WindowsPico2*) ;;
             *) examples="$examples $e" ;;
         esac
     done
@@ -71,12 +73,12 @@ dm() {   # dm PORT_DIR EXAMPLE_DIR KERNELS...: under deadline-monotonic scheduli
     port=$1 example=$2
     shift 2
     for kernel in "$@"; do
-        # The examples built under EDF alone are left out, and that of the kernel on
+        # The examples built under EDF alone are left out, and those of the kernel on
         # Xh3edf, which has its own passes.
         examples=""
         for e in "$example"/*.c; do
             case $e in
-                */BenchAdmission*|*/LiveTasks*|*/BudgetPico2*) ;;
+                */BenchAdmission*|*/LiveTasks*|*/BudgetPico2*|*/WindowsPico2*) ;;
                 *) examples="$examples $e" ;;
             esac
         done
@@ -110,9 +112,10 @@ R=$K/RISC-V
 P2=$M/RP2350
 # -D__riscv fixes the configuration: cppcheck then reads each #if as the -D options set
 # it, and no other (#211). One pass a configuration make ARCH=riscv builds, but
-# SoakFirmPico2's SOAK_FIRM, read on Arm, and BUDGET=1 with LIVE=4, read by the host
-# test's: the hard and the soft kernels, each under EDF and under deadline-monotonic
-# scheduling.
+# SoakFirmPico2's SOAK_FIRM, read on Arm, BUDGET=1 with LIVE=4, read by the host
+# test's, and WINDOWS=1 without BUDGET=1 or with LIVE=4, whose own lines are those the
+# pass with BUDGET=1 reads: the hard and the soft kernels, each under EDF and under
+# deadline-monotonic scheduling.
 riscv() {   # riscv LABEL OPTIONS...
     label=$1
     shift
@@ -174,6 +177,14 @@ cppcheck --quiet --error-exitcode=1 --inline-suppr --std=c99 -D__riscv \
     --enable=warning,portability,performance \
     --platform=unix32 -I "$P2/Examples/pico2" -I "$P2" -I "$R" -I "$M" -I "$K" \
     "$K/EscapementHardXh3edf.c" "$P2/Examples/pico2/BudgetPico2.c"
+# Its budgets with its windows of registers (#238), and the example of the windows.
+echo "== $P2, RISC-V, KERNEL=XH3EDF BUDGET=1 WINDOWS=1"
+cppcheck --quiet --error-exitcode=1 --inline-suppr --std=c99 -D__riscv \
+    -DESCAPEMENT_VERSION_HARD_XH3EDF -DESCAPEMENT_BUDGET -DESCAPEMENT_WINDOWS \
+    --enable=warning,portability,performance \
+    --platform=unix32 -I "$P2/Examples/pico2" -I "$P2" -I "$R" -I "$M" -I "$K" \
+    "$K/EscapementHardXh3edf.c" "$R"/*.c "$P2/Escapement_Core1.c" \
+    "$P2/Examples/pico2/WindowsPico2.c"
 echo "== $P2, RISC-V, KERNEL=XH3EDF LIVE=4"
 cppcheck --quiet --error-exitcode=1 --inline-suppr --std=c99 -D__riscv \
     -DESCAPEMENT_VERSION_HARD_XH3EDF -DESCAPEMENT_LIVE_TASKS=4 \

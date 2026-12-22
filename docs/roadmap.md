@@ -571,6 +571,14 @@ The items done are kept below, under Done.
 
 ### Issues closed
 
+- **The core's windows of registers for the kernel on Xh3edf (#238, its second part),
+  2026-12-22.** Under `make ARCH=riscv KERNEL=XH3EDF WINDOWS=1`, the handlers leave the
+  registers of what they interrupt in the core's windows. On escapement-core's simulated
+  SoC, `LatencyPico2` counts 40.0 cycles from the idle loop to the task rather than
+  68.0. The peripherals keep 5 levels of priority, so that the 16 windows cannot run
+  out. `WindowsPico2` nests the 8 tasks and those 5 levels, and checks every register
+  the windows keep. Without the option, the images are the same to the byte.
+
 - **Budgets of cycles for the kernel on Xh3edf (#238, its first part), 2026-12-22.**
   `make ARCH=riscv KERNEL=XH3EDF BUDGET=1` gives tasks a budget, which the unit counts
   in cycles: an instance that runs past it is counted and told to a hook, and goes on.

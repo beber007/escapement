@@ -279,6 +279,12 @@ UINT32 OSGetOverruns(void);
 UINT32 OSGetTaskOverruns(void);
 
 
+/* The core's windows of registers (ESCAPEMENT_WINDOWS) are the kernel on Xh3edf's alone
+** (docs/api.md, "On escapement-core's Hazard3"). */
+#if defined(ESCAPEMENT_WINDOWS) && !defined(ESCAPEMENT_VERSION_HARD_XH3EDF)
+   #error "ESCAPEMENT_WINDOWS is not an option of this kernel"
+#endif
+
 /* BUDGETS -------------------------------------------------------------------------- */
 /* Built with ESCAPEMENT_BUDGET (make ARCH=riscv KERNEL=XH3EDF BUDGET=1), the kernel on
 ** Xh3edf gives tasks a budget, which tells an instance that runs too long from one its

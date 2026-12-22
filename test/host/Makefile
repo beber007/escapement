@@ -271,10 +271,10 @@ run: $(BUILDS:%=$(BUILD)/test_scheduler_%) $(IPC:%=$(BUILD)/test_ipc_%) \
 # without a word. Each refused case must stop on the #error it names; EDF* (3) and NONE
 # under the power-aware kernel must compile, and the kernel on Xh3edf refuses
 # deadline-monotonic scheduling, the unit scheduling by EDF, and a pool of tasks created
-# as it runs outside 1 to its slots. The other three refuse its budgets. The host tests
-# refuse NONE themselves: they need a policy under the power-aware kernel (#126). The CI
-# runs this target as a step of its own: run, which tools/mutants.py runs on each
-# mutant, does not include it.
+# as it runs outside 1 to its slots. The other three refuse its budgets and windows. The
+# host tests refuse NONE themselves: they need a policy under the power-aware kernel
+# (#126). The CI runs this target as a step of its own: run, which tools/mutants.py runs
+# on each mutant, does not include it.
 refused:
 	@of= && check() { want=$$1 what=$$2 k=$$3; shift 3; \
 	   if $(CC) $(CFLAGS) -fsyntax-only "$$@" $$k 2>$(BUILD)/refused.txt; then got=taken; \
@@ -309,6 +309,11 @@ refused:
 	      -DESCAPEMENT_BUDGET && \
 	check refused option $(PA) -DHOST_KERNEL_PA -DHOST_SCHEDULER=1 \
 	      -DESCAPEMENT_BUDGET && \
+	check refused option $(PA) -DHOST_KERNEL_PA -DHOST_SCHEDULER=1 \
+	      -DESCAPEMENT_WINDOWS && \
+	check refused option $(HARD) -DHOST_SCHEDULER=1 -DESCAPEMENT_WINDOWS && \
+	check refused option $(SOFT) -DHOST_KERNEL_SOFT -DHOST_SCHEDULER=1 \
+	      -DESCAPEMENT_WINDOWS && \
 	of="the host tests" && \
 	check refused policy test_scheduler.c -DHOST_KERNEL_PA -DHOST_SCHEDULER=1 \
 	      -DPOWER_MANAGEMENT=NONE && \
@@ -317,7 +322,8 @@ refused:
 	check refused policy test_scheduler.c -DHOST_KERNEL_PA -DHOST_SCHEDULER=3 \
 	      -DPOWER_MANAGEMENT=NONE && \
 	echo "every kernel refuses a scheduler or a policy it does not name," \
-	     "the kernel on Xh3edf a pool it cannot hold, the others its budgets," \
+	     "the kernel on Xh3edf a pool it cannot hold, the others its budgets and" \
+	     "windows," \
 	     "and the host tests refuse the power-aware kernel without a policy"
 
 # Each binary keeps beside it, in <binary>.flags, the command that made it, and is made

@@ -54,8 +54,9 @@
 #if defined(ESCAPEMENT_MEASURE_WCET) || defined(ESCAPEMENT_TRACE)
    #error "The kernel on Xh3edf measures no execution times and gives no trace"
 #endif
-/* The unit's lines 0 to 7 take the priorities 0 to 7, the devices' 8 to 15
-** (EscapementXh3edf.h): a ninth slot would take a device's priority. */
+/* The unit's lines 0 to 7 take the priorities 0 to 7, the devices' 8 to 15,
+** or 11 to 15 under ESCAPEMENT_WINDOWS (EscapementXh3edf.h): a ninth slot would take a
+** device's priority, or a window more than the core has. */
 #if XH3EDF_SLOTS < 1 || XH3EDF_SLOTS > 8
    #error "The kernel on Xh3edf takes 1 to 8 slots"
 #endif
@@ -648,14 +649,19 @@ static BOOL SlotsMatch(void)
 ** EDFLEAD, is taken as its reset leaves it. So are the budgets, and _OSXh3edfOverrun
 ** clears the overruns of one left; under ESCAPEMENT_BUDGET the creations have cleared
 ** those of the tasks' slots, f may give others, and it counts their overruns and tells
-** them to the hook. Returns FALSE when the unit's slots are not the kernel's or the
-** memory runs out for the events' queues; never returns otherwise. */
+** them to the hook. Returns FALSE when the unit's slots are not the kernel's, when the
+** core has no windows of registers under ESCAPEMENT_WINDOWS or when the memory runs out
+** for the events' queues; never returns otherwise. */
 BOOL OSStartMultitasking(void (*f)(void *), void *arg)
 {
   UINT32 slot;
   _OSDisableInterrupts();
   if (!SlotsMatch() || !BuildEventQueues())
      return FALSE;
+  #ifdef ESCAPEMENT_WINDOWS
+     if (!_OSXh3edfWindows())
+        return FALSE;
+  #endif
   /* Timer events take TIMER0's tick (Escapement_TimerEvent.c), the unit's time aside. */
   _OSInitializeTimer();
   _OSXh3edfInitialize();

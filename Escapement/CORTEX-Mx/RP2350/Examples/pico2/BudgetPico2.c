@@ -16,6 +16,7 @@
 ** - task 1, of period 70, is preempted by none: its count must be the cycles from its
 **   first instruction to its last, and the handler's few before it, 16 fewer when it
 **   starts at the end of another task, the registers pushed already (--chained 16);
+**   with WINDOWS=1, which pushes 4 alone, 6 fewer;
 ** - task 2, of period 1000 and budget 100 ticks, runs 250 at its third instance. Its
 **   fourth sets the budget to 20 as it runs 50: only the fifth, of 50 too, goes past,
 **   and sets it back to 100;
