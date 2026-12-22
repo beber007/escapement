@@ -8,6 +8,9 @@
 # for the task-level stores, with mutants of the source listed at the end. ARCH=riscv
 # after the example builds its objects for the Hazard3 cores of the RP2350 (#78), and
 # the barriers of the kernel on Xh3edf, which shares the hard kernel's buffers (#207).
+# On the Pico and the Pico 2, the removals of the barriers of these kernels and some of
+# the task-level mutants are planted again in a build of LIVE=4 (#221); none is of the
+# pool's own code.
 #
 #   tools/check_order_mutants.sh Escapement/CORTEX-Mx/RP2350/Examples/pico2 [ARCH=riscv]
 set -eu
@@ -30,16 +33,23 @@ compile() {   # compile SOURCE OBJECT
 }
 
 # barriers KERNEL [FLAGS]: one mutant per _OSMemoryBarrier() of a kernel's slot buffers.
-# The hard kernel, and under ARCH=riscv the one on Xh3edf, which shares that code (#207).
+# The hard kernel, and under ARCH=riscv the one on Xh3edf, which shares that code
+# (#207), each without the pool of live tasks, then with it where the port takes LIVE=4
+# (#221).
 missed=0
 barriers() {
     KERNEL_FILE=$1
     # shellcheck disable=SC2086
     COMMAND=$(make -s -C "$EXAMPLE" -n -B "$OUT/Escapement$1.o" ${2:-} $ARCH_FLAG |
         grep -m1 "Escapement$1\.c")
+    case ${2:-} in *LIVE=4*)
+        case $COMMAND in *-DESCAPEMENT_LIVE_TASKS=4*) ;; *)
+            echo "$1 ($2): NOT BUILT with its pool"; missed=$((missed + 1)); return 0 ;;
+        esac ;;
+    esac
     compile "$ROOT/Escapement/Escapement$1.c" "$WORK/kernel.o"
     python3 "$ROOT/tools/check_order.py" "$WORK/kernel.o" >/dev/null ||
-        { echo "the kernel $1 as it is fails the check"; exit 1; }
+        { echo "the kernel $1${2:+ ($2)} as it is fails the check"; exit 1; }
     BARRIERS=$(grep -c '_OSMemoryBarrier();' "$ROOT/Escapement/Escapement$1.c")
     before=$missed
     k=1
@@ -49,17 +59,26 @@ barriers() {
         compile "$WORK/Escapement$1.c" "$WORK/mutant.o"
         # Caught for the missing barrier, not for an access the check lost track of.
         if python3 "$ROOT/tools/check_order.py" "$WORK/mutant.o" | grep -q "no DMB"; then
-            echo "$1, barrier $k removed: caught"
+            echo "$1${2:+ ($2)}, barrier $k removed: caught"
         else
-            echo "$1, barrier $k removed: NOT CAUGHT"; missed=$((missed + 1))
+            echo "$1${2:+ ($2)}, barrier $k removed: NOT CAUGHT"; missed=$((missed + 1))
         fi
         k=$((k + 1))
     done
-    [ "$missed" -eq "$before" ] && echo "$1: all $BARRIERS removals caught"
+    [ "$missed" -eq "$before" ] && echo "$1${2:+ ($2)}: all $BARRIERS removals caught"
     return 0
 }
+# The ports whose examples take LIVE=4, the pool of tasks created as the kernel runs,
+# named rather than found by a make that fails: a Makefile that lost LIVE must not pass
+# for a port without it. The pool's code changes the hard kernel's object, so the same
+# barriers are removed in a build with it too (#221).
+LIVE_FLAG=""
+case $EXAMPLE in */RP2040/Examples/pico|*/RP2350/Examples/pico2) LIVE_FLAG=LIVE=4 ;; esac
 barriers Hard
+[ -n "$LIVE_FLAG" ] && barriers Hard "$LIVE_FLAG"
 [ "$ARCH_FLAG" = ARCH=riscv ] && barriers HardXh3edf KERNEL=XH3EDF
+[ "$ARCH_FLAG" = ARCH=riscv ] && [ -n "$LIVE_FLAG" ] &&
+    barriers HardXh3edf "KERNEL=XH3EDF $LIVE_FLAG"
 
 # The queue between the cores, on a port that has one: the same, one mutant per barrier.
 # shellcheck disable=SC2086
@@ -96,8 +115,9 @@ fi
 
 # The task-level stores (check_order.py): each mutant turns an order around, or takes a
 # store out, in the source, where the compiler cannot restore it; each must be caught.
-# KERNEL SCHEDULER NAME: the kernel, its scheduling (EDF or DM, or DM_SLACK, the policy
-# that brings DM), then the mutation applied by mutate() below.
+# KERNEL:SCHEDULER:NAME[:LIVE]: the kernel, its scheduling (EDF or DM, or DM_SLACK, the
+# policy that brings DM), the mutation applied by mutate() below, then LIVE for the same
+# mutation in a build of LIVE=4.
 mutate() {   # mutate NAME SOURCE MUTANT
     python3 - "$@" <<'PY'
 import re
@@ -176,9 +196,17 @@ if name == "zombie after the flag, DM_SLACK":
 open(mutant, "w").write(text.replace(old, new, 1))
 PY
 }
-while IFS=: read -r kernel scheduler name; do
+while IFS=: read -r kernel scheduler name extra; do
+    # A fourth field, LIVE: the same mutant in the build with the pool, where the port
+    # takes it.
+    label=$name
+    if [ "$extra" = LIVE ]; then
+        [ -n "$LIVE_FLAG" ] || continue
+        label="$name, $LIVE_FLAG"
+    fi
     case $kernel in Hard) flags="" ;; Soft) flags="KERNEL=SOFT" ;; HardPA) flags="KERNEL=PA" ;;
         HardXh3edf) flags="KERNEL=XH3EDF" ;; esac
+    [ "$extra" = LIVE ] && flags="$flags $LIVE_FLAG"
     # DM_SLACK, the one policy that names the ending task, brings its scheduling (#136).
     case $scheduler in
         DM) flags="$flags SCHEDULER=DEADLINE_MONOTONIC_SCHEDULING" ;;
@@ -196,13 +224,17 @@ while IFS=: read -r kernel scheduler name; do
             HardPA) continue ;;
             HardXh3edf) [ -z "$ARCH_FLAG" ] && continue ;;
         esac
-        echo "$kernel $scheduler, $name: NOT BUILT"; missed=$((missed + 1)); continue
+        echo "$kernel $scheduler, $label: NOT BUILT"; missed=$((missed + 1)); continue
     fi
     # A Makefile that drops SCHEDULER builds EDF, where a mutant of the DM code is never
     # compiled and passes for missed (#84).
     case $scheduler:$COMMAND in
         DM:*DEADLINE_MONOTONIC_SCHEDULING*|DM_SLACK:*POWER_MANAGEMENT=DM_SLACK*|EDF:*) ;; *)
-        echo "$kernel $scheduler, $name: NOT BUILT under $scheduler"
+        echo "$kernel $scheduler, $label: NOT BUILT under $scheduler"
+        missed=$((missed + 1)); continue
+    esac
+    case $extra:$COMMAND in LIVE:*-DESCAPEMENT_LIVE_TASKS=4*|:*) ;; *)
+        echo "$kernel $scheduler, $label: NOT BUILT with its pool"
         missed=$((missed + 1)); continue
     esac
     mutant() {
@@ -214,9 +246,9 @@ while IFS=: read -r kernel scheduler name; do
     # Caught for a store out of its order, not for a rule the check did not find.
     if python3 "$ROOT/tools/check_order.py" --tasks "$WORK/mutant.o" | grep -q "with no"
     then
-        echo "$kernel $scheduler, $name: caught"
+        echo "$kernel $scheduler, $label: caught"
     else
-        echo "$kernel $scheduler, $name: NOT CAUGHT"; missed=$((missed + 1))
+        echo "$kernel $scheduler, $label: NOT CAUGHT"; missed=$((missed + 1))
     fi
 done <<'MUTANTS'
 Hard:EDF:zombie after the flag
@@ -240,5 +272,11 @@ Hard:DM:raise before the request
 Hard:EDF:no request
 HardXh3edf:EDF:end before the mask
 HardXh3edf:EDF:suspension end before the mask
+Hard:EDF:zombie after the flag:LIVE
+Hard:EDF:flag after the unlink:LIVE
+Hard:EDF:raise before the request:LIVE
+Hard:EDF:no request:LIVE
+HardXh3edf:EDF:end before the mask:LIVE
+HardXh3edf:EDF:suspension end before the mask:LIVE
 MUTANTS
 exit "$missed"

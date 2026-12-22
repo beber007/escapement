@@ -568,6 +568,19 @@ The items done are kept below, under Done.
 
 ### Issues closed
 
+- **The compiled order's mutants are planted in a `LIVE=4` build too (#221),
+  2026-12-21.** `tools/check_order_mutants.sh` unset `LIVE` and planted its mutants in
+  builds without the hard kernel's pool of live tasks, whose code changes
+  `EscapementHard.c`'s object: nothing showed `check_order.py` could fail on a `LIVE=4`
+  object. On the Pico and the Pico 2, the two that take it, it now plants again in a
+  build of `LIVE=4` the removals of the hard kernel's barriers and four of its
+  task-level mutants, and under `ARCH=riscv` those of the barriers of the kernel on
+  Xh3edf and its two task-level mutants, a build without the pool failing the script.
+  None is of the pool's own code, for which `check_order.py` has no rule. The Renode
+  jobs already run `check_order.py` on `LIVE=4` builds (run 50852319943, "order kept").
+  On home on 2026-12-21 every mutant was caught, 41 on the Pico, 48 on the Pico 2 and 62
+  on its Hazard3 cores, of which 13, 13 and 24 in a build of `LIVE=4`.
+
 - **The kernel on Xh3edf is experimental in a release (part of #236), 2026-12-21.**
   Step 9's third decision (escapement-core's `docs/step9.md`, "Decisions") wanted
   the target out of the 8 hours of endurance until a ULX3S, the FPGA board that carries
