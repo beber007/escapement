@@ -51,14 +51,14 @@ run below the specified core voltage. That build is for the measurement bench on
 
 ## Synchronisation
 
-The kernels update their queues with load-linked / store-conditional (LL/SC) pairs, not
-by masking interrupts. The Cortex-M3, M4 and M33 have `LDREX`/`STREX`. The Cortex-M0+
-has no exclusive access, so the port emulates it. A flag stands for the reservation.
-Every context switch and every interrupt clears it on its way out
-(`Escapement_Atomic.c`, `_OSIOHandler`, the end of `_OSContextSwapHandler`). The
+The three software kernels update their queues with load-linked / store-conditional
+(LL/SC) pairs, not by masking interrupts. The Cortex-M3, M4 and M33 have
+`LDREX`/`STREX`. The Cortex-M0+ has no exclusive access, so the port emulates it. A flag
+stands for the reservation. Every context switch and every interrupt clears it on its
+way out (`Escapement_Atomic.c`, `_OSIOHandler`, the end of `_OSContextSwapHandler`). The
 emulated store-conditional masks interrupts for its few instructions.
 
-The kernels mask interrupts in a few other places only:
+They mask interrupts in a few other places only:
 
 - at start-up;
 - while the idle task starts the timer;
@@ -66,14 +66,18 @@ The kernels mask interrupts in a few other places only:
 - in the pool of tasks created as the kernel runs (`make LIVE=4`), for a few
   instructions.
 
-A task suspends itself on an event without masking interrupts, since #102.
-`OSSuspendSynchronousTask` stores the task as a request and raises the soft timer
+The kernel on Xh3edf masks them for more: around the accesses to a slot of the unit,
+which take two registers, while a task ends or suspends itself, and while the overrun
+hook runs (`EscapementHardXh3edf.c`). Its FIFO queues and its 3-slot buffers take the
+same LL/SC pairs as the others'.
+
+On the other three, a task suspends itself on an event without masking interrupts, since
+#102. `OSSuspendSynchronousTask` stores the task as a request and raises the soft timer
 interrupt. The handler serves it on entry. The task becomes a zombie, leaves the ready
 queue, and is enqueued on its event. From its request on, the task only waits, and no
-other task runs before the handler, so no task sees these steps half done. A signal
-from an interrupt between them is left pending, and the handler reschedules the task.
-From 2026-09-25 until #102, the task did them itself, with interrupts masked
-(`method.md`).
+other task runs before the handler, so no task sees these steps half done. A signal from
+an interrupt between them is left pending, and the handler reschedules the task. From
+2026-09-25 until #102, the task did them itself, with interrupts masked (`method.md`).
 `test/model/suspend.py` checks the suspension over every interleaving.
 
 Some drivers of the ports, among them the timer events and the trace, also mask
@@ -209,15 +213,16 @@ bench runs them. Each is described below.
   covers the 2^30 wrap of the kernel clock, both slot buffers between the two cores and
   the queue between them, and `IdlePico2` built with `SLEEP_GATE=1`, for its gate's
   release of the timer (#165). `IdlePico2` otherwise, `SleepPico2`, `StackGuardPico2`,
-  `LposcPico2`, `DormantPico2` and the three variants of the latter
-  (`DormantCalAsleepPico2`, `AwakeCalAsleepPico2`, `RoscCalAsleepPico2`) are for the
-  board only. Renode shows that the examples it runs schedule, not that the clocks are
-  programmed right. A Pico 2 showed the clocks right on 2026-09-28, and the bench checks
-  them. Its clocks, the periods on a frequency counter, the UART and the 2^30 wrap on
-  the board are in `rp2040.md`, "The Pico 2 on the board". The power-aware kernel runs
-  on the Arm cores since 2026-12-14, not on the Hazard3 (`power-aware.md`, "The
-  RP2350's driver"). The same port runs on the RP2350's Hazard3 RISC-V cores, through
-  the layer under `Escapement/RISC-V/` (`riscv.md`).
+  `LposcPico2`, `DormantPico2`, the three variants of the latter
+  (`DormantCalAsleepPico2`, `AwakeCalAsleepPico2`, `RoscCalAsleepPico2`),
+  `LatencyPico2`, `SuspendPico2` and `BenchDVFSPico2` are for the board only. Renode
+  shows that the examples it runs schedule, not that the clocks are programmed right. A
+  Pico 2 showed the clocks right on 2026-09-28, and the bench checks them. Its clocks,
+  the periods on a frequency counter, the UART and the 2^30 wrap on the board are in
+  `rp2040.md`, "The Pico 2 on the board". The power-aware kernel runs on the Arm cores
+  since 2026-12-14, not on the Hazard3 (`power-aware.md`, "The RP2350's driver"). The
+  same port runs on the RP2350's Hazard3 RISC-V cores, through the layer under
+  `Escapement/RISC-V/` (`riscv.md`).
 - **STM32U5** (the STM32U585 of the Arduino UNO Q): Cortex-M33, port under
   `Escapement/CORTEX-Mx/STM32U5/`. It was written anew on 2026-09-25, after the model of
   the RP2350 port. The clocks run at 160 MHz from the board's 16 MHz crystal. TIM2

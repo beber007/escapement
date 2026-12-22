@@ -76,24 +76,29 @@ are chosen on the command line (`architecture.md`):
 
 | Option | Directories | Effect |
 |---|---|---|
-| `SCHEDULER=DEADLINE_MONOTONIC_SCHEDULING` | all four | deadline-monotonic scheduling |
-| `KERNEL=SOFT` | all four | the (m,k)-firm kernel |
+| `SCHEDULER=DEADLINE_MONOTONIC_SCHEDULING` | all five, not with `KERNEL=XH3EDF` | deadline-monotonic scheduling |
+| `KERNEL=SOFT` | all five | the (m,k)-firm kernel |
 | `KERNEL=PA` | `pico`, `nucleo-u385`, `pico2` (not with `ARCH=riscv`) | the power-aware kernel |
 | `SCHEDULER=EARLIEST_DEADLINE_FIRST_STAR` | `pico`, `nucleo-u385`, `pico2`, with `KERNEL=PA` | EDF*, which `DRA` and `DR_OTE` build |
 | `POWER=NONE`, `DRA`, `DR_OTE`, `DM_SLACK` | `pico`, `nucleo-u385`, `pico2`, with `KERNEL=PA` | no power management (`NONE`), or another policy than OTE, the default. `DRA` and `DR_OTE` build EDF*, and `DM_SLACK` deadline-monotonic scheduling: these three refuse another `SCHEDULER` |
+| `KERNEL=XH3EDF` | `pico2`, with `ARCH=riscv` | the kernel on escapement-core's Xh3edf (`api.md`, "On escapement-core's Hazard3") |
+| `ARCH=riscv` | `pico2` | for the Hazard3 cores, in `build-riscv/` (`riscv.md`) |
+| `LIVE=4` | `pico`, `pico2`, with the hard kernel under EDF or `KERNEL=XH3EDF` | a pool of tasks created while the kernel runs (`api.md`) |
+| `WCET=1` | all but `nucleo-u575`, not with `KERNEL=PA` nor `ARCH=riscv` | the execution times measured (`api.md`, "Measuring execution times") |
 | `UNDERVOLT=1` | `pico`, with `KERNEL=PA` | below the specified core voltage, bench only |
 | `SLEEP_SPEED=0` | `pico`, `nucleo-u385`, `pico2`, with `KERNEL=PA` | the idle task's WFI at the slowest point, 12 MHz on the Pico and the Pico 2, 48 on the U3; another point of the port by its number, any other value refused |
-| `MHZ=` | `nucleo-u575`, `nucleo-u385` | another system clock (80, 40 or 16 MHz on the U575 rather than 160, 48, 24 or 12 on the U385 rather than 96), not with `KERNEL=PA` |
-| `FLASH=1` | all four, not with `ARCH=riscv` | the images linked into the flash, in `build-flash/` |
+| `MHZ=` | `nucleo-u575`, `uno-q`, `nucleo-u385` | another system clock (80, 40 or 16 MHz on the first two rather than 160, 48, 24 or 12 on the U385 rather than 96), not with `KERNEL=PA` |
+| `FLASH=1` | all but `uno-q`, not with `ARCH=riscv` | the images linked into the flash, in `build-flash/` |
 | `TRACE=1` | `pico`, `pico2`, `uno-q`, `nucleo-u385`, not with `ARCH=riscv` | a scheduling trace in RAM, not built by the CI |
 | `PHASES=30` | `uno-q`, `nucleo-u575`, `nucleo-u385` | `SleepU5` or `SleepU3` alternates 30 s in Stop 2 and 30 s in Sleep |
 | `FAST=1` | `nucleo-u385` | the MSI's PLL mode kept through Stop 2 (MSIPLL0FAST) |
 | `SMPS=1` | `nucleo-u575` | the STM32U575's SMPS rather than its LDO |
 
 On the command line, a `SCHEDULER` or a `POWER` given by another name is refused (#92).
-Each Makefile comments other options, for the bench alone (`NOHSE`, `MHZ` and more).
-The Pico's and the Pico 2's take `SLEEP_GATE`, for the bench too; the CI builds it for
-the Pico 2 alone, to run `IdlePico2` under Renode (#165).
+Each Makefile lists all it takes in `OPTIONS` and comments the others, for the bench
+alone (`NOHSE`, `WAKE`, `RUN`, `DEEP` and more). The Pico's and the Pico 2's take
+`SLEEP_GATE`, for the bench too; the CI builds it for the Pico 2 alone, to run
+`IdlePico2` under Renode (#165).
 
 `make KERNEL=PA bench` builds the two benches of the Pico, `BenchDVFSPico` and
 `BenchVregPico`. `make bin` adds a raw binary of each image `all` builds, under the
@@ -112,15 +117,18 @@ end late (`SoakU5.c`).
 
 ## On hardware and under emulation
 
-> **All four ports have run on hardware**, and a bench checks each port at every commit
+> **All four ports have run on hardware**, and a bench checks each at each new head of
+> `main` and of each pull request, with the exceptions the README gives
 > (`tools/board_ci.md`). Only the regulator bench has seen the core of the RP2040 below
 > its specified voltage (`rp2040.md`). Every example runs under Renode in the CI, except
 > those made for a board:
 >
 > - `FourSlotCoresPico`, `SleepPico`, `SuspendPico` and the four benches of the Pico;
-> - `IdlePico2` unless built with `SLEEP_GATE=1`, `SleepPico2`, `DormantPico2`,
->   `LposcPico2`, `StackGuardPico2`, `LatencyPico2` and `SuspendPico2`, and every image
->   of the Pico 2's RISC-V cores (`riscv.md`);
+> - `IdlePico2` unless built with `SLEEP_GATE=1`, `SleepPico2`, `DormantPico2`
+>   and its three variants (`DormantCalAsleepPico2`, `AwakeCalAsleepPico2`,
+>   `RoscCalAsleepPico2`), `LposcPico2`, `StackGuardPico2`, `LatencyPico2`,
+>   `SuspendPico2` and `BenchDVFSPico2`, and every image of the Pico 2's RISC-V cores
+>   (`riscv.md`);
 > - `StackGuardU5`;
 > - `ClockU3`, `StackGuardU3`, `BenchDVFSU3` and `DVFSU3Flash` (`DVFSU3Short` and
 >   `BenchDVFSU3Short` run in their place).

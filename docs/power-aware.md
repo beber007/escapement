@@ -1,13 +1,12 @@
 # The power-aware variant and DVFS
 
-The power-aware kernel, `EscapementHardPA`, lowers the frequency and the core voltage
-when the execution times the tasks declare leave room before the next deadline. It has
-three drivers. The RP2040's is described below. The STM32U3's has existed since
-2026-10-11 (`stm32u3.md`, "The power-aware kernel"). The RP2350's has existed since
-2026-12-14, on its Arm cores ("The RP2350's driver", below). The kernel also runs in the
-host test
-(`test/host`). This page says what the datasheets lead one to expect, what the bench has
-measured, and what emulation can and cannot show.
+The power-aware kernel, `EscapementHardPA`, lowers the frequency, and on the RP2040 and
+the STM32U3 the core voltage, when the execution times the tasks declare leave room
+before the next deadline. It has three drivers. The RP2040's is described below. The
+STM32U3's has existed since 2026-10-11 (`stm32u3.md`, "The power-aware kernel"). The
+RP2350's has existed since 2026-12-14, on its Arm cores ("The RP2350's driver", below).
+The kernel also runs in the host test (`test/host`). This page says what the datasheets
+lead one to expect, what the bench has measured, and what emulation can and cannot show.
 
 **Measured so far:**
 
@@ -260,9 +259,10 @@ reads of the counter included; both runs gave the same means, and a first run on
 | wake from 12 MHz | 3.25 µs |
 | wake from 75 MHz | 2.85 µs |
 
-The two reads took 0.25 µs at 12 MHz, 0.04 at 75 and 0.02 at 150. The RP2040 took 3.9
-to 8.7 µs (2026-09-24). The board check `board/pico2` runs the bench at each commit,
-with bounds a quarter above these means, rounded up to the microsecond, 3 to 6 µs
+The two reads took 0.25 µs at 12 MHz, 0.04 at 75 and 0.02 at 150. The RP2040 took 3.9 to
+8.7 µs (2026-09-24). The board check `board/pico2` runs the bench at each new head of
+`main` and of each pull request, with the exceptions the README gives, and with bounds a
+quarter above these means, rounded up to the microsecond, 3 to 6 µs
 (`tools/pico2_check.py`).
 
 ## Targets weighed

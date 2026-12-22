@@ -9,7 +9,7 @@
 **
 ** The CSRs' numbers are those of hazard3/hdl/hazard3_csr_addr.vh of escapement-core at
 ** commit c187de2, the unit's hazard3_edf.v at the same commit; neither has changed up to
-** 2e4bab6, its branch integration on 2026-12-18. The unit and its lines are the core's
+** d846050, its branch integration on 2026-12-20. The unit and its lines are the core's
 ** under sim/rp2350/config_rp2350.vh with ESCAPEMENT_EDF: EDF_SLOTS 8, EDF_IRQ_BASE 64,
 ** 80 interrupts in all.
 **
@@ -21,7 +21,7 @@
 
 #define XH3EDF_EDFCTRL 0xbc0   /* enable, ties preempt (bit 1), cycles a tick less one */
 #define XH3EDF_EDFTIME 0xbc1   /* the time, in ticks */
-#define XH3EDF_EDFSEL  0xbc2   /* the slot the next five registers address */
+#define XH3EDF_EDFSEL  0xbc2   /* the slot of EDFARR to EDFCFG, EDFBUD to EDFMAX */
 #define XH3EDF_EDFARR  0xbc3
 #define XH3EDF_EDFPER  0xbc4
 #define XH3EDF_EDFDL   0xbc5

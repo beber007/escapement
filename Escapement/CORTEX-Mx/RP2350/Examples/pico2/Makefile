@@ -51,8 +51,8 @@ LDFLAGS = -mcpu=$(CPU) -mthumb -mfloat-abi=soft -Wl,--gc-sections -nostdlib
 # into build-riscv/, through the RISC-V layer (../../../../RISC-V). It builds the hard
 # and soft kernels from SRAM, and, for escapement-core's Hazard3 only, the kernel on
 # Xh3edf (KERNEL=XH3EDF); "all" lists the examples of each. The base RV32IMAC, which
-# every RISC-V core of 32 bits with atomics runs; -mstrict-align, the Hazard3 having no
-# misaligned access.
+# every RISC-V core of 32 bits with multiplication and division, atomics and compressed
+# instructions runs; -mstrict-align, the Hazard3 having no misaligned access.
 ifeq ($(ARCH),riscv)
    RISCV_CROSS_COMPILE ?= riscv64-elf-
    CC = $(RISCV_CROSS_COMPILE)gcc

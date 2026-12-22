@@ -268,7 +268,10 @@ void *OSMalloc(UINT16 size);
 **   (5) (INT32) deadline: Task's deadline (worstCaseExecutionTime <= deadline <= P);
 **   (6) (void *) argument: An instance specific pointer width value.
 ** Returned value: TRUE if the task creation was successful and FALSE otherwise. The
-**   function fails when there's a memory allocation failure. */
+**   function fails when memory runs out, on a period or a deadline outside its limits,
+**   on a wcet negative or past the deadline, or on one task more than the kernel can
+**   count (docs/api.md). A wcet of 0 is not refused, though a
+**   policy other than NONE needs the true one. */
 BOOL OSCreateTask(void task(void *), INT32 wcet, UINT16 periodCycles, INT32 periodOffset,
                   INT32 deadline, void *argument);
 
@@ -287,7 +290,7 @@ BOOL OSCreateTask(void task(void *), INT32 wcet, UINT16 periodCycles, INT32 peri
 **   (7) (UINT8) static frequency index of the task; this index corresponds to the nomi-
 **       nal speed of the task: one of the port's OS_xxMHZ_SPEED operating points.
 ** Returned value: TRUE if the task creation was successful and FALSE otherwise. The
-**   function fails when there's a memory allocation failure. */
+**   function fails as OSCreateTask does. */
 #ifdef STATIC_POWER_MANAGEMENT
 BOOL _OSCreateTask(void task(void *), INT32 wcet, UINT16 periodCycles, INT32 periodOffset,
                    INT32 deadline, void *argument, UINT8 frequencyIndex);
@@ -354,7 +357,9 @@ void *OSCreateEventDescriptor(void);
 **   (5) (void *) event: Descriptor returned by OSCreateEventDescriptor();
 **   (6) (void *) arg: An instance specific pointer width value.
 ** Returned value: TRUE if the task creation was successful and FALSE otherwise. The
-**   function fails when there's a memory allocation failure. */
+**   function fails when memory runs out, on a NULL event or one with 255 tasks, on a
+**   workload or a wcet outside its limits, or on one task more than the kernel can
+**   count (docs/api.md). */
 BOOL OSCreateSynchronousTask(void task(void *), INT32 wcet, INT32 workLoad,
                              UINT8 aperiodicUtilization, void *event, void *arg);
 
@@ -371,7 +376,7 @@ BOOL OSCreateSynchronousTask(void task(void *), INT32 wcet, INT32 workLoad,
 **   (7) (UINT8) static frequency index of the task; this index corresponds to the nomi-
 **       nal speed of the task: one of the port's OS_xxMHZ_SPEED operating points.
 ** Returned value: TRUE if the task creation was successful and FALSE otherwise. The
-**   function fails when there's a memory allocation failure. */
+**   function fails as OSCreateSynchronousTask does. */
 #ifdef STATIC_POWER_MANAGEMENT
 BOOL _OSCreateSynchronousTask(void task(void *), INT32 wcet, INT32 workLoad, 
                               UINT8 aperiodicUtilization, void *event, void *arg,

@@ -16,10 +16,10 @@
 ** for the kernel's, on one core and on two. The plain array is the negative control: the
 ** same writer and the same reader, without the mechanism, must tear.
 **
-** Only OS_READ_MULTIPLE is used. OS_READ_ONLY_ONCE marks the slot read with an LL/SC
-** pair, which the Cortex-M0+ emulates with a reservation bit that interrupts clear: a
-** store from the other core would leave it set, so it holds on one core only
-** (Escapement_Atomic.c).
+** Only OS_READ_MULTIPLE is used. OS_READ_ONLY_ONCE takes the slot the same way, then
+** compares its number with that of the last one read (OSGetReferenceBuffer), with no
+** LL/SC pair, which the Cortex-M0+ emulates for one core only (Escapement_Atomic.c); no
+** model nor board checks that mode between two.
 **
 ** The counts sit in Results, which tools/fourslot_cores.sh reads over SWD while both
 ** cores run, loading the image without ever stopping core 1 (docs/rp2040.md).
