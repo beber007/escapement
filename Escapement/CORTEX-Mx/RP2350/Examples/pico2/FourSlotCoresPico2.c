@@ -18,8 +18,8 @@
 ** same writer and the same reader, without the mechanism, must tear.
 **
 ** Only OS_READ_MULTIPLE is used. OS_READ_ONLY_ONCE takes the slot the same way, then
-** compares its number with that of the last one read (OSGetReferenceBuffer); no model
-** nor board checks that mode between two.
+** compares its number with that of the last one read in this mode
+** (OSGetReferenceBuffer); no model nor board checks that mode between two.
 **
 ** The counts sit in Results, to be read over SWD while both cores run, as
 ** tools/fourslot_cores.sh does on the Pico; on the Pico 2 it needs an OpenOCD that knows

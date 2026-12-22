@@ -211,8 +211,8 @@ void *OSMalloc(UINT16 size);
 ** Returned value: TRUE if the task creation was successful and FALSE otherwise. The
 **   function fails when memory runs out, on a period, a deadline, a wcet, an m or a k
 **   outside its limits, on a first arrival, startInstance periods after the start, of
-**   65535 cycles of 2^30 or more, or on one task more than the kernel can count
-**   (docs/api.md). It does not check startInstance against k. */
+**   65535 cycles of 2^30 or more, or, under DM, on one task more than the kernel can
+**   count (docs/api.md). It does not check startInstance against k. */
 BOOL OSCreateTask(void task(void *), INT32 wcet, UINT16 periodCycles, INT32 periodOffset,
                   INT32 deadline, UINT8 m, UINT8 k, UINT8 startInstance, void *argument);
 
@@ -319,7 +319,8 @@ void *OSCreateEventDescriptor(void);
 **       available processor load; this is the same as the period and deadline of the
 **       task. This task behaves like any other periodic task but has to be explicitly
 **       started. With EDF scheduling, this parameter can be set to 0, in which case the
-**       workload is computed as wcet * 256 / aperiodicUtilization.
+**       workload is computed as wcet * 256 / aperiodicUtilization, or from a larger
+**       share kept from the calls before (see the returned value).
 **   (4) (UINT8) Total processor utilization of all aperiodic tasks * 256; this parameter
 **       is only used for EDF and can be set to 0 under Deadline Monotonic Scheduling.
 **       For maximum reactivity of event-driven task, the best setting is given by:
@@ -333,9 +334,12 @@ void *OSCreateEventDescriptor(void);
 **   (6) (void *) argument: An instance specific pointer width value.
 ** Returned value: TRUE if the task creation was successful and FALSE otherwise. The
 **   function fails when memory runs out, on a NULL event or one with 255 tasks, on a
-**   workload or a wcet outside its limits, under EDF when neither a workload nor an
-**   aperiodic utilization is given, or on one task more than the kernel can count
-**   (docs/api.md). */
+**   workload or a wcet outside its limits, or, under DM, on one task more than the
+**   kernel can count (docs/api.md). Under EDF, it also fails on a wcet above 255/256 of
+**   the workload. A workload of 0 or less is then computed from the wcet, which must be
+**   above 0, and from the largest of three shares: this call's aperiodicUtilization,
+**   those of the calls before, and their wcet / workload, rounded up to a 256th. The
+**   function fails when all are 0. */
 BOOL OSCreateSynchronousTask(void task(void *), INT32 wcet, INT32 workLoad,
                              UINT8 aperiodicUtilization, void *event, void *argument);
 
@@ -619,14 +623,14 @@ UINT8 OSWriteBuffer(void *descriptor, UINT8 *data, UINT8 size);
 ** of the same data is permitted. A flag that is used in conjunction with the two func-
 ** tions described below specifies this mode:
 ** OS_READ_ONLY_ONCE indicates that only the last and most recently unread slot can be
-** read. Calling a reading function with this flag marks the slot so that the same slot
-** can no longer be read if this flag is specified. This mode is useful when the reader
-** needs to consume the data only once.
+** read. A reading function called with this flag notes the number of the slot it reads,
+** so that the same slot can no longer be read if this flag is specified. This mode is
+** useful when the reader needs to consume the data only once.
 ** OS_READ_MULTIPLE indicates that the most recently available slot should be read. Call-
-** ing a reading function with this flag does not mark the buffer and the same buffer can
-** be read more than once. If the most recent slot is marked by a previous call with flag
-** OS_READ_ONLY_ONCE, reading functions with flag OS_READ_MULTIPLE still succeed and re-
-** turn the data held in the slot, however, the slot state remains untouched. This mode
+** ing a reading function with this flag notes no number, and the same slot can be read
+** more than once. If a previous call with flag OS_READ_ONLY_ONCE noted the most recent
+** slot, reading functions with flag OS_READ_MULTIPLE still succeed and return the data
+** held in the slot, and the number noted remains untouched. This mode
 ** is useful when the data is posted onto a bulletin board to be read continuously by the
 ** reader task. */
 #define OS_READ_ONLY_ONCE  0

@@ -182,7 +182,7 @@ _OSTaskReturned:
     unimp
 
 /* _OSContextSwapHandler: The machine software interrupt. Entered with interrupts masked,
-** which they stay: the switch takes some forty instructions, which a higher level waits
+** which they stay: the switch takes 61 to 92 instructions, which a higher level waits
 ** for, where PendSV could be preempted. */
 .section .text._OSContextSwapHandler, "ax"
 _OSContextSwapHandler:

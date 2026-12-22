@@ -48,7 +48,7 @@ takes "Pull requests: read and write" on the token. GitHub accepts this permissi
 comment on a pull request, as it accepts "Issues: write". Without it, only the statuses
 are posted. A commit of `main` has no pull request, so it gets only the statuses.
 
-A run with nothing new ends at once, in about 2 s. This happens when every commit was
+A run with nothing new ends at once, in about 2 s. This happens when every head was
 already checked or its CI has not finished. The timer ran every half hour until
 2026-09-27: by then the wait for the timer had become the longest part of a check.
 
@@ -110,7 +110,7 @@ again.
 
 The machine needs `git`, `jq` and `curl`. Driving the probe takes OpenOCD and `python3`.
 Building the images takes the ARM toolchain. A machine can instead take the images the
-CI builds for each commit (`BOARD_CI_IMAGES=ci`, below). It then needs only `unzip`,
+CI builds for each head (`BOARD_CI_IMAGES=ci`, below). It then needs only `unzip`,
 `arm-none-eabi-nm` and a token that can also read Actions, because GitHub serves
 artifacts to a signed-in client only. In that mode, the CI checks the compiled order,
 under two compilers (`build.yml`). The `BOARD_CI_*` variables at the head of the script
@@ -133,12 +133,12 @@ reference. `~/.config/escapement-probes`, and on the UNO Q the units under
 
 | Probe or port | Board | Role | Held by |
 |---|---|---|---|
-| probe1 | Pico W | the checks of each commit, `board/pico` | `board_ci.sh`, a minute of a check's 16, side by side with the others (2026-10-18) |
+| probe1 | Pico W | the checks of each head, `board/pico` | `board_ci.sh`, a minute of a check's 16, side by side with the others (2026-10-18) |
 | probe2 | Pico, off the bench since 2026-11-21, on home since 2026-12-10 (below) | the endurance test, `board/soak` on the UNO Q; on home, `endurance/*` with a token, its log alone with `BOARD_SOAK_STATUS=none`; the PPK2 since 2026-10-10 (roadmap, task 9) | on home, `tools/soak.py` by hand or through `tools/endurance.sh`, under its lock; on the UNO Q, it was `escapement-soak-pico`. Its last run there, 14 days of `v0.1.0` from 2026-10-18 to 2026-11-01, counted one restart: the hub was unplugged on 2026-10-31 (#4, and the status `board/soak` of the tag `soak-pico`) |
-| probe3 | Pico 2, the probe's UART on GP0 and GP1 | the checks of each commit, `board/pico2`; since 2026-12-12, the endurance runs of a release (#179) | `board_ci.sh`; `tools/endurance.sh`, under its lock, while which `board_ci.sh` skips `board/pico2` |
+| probe3 | Pico 2, the probe's UART on GP0 and GP1 | the checks of each head, `board/pico2`; since 2026-12-12, the endurance runs of a release (#179) | `board_ci.sh`; `tools/endurance.sh`, under its lock, while which `board_ci.sh` skips `board/pico2` |
 | probe4 | Pico 2, on home since 2026-12-10 (below) | the work by hand; no endurance run since 2026-12-12 (#179) | `tools/soak.py` by hand, under its lock |
 | STLINK-V3 | NUCLEO-U575ZI-Q | a run until stopped, `board/soak-nucleo` | `escapement-soak-nucleo` |
-| the UNO Q's own SWD | STM32U585 | the checks of each commit, `board/u5`, then a run until the next | `board_ci.sh`, then `escapement-soak-u5` |
+| the UNO Q's own SWD | STM32U585 | the checks of each head, `board/u5`, then a run until the next | `board_ci.sh`, then `escapement-soak-u5` |
 | Bus Pirate v4 | — | the frequency counter, read by hand | — |
 | FTDI TTL-232R-3V3 | NUCLEO-U385RG-Q, LPUART1 on D0 and D1 | `SleepU3`'s link (`LINK_TTY` of `tools/unoq_sleep.py`) | by hand |
 | PPK2 | NUCLEO-U575ZI-Q, or a Pico 2 it powers | current, measured by hand (`tools/ppk2_nucleo.py`) | — |
@@ -432,7 +432,7 @@ must stay shorter than the general change from the same speed.
 
 ### A long run on a NUCLEO-U575ZI-Q
 
-The checks of each commit interrupt the long run on the UNO Q. A NUCLEO-U575ZI-Q plugged
+The checks of each head interrupt the long run on the UNO Q. A NUCLEO-U575ZI-Q plugged
 into the UNO Q's hub can hold a long run that nothing interrupts. The run is either the
 same `SoakU5`, built in `STM32U5/Examples/nucleo-u575`, or `SoakFirmU5`, its build with
 `KERNEL=SOFT`. `tools/board_images.sh` builds `SoakU5` too, into `soak_nucleo`. The
@@ -498,7 +498,7 @@ The board's checks run from SRAM and its long run from the flash (decided by the
 has passed, and only if the image differs from what the flash holds. The writes are
 counted in `~/.local/state/escapement/flash-<serial>`, so that the wear can be read. The
 user lifted two caps on 2026-10-10: one write in 24 hours, and 1,000 in all. The
-NUCLEO-U575ZI-Q has no check of each commit: its long runs are started by hand, from its
+NUCLEO-U575ZI-Q has no check of each head: its long runs are started by hand, from its
 flash too.
 
 ```sh

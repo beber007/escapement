@@ -390,9 +390,9 @@ The three kernels update their queues with load-linked/store-conditional pairs r
 than by masking interrupts: `LDREX`/`STREX` on the Cortex-M33. No task ever waits for
 another, so priority inversion cannot happen inside the kernel.
 
-A task suspends itself on an event without masking interrupts. It only asks, and the
-timer's handler suspends it (#102). From 2026-09-25 until then, the task did it
-itself, with interrupts masked: the endurance test had found a race there on
+Under these three, a task suspends itself on an event without masking interrupts. It
+only asks, and the timer's handler suspends it (#102). From 2026-09-25 until then, the
+task did it itself, with interrupts masked: the endurance test had found a race there on
 2026-09-25 ([`docs/method.md`](docs/method.md),
 [`docs/architecture.md`](docs/architecture.md#synchronisation)).
 

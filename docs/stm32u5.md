@@ -290,7 +290,7 @@ under Renode only, on no board. `SleepNoHSEU5` is `SleepU5` built with `OS_NO_HS
 the MSIS of range 2 at start and at every wake-up from Stop 2.
 
 A Renode test checks it on the platform that enters Stop 2, and the test fails when the
-option does nothing. The board check of each commit runs it on the UNO Q for a minute
+option does nothing. The board check of each head runs it on the UNO Q for a minute
 after `SleepU5`. Its first run on the board, in the check of d9a32eb on 2026-10-02, was
 the first of that path on a chip. It counted 600 instances and 1,225 entries into Stop
 2, none late. Every byte of the link was received. The longest wake-up took 4 ticks of
@@ -539,7 +539,7 @@ running, and 28 mA with Linux powered off (a user's figures on the Arduino forum
 Stop 2, some mA at the MCU, may show, and `make PHASES=30` is built for it. `SleepU5`
 then alternates 30 s in Stop 2 with D13 high and 30 s in Sleep with D13 low
 (`OSAllowStop2`), under the same load. The PPK2 records both, with D13 on its digital
-input. The CI builds that image at each commit among the board's images
+input. The CI builds that image at each run among the board's images
 (`tools/board_images.sh`, `ppk2_u5/SleepU5-phases30.elf`). With 5 s phases on the board
 the same day, there were nine entries into Stop 2 a second in one phase and none in the
 other, and every start was on its period in both. D13 itself has not yet been observed.
@@ -557,7 +557,7 @@ bench had its VDD at 1.8 V, JP4 on [2-3], not at the 3.3 V it ships with (UM2861
 6.4.4.3). OpenOCD read a target voltage of 1.80 V on 2026-10-02, the first time it was
 read, and the jumper was found there. It was set back to [1-2], 3.3 V, the same evening,
 during the search for the hang below. A current measured at 1.8 V is to be weighed
-against the datasheet at the VDD of each table. The CI builds both images at each commit
+against the datasheet at the VDD of each table. The CI builds both images at each run
 (`ppk2_u5/SleepU5-nucleo-phases30.elf` and `SleepU5-nucleo-smps-phases30.elf`). The
 board has run the endurance test on the bench since 2026-09-28. The PPK2 measured
 `SleepU5` from the flash instead (`SleepU5Flash`, below).

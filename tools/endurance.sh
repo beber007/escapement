@@ -16,7 +16,7 @@
 # and for the pico2 riscv-hard and riscv-soft, on its Hazard3 cores (ARCH=riscv); the
 # probe, the ST-LINK and the OpenOCD come from the environment as tools/soak.py takes them
 # (PROBE, OPENOCD, NUCLEO_SERIAL, NUCLEO_TTY). The run of a board the board CI also checks
-# must not overlap its checks, which come with every commit of main and of a pull request:
+# must not overlap its checks, which come with every new head of main or a pull request:
 # the Pico's and the Pico 2's probe locks keep them apart, and for the STM32U3 this script
 # holds the lock board-ci/lock-u3 (tools/board_ci.sh skips the board while it is held),
 # the long run of the board CI, escapement-soak-u3, to be stopped first.

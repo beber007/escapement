@@ -62,14 +62,20 @@ They mask interrupts in a few other places only:
 
 - at start-up;
 - while the idle task starts the timer;
+- in the power-aware kernel, while the speed changes;
+- around the idle task's sleep, where it does more than wait: built with a slower
+  `SLEEP_SPEED`, or after `OSInitSleepGate` or `OSInitStop2`;
 - in the traps of `DEBUG_MODE`, and where an overrun stops the system;
 - in the pool of tasks created as the kernel runs (`make LIVE=4`), for a few
-  instructions.
+  instructions;
+- in the context switch: on the Hazard3 for the whole of it, 61 to 92 instructions by
+  the path (`Escapement_RISCV_a.S`), and with `WCET=1` while it takes the time.
 
 The kernel on Xh3edf masks them for more: around the accesses to a slot of the unit,
-which take two registers, while a task ends or suspends itself, and while the overrun
-hook runs (`EscapementHardXh3edf.c`). Its FIFO queues and its 3-slot buffers take the
-same LL/SC pairs as the others'.
+which take two registers, while a task ends or suspends itself, from the entry of an
+interrupt to the start of the task it releases (`Escapement_Xh3edf_a.S`), and while the
+overrun hook runs (`EscapementHardXh3edf.c`). Its FIFO queues and its 3-slot buffers
+take the same LL/SC pairs as the others'.
 
 On the other three, a task suspends itself on an event without masking interrupts, since
 #102. `OSSuspendSynchronousTask` stores the task as a request and raises the soft timer
