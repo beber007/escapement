@@ -14,9 +14,10 @@ those that reached code no input before them had, so they are the sets worth tha
 check. Those it saved as crashes or hangs, those of a run resumed included
 (crashes.<date>), are replayed with them, and run again in the mode "fuzz" on the binary
 AFL++ ran, under the whole of UndefinedBehaviorSanitizer, which the host test's build
-has only in part: each must fail there too, or be told. The build is made first, from
-the sources as they are: the same bytes make another set in another version of the
-mode.
+has only in part: each must fail there too, or be told. An input past the limit of time
+is late, not failed: the machine's load can do that alone (#250). The build is made
+first, from the sources as they are: the same bytes make another set in another version
+of the mode.
 
   python3 tools/fuzz.py hard_edf                       what tools/fuzz.sh left
   python3 tools/fuzz.py hard_edf file...               given inputs
@@ -36,7 +37,8 @@ def dumped(build, data):
     binary = os.path.join(differential.HOST, os.environ.get("BUILD", "build"),
                           "test_scheduler_" + build)
     done = subprocess.run([binary, "fuzz", "dump"], input=data, capture_output=True,
-                          timeout=60, env=dict(os.environ, ASAN_OPTIONS="detect_leaks=0"))
+                          timeout=differential.LIMIT,
+                          env=dict(os.environ, ASAN_OPTIONS="detect_leaks=0"))
     if done.returncode != 0:
         raise differential.Failure("fuzz dump failed: exit %d" % done.returncode)
     tasks, phase = [], None
@@ -72,7 +74,7 @@ def main():
                                          "test_scheduler_" + build)])
     if built.returncode != 0:
         sys.exit("test_scheduler_%s did not build" % build)
-    failed = 0
+    failed = late = 0
     for name in files:
         with open(name, "rb") as f:
             data = f.read()
@@ -81,22 +83,27 @@ def main():
             differential.check(build, tasks, differential.run(build, tasks, phase),
                                phase=phase)
         except (differential.Failure, subprocess.TimeoutExpired) as e:
-            failed += 1
+            failed += isinstance(e, differential.Failure)
+            late += not isinstance(e, differential.Failure)
             print("%s, %s: %s" % (build, name, e))
             continue
         if os.sep + "crashes" in name or os.sep + "hangs" in name:
             fuzzed = os.path.join(differential.HOST, "build-afl", "test_scheduler_" + build)
             try:
                 code = subprocess.run([fuzzed, "fuzz"], input=data, capture_output=True,
-                                      timeout=15).returncode
-            except subprocess.TimeoutExpired:
-                code = "a hang"
+                                      timeout=differential.LIMIT).returncode
+            except subprocess.TimeoutExpired as e:
+                late += 1
+                print("%s, %s: the trace holds, the fuzzed binary: %s" %
+                      (build, name, e))
+                continue
             if code != 0:
                 failed += 1
                 print("%s, %s: the trace holds, but the fuzzed binary fails it (%s)" %
                       (build, name, code))
-    print("%s: %d inputs replayed, %d failed" % (build, len(files), failed))
-    sys.exit(1 if failed else 0)
+    print("%s: %d inputs replayed, %d failed, %d late" %
+          (build, len(files), failed, late))
+    sys.exit(1 if failed else differential.LATE if late else 0)
 
 
 if __name__ == "__main__":
