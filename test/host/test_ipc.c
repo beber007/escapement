@@ -17,6 +17,7 @@
 #include <string.h>
 #include <unistd.h>
 #include "Escapement.h"
+#include "watchdog.h"
 #include "../../Escapement/CORTEX-Mx/RP2350/Escapement_CoreQueue.h"
 
 /* On the kernel of EscapementHardXh3edf.c, the three functions it needs of its port
@@ -719,7 +720,8 @@ static void TestOutOfMemory(void)
 /* The wait-free queue retries in loops that a broken index never leaves. */
 static void Timeout(int signal)
 {
-  static const char message[] = "\nFAILED: the kernel did not return within 10 s\n";
+  static const char message[] = "\nFAILED: the kernel did not return in 20 s "
+                                "of user time\n";
   (void)signal;
   write(STDOUT_FILENO, message, sizeof message - 1);
   _exit(1);
@@ -820,8 +822,7 @@ int main(void)
 {
   int fill;
   setvbuf(stdout, NULL, _IOLBF, 0);   /* keep what was printed if the kernel crashes */
-  signal(SIGALRM, Timeout);
-  alarm(10);
+  Watchdog(Timeout, 20);
   /* Twice: what OSMalloc hands out filled with 0xA5, then each word with a small count of
   ** its own. A field the kernels forget to set reads wrong under one fill or the other,
   ** never both (host_port.c). */

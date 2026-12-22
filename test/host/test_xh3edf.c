@@ -25,6 +25,7 @@
 #include <string.h>
 #include <unistd.h>
 #include "xh3edf_model.h"
+#include "watchdog.h"
 
 #define SLOTS HOST_XH3EDF_SLOTS
 #define CTRL  XH3EDF_EDFCTRL
@@ -855,7 +856,8 @@ static unsigned Script(const char *path)
 /* A model that loops, on a period of 0 say, would hold the run for ever. */
 static void Timeout(int signal)
 {
-  static const char message[] = "\nFAILED: the model did not return within 10 s\n";
+  static const char message[] = "\nFAILED: the model did not return in 20 s "
+                                "of user time\n";
   (void)signal;
   (void)!write(STDOUT_FILENO, message, sizeof message - 1);
   _exit(1);
@@ -864,8 +866,7 @@ static void Timeout(int signal)
 int main(int argc, char *argv[])
 {
   setvbuf(stdout, NULL, _IOLBF, 0);
-  signal(SIGALRM, Timeout);
-  alarm(10);
+  Watchdog(Timeout, 20);
   if (argc > 2 && strcmp(argv[1], "script") == 0) {
      int n;
      for (n = 2; n < argc; n++) {

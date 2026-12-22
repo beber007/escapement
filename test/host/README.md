@@ -47,7 +47,10 @@ There are twenty-two builds:
 Each build runs `test_scheduler` in every mode below. The `firm` modes run with the soft
 kernel only. `wcet` runs with the measuring builds only. The `live` modes run with the
 pool only. `test_ipc` runs once per kernel, the one on Xh3edf included (`test_ipc_xh3`,
-on the model of the unit). A 10 s alarm reports a kernel that loops.
+on the model of the unit). A watchdog reports a kernel that loops, after 20 s of its
+own time on the processor, the user time, whatever the machine's load (`watchdog.h`). A
+child process that loops fails the test the same way, but for those meant to stop there,
+which end alone after 1 or 2 s.
 
 The measuring builds stand apart because the field they add to an event-driven task's
 block would hide the reads past its end. AddressSanitizer catches those reads in the
@@ -62,7 +65,7 @@ ticks it gives each task.
 | `create` | what the kernel refuses to create: a period of 0 or of 65535 turns of 2^30, a remainder outside [0, 2^30), a deadline of 0, past the period or of 2^30, an event-driven task without its event or with a workload outside [1, 2^30), more tasks than a byte counts, and for the soft kernel m of 0 or above k |
 | `priority` | an event-driven task created before periodic tasks of shorter deadline runs after them |
 | `ties` | under DM, tasks of one deadline, periodic or event-driven, released together run in the order of their creation, the one created first of higher priority (#194); outside DM (EDF, and EDF* under which DRA and DR_OTE run), no check |
-| `wrap` | the clock jumped from event to event over three wraps, an arrival served late just short of each, tasks left in the ready queue across it; deleting any one of the three time shifts of the arrival and ready queues makes it fail — one of them is reached only through that late arrival, and one makes the kernel loop forever, which the alarm reports |
+| `wrap` | the clock jumped from event to event over three wraps, an arrival served late just short of each, tasks left in the ready queue across it; deleting any one of the three time shifts of the arrival and ready queues makes it fail — one of them is reached only through that late arrival, and one makes the kernel loop forever, which the watchdog reports |
 | `wrapsim` | the same, an instance ending just before a wrap: under DRA and DR_OTE its entry in the simulation queue crosses it, and its deadline must shift too |
 | `wrapinside` | the same, the counter wrapping inside the timer handler once it has found no overflow and before it reads the time (`HostOverflowCheckHook`): the arrival due just before the wrap must still be served, within its deadline, at each of three wraps |
 | `wrapevents` | the same, an event-driven task signalling itself and waiting in the arrival queue beyond each wrap, where periodic tasks count turns of 2^30 apart |
