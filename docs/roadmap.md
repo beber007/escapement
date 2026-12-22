@@ -570,6 +570,16 @@ The items done are kept below, under Done.
 
 ### Issues closed
 
+- **The host tests on a loaded machine (#235), 2026-12-22.** Their alarm of 10 s, there
+  for a kernel that loops, counted the time gone by. Under macOS's background priority,
+  tests of a kernel that returned went past it, those of `coverage.py` and the plain
+  ones: one that takes 1.1 s took over 10. A watchdog now counts the user time, the
+  test's own on the processor (`test/host/watchdog.h`), which a loop uses up whatever
+  the load, up to 20 s: at that priority, the slowest seen took 3.3, and 7.4 as
+  `coverage.py` builds it. A child process sets its own, which ends the test too; the
+  three places whose child checks that the kernel stops, in a loop, keep a limit of 1 or
+  2 s, which ends the child alone.
+
 - **`make bin` converts each image `all` builds (#226), 2026-12-21.** The Pico's and the
   Pico 2's `bin` listed images by hand, apart from `all`, and had not followed it:
   `ReadmeExample` and `StackGuardPico`, among others, had no `.bin`. Each of their

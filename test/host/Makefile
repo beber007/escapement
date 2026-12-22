@@ -50,7 +50,7 @@ SOFT = ../../Escapement/EscapementSoft.c
 PA = ../../Escapement/EscapementHardPA.c
 COREQUEUE = ../../Escapement/CORTEX-Mx/RP2350/Escapement_CoreQueue.c
 HEADERS = Escapement.h Escapement_Config.h Escapement_Types.h Escapement_Processor.h \
-          Escapement_Timer.h Escapement_Interrupts.h
+          Escapement_Timer.h Escapement_Interrupts.h watchdog.h
 
 BUILDS = hard_edf hard_dm soft_edf soft_dm pa_edf pa_dm pa_edfstar pa_dra pa_drote pa_dmslack \
          pa_edf_u3 pa_dm_u3 pa_edfstar_u3 pa_dra_u3 pa_drote_u3 pa_dmslack_u3 \
@@ -322,7 +322,8 @@ $(BUILD)/test_ipc_xh3: test_ipc.c host_port.c xh3edf_model.c xh3edf_model.h $(XH
 	$(CC) $(CFLAGS) $(FLAGS_xh3_edf) -o $@ test_ipc.c host_port.c xh3edf_model.c $(XH3EDF) \
 	   $(COREQUEUE)
 
-$(BUILD)/test_xh3edf: test_xh3edf.c xh3edf_model.c xh3edf_model.h Escapement_Types.h
+$(BUILD)/test_xh3edf: test_xh3edf.c xh3edf_model.c xh3edf_model.h Escapement_Types.h \
+                       watchdog.h
 	$(CC) $(CFLAGS) -o $@ test_xh3edf.c xh3edf_model.c
 
 $(XH3:%=$(BUILD)/test_%): $(BUILD)/test_%: test_xh3kernel.c host_port.c xh3edf_model.c \

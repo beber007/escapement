@@ -83,6 +83,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 #include "Escapement.h"
+#include "watchdog.h"
 
 /* ChildExit: A child process ends with _exit, which skips the handler that writes its
 ** profile under tools/coverage.py: what only a child ran, the ends at the wrap of the
@@ -2486,9 +2487,27 @@ static void TestOverrunSkip(void)
   #endif
 }
 
+/* StartChild: Called first by a child process, whose output goes nowhere. fork gives it
+** no watchdog, and the parent, waiting for it, uses no time of its own: a child whose
+** kernel loops ends the parent as the parent's own watchdog would (Timeout). */
+static pid_t TestProcess;
+static void ChildTimeout(int signal)
+{
+  if (getppid() == TestProcess)
+     kill(TestProcess, signal);
+  _exit(1);
+}
+
+static void StartChild(void)
+{
+  FILE *quiet = freopen("/dev/null", "w", stdout);
+  (void)quiet;
+  Watchdog(ChildTimeout, 20);
+}
+
 /* TestOverrunStop: The same set, without a hook and with one that answers OS_OVERRUN_STOP:
 ** the kernel must stop at the overrun, which a child process meets and loops in, until its
-** alarm ends it, its coverage written, with a code that tells whether the hook ran. */
+** watchdog ends it, its coverage written, with a code that says if the hook ran. */
 #define STOPPED_AT_OVERRUN 42
 static volatile BOOL StopHookRan;
 extern volatile unsigned HostMasked;
@@ -2517,8 +2536,7 @@ static void OverrunStopsIn(UINT8 (*hook)(void *), const char *label)
   if (child == 0) {
      FILE *quiet = freopen("/dev/null", "w", stdout);
      (void)quiet;
-     signal(SIGALRM, StoppedAtOverrun);  /* not the test's watchdog, which fails */
-     alarm(2);
+     Watchdog(StoppedAtOverrun, 2);  /* not the test's watchdog, which fails */
      OverrunSet();
      OSSetOverrunHook(hook);
      StartKernel(NULL, NULL);
@@ -2848,8 +2866,7 @@ static void TestEndInside(TimedMode mode)
      return;
   }
   if (child == 0) {
-     FILE *quiet = freopen("/dev/null", "w", stdout);
-     (void)quiet;
+     StartChild();
      TestTimed(mode);
      ChildExit(write(fds[1], &TimedTrace, sizeof TimedTrace) == sizeof TimedTrace ? 0 : 1);
   }
@@ -2916,8 +2933,7 @@ static void TestSlackAtWrap(void)
         return;
      }
      if (child == 0) {
-        FILE *quiet = freopen("/dev/null", "w", stdout);
-        (void)quiet;
+        StartChild();
         TestSlackAtWrapRun(p);
      }
      waitpid(child, &status, 0);
@@ -2962,8 +2978,7 @@ static UINT32 SpuriousRun(BOOL alarm)
   if (pipe(fds) != 0 || (child = fork()) < 0)
      return 0;
   if (child == 0) {
-     FILE *quiet = freopen("/dev/null", "w", stdout);
-     (void)quiet;
+     StartChild();
      TimedRun = TIMED_EARLY;
      CreateTimedTask(200, 1000, 1000, 0, -1);
      CreateTimedTask(300, 1500, 1500, 0, -1);
@@ -3019,8 +3034,7 @@ static void TestTimeWrap(TimedMode mode)
      return;
   }
   if (child == 0) {
-     FILE *quiet = freopen("/dev/null", "w", stdout);
-     (void)quiet;
+     StartChild();
      TimedPhase = 0x20000000;
      TestTimed(mode);
      ChildExit(write(fds[1], Ends, sizeof ends) == sizeof ends ? 0 : 1);
@@ -3039,8 +3053,7 @@ static void TestTimeWrap(TimedMode mode)
            return;
         }
         if (child == 0) {
-           FILE *quiet = freopen("/dev/null", "w", stdout);
-           (void)quiet;
+           StartChild();
            TimedPhase = 0x3FFFFFFF - ends[e];
            WrapsTaken = 0;
            AtWrap = TRUE;
@@ -3067,8 +3080,7 @@ static void TestTimeWrap(TimedMode mode)
         return;
      }
      if (child == 0) {
-        FILE *quiet = freopen("/dev/null", "w", stdout);
-        (void)quiet;
+        StartChild();
         TimedPhase = 0x40000000 - ends[e];
         TestTimed(mode);
         ChildExit(Failures == 0 ? 0 : 1);
@@ -5076,8 +5088,7 @@ static void TestFirmWrapEnd(void)
      return;
   }
   if (child == 0) {
-     FILE *quiet = freopen("/dev/null", "w", stdout);
-     (void)quiet;
+     StartChild();
      close(fds[1]);
      dup2(fds[0], 0);
      TestTrace(stdin, stdout, 6000, 0x40000000 - 5503);
@@ -5177,10 +5188,12 @@ static void TestFirmWrap(void)
 
 
 /* A kernel that mishandles time can loop forever inside its interrupt handler, where the
-** test has no say; each run takes well under a second. */
+** test has no say; the slowest run seen took 7.4 s of user time,
+** built as tools/coverage.py builds it, at macOS's background priority (2026-12-22). */
 static void Timeout(int signal)
 {
-  static const char message[] = "\nFAILED: the scheduler did not return within 10 s\n";
+  static const char message[] = "\nFAILED: the scheduler did not return in 20 s "
+                                "of user time\n";
   (void)signal;
   write(STDOUT_FILENO, message, sizeof message - 1);
   _exit(1);
@@ -5665,8 +5678,8 @@ int main(int argc, char *argv[])
 {
   setvbuf(stdout, NULL, _IOLBF, 0);   /* keep what was printed if the kernel crashes */
   HostAwaitHook = AwaitSoftTimer;
-  signal(SIGALRM, Timeout);
-  alarm(10);
+  TestProcess = getpid();
+  Watchdog(Timeout, 20);
   if (argc > 1 && strcmp(argv[1], "wrap") == 0)
      TestWrap();
   else if (argc > 1 && strcmp(argv[1], "wrapinside") == 0)

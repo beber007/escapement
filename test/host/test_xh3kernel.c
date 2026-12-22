@@ -72,6 +72,7 @@
 #include <unistd.h>
 #include "Escapement.h"
 #include "EscapementXh3edf.h"
+#include "watchdog.h"
 
 #ifdef HOST_COVERAGE
    int __llvm_profile_write_file(void);
@@ -525,7 +526,7 @@ static void TestOverrun(void)
 }
 
 /* TestOverrunStop: The same set without a hook, then with one that stops: the kernel
-** loops, interrupts masked, until the child's alarm ends it with a code that tells. */
+** loops, interrupts masked, until the child's watchdog ends it with its own code. */
 #define STOPPED_AT_OVERRUN 42
 static volatile BOOL StopHookRan = FALSE;
 static void StoppedAtOverrun(int signal)
@@ -558,8 +559,7 @@ static void OverrunStopsIn(UINT8 (*hook)(void *), const char *label)
   if (child == 0) {
      FILE *quiet = freopen("/dev/null", "w", stdout);
      (void)quiet;
-     signal(SIGALRM, StoppedAtOverrun);
-     alarm(2);
+     Watchdog(StoppedAtOverrun, 2);
      OverrunSet();
      (void)Create();
      OSSetOverrunHook(hook);
@@ -1421,8 +1421,7 @@ static void CoreStopsIn(unsigned core, const char *label)
   if (child == 0) {
      FILE *quiet = freopen("/dev/null", "w", stdout);
      (void)quiet;
-     signal(SIGALRM, StoppedAtCore);
-     alarm(1);
+     Watchdog(StoppedAtCore, 1);
      ToSignaled.Event = OSCreateEventDescriptor();
      (void)Periodic(SignalerTask, 100, 100, &ToSignaled);
      (void)Synchronous(SignaledTask, 20, 2, ToSignaled.Event, NULL);
@@ -1714,7 +1713,8 @@ static void TestLiveSlots(void)
 /* A kernel that loops would hold the run for ever. */
 static void Timeout(int signal)
 {
-  static const char message[] = "\nFAILED: the kernel did not return within 10 s\n";
+  static const char message[] = "\nFAILED: the kernel did not return in 20 s "
+                                "of user time\n";
   (void)signal;
   (void)!write(STDOUT_FILENO, message, sizeof message - 1);
   _exit(1);
@@ -1723,8 +1723,7 @@ static void Timeout(int signal)
 int main(int argc, char *argv[])
 {
   setvbuf(stdout, NULL, _IOLBF, 0);
-  signal(SIGALRM, Timeout);
-  alarm(10);
+  Watchdog(Timeout, 20);
   HostXh3edfReset();
   if (argc > 2 && strcmp(argv[1], "trace") == 0) {
      if (argc > 3 && strtol(argv[3], NULL, 10) != 0)
