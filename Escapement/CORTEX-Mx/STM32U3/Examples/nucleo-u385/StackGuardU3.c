@@ -41,7 +41,11 @@ int main(void)
 
 
 /* Recurse: Takes 1 KB of stack a level, every byte of it written, so that a stack run
-** past its end writes over whatever lies below; and never returns. */
+** past its end writes over whatever lies below; and never returns. GCC 16.2 puts three
+** levels in one frame of 3,080 bytes (read on 2026-12-22: push {r4, lr}, then sub.w sp,
+** #3072). MSPLIM stops that sub whatever its size, before the frame is written; a guard
+** of the MPU of 1 KB, as the RP2040's, could be stepped over, the frame's lowest bytes
+** written first (StackGuardPico.c). */
 static UINT32 Recurse(UINT32 level)
 {
   volatile UINT8 frame[1024];
