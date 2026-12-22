@@ -75,10 +75,10 @@ make ARCH=riscv KERNEL=XH3EDF LIVE=4    # its pool of live tasks: LiveTasksPico2
 make ARCH=riscv RISCV_CROSS_COMPILE=riscv64-unknown-elf-   # Ubuntu's toolchain
 ```
 
-The base is RV32IMAC, with `-mstrict-align`. Every RISC-V core of 32 bits with atomics
-runs it. The Hazard3 has more extensions, which the pico-sdk uses (Zba, Zbb, Zbs, Zbkb,
-Zca, Zcb, Zcmp). With them, the images are 1.1 to 1.5 % smaller (2026-11-06). The port
-keeps the base.
+The base is RV32IMAC, with `-mstrict-align`. Every RISC-V core of 32 bits with
+multiplication and division, atomics and compressed instructions runs it. The Hazard3
+has more extensions, which the pico-sdk uses (Zba, Zbb, Zbs, Zbkb, Zca, Zcb, Zcmp). With
+them, the images are 1.1 to 1.5 % smaller (2026-11-06). The port keeps the base.
 
 The images run from SRAM only. `FLASH`, `TRACE`, `WCET` and `SLEEP_GATE` are refused
 under `ARCH=riscv`, as are `DEEP`, `RUN`, `RUN_VSEL` and `PHASE_PERIODS`, which only

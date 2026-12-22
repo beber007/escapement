@@ -183,7 +183,9 @@ void *OSMalloc(UINT16 size);
 **   (4) (INT32) deadline: Task's deadline (worstCaseExecutionTime <= deadline <= P);
 **   (5) (void *) argument: An instance specific pointer width value.
 ** Returned value: TRUE if the task creation was successful and FALSE otherwise. The
-**   function fails when there's a memory allocation failure. */
+**   function fails when memory runs out, on a period or a deadline outside its limits,
+**   or on one task more than the kernel can count; on the kernel on Xh3edf, on a period
+**   of 2^31 ticks or more, and once the kernel runs (docs/api.md). */
 BOOL OSCreateTask(void task(void *), UINT16 periodCycles, INT32 periodOffset,
                   INT32 deadline, void *argument);
 
@@ -331,7 +333,10 @@ void *OSCreateEventDescriptor(void);
 **   (3) (void *) event: Descriptor returned by OSCreateEventDescriptor();
 **   (4) (void *) arg: An instance specific pointer width value.
 ** Returned value: TRUE if the task creation was successful and FALSE otherwise. The
-**   function fails when there's a memory allocation failure. */
+**   function fails when memory runs out, on a NULL event or one with 255 tasks, on a
+**   workload outside its limits, or on one task more than the kernel can count;
+**   on the kernel on Xh3edf, once the start has built the events' queues, f's turn
+**   included (docs/api.md). */
 BOOL OSCreateSynchronousTask(void task(void *), INT32 workLoad, void *event, void *arg);
 
 /* OSSuspendSynchronousTask: The very last instruction of an event-driven task. This

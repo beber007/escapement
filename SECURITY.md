@@ -7,9 +7,9 @@ the "Report a vulnerability" button under the repository's Security tab
 (https://github.com/beber007/escapement/security/advisories/new). Do not open a public
 issue for it.
 
-Say which kernel (hard, soft or power-aware), which port and which version or commit
-it touches, and how to reproduce it: on the host (`test/host`), under Renode, or on a
-board.
+Say which kernel (hard, soft, power-aware or on Xh3edf), which port and which version or
+commit it touches, and how to reproduce it: on the host (`test/host`), under Renode, or
+on a board.
 
 The project has one maintainer. A fix is made public with its advisory once it is
 released.

@@ -39,9 +39,10 @@ kilobytes of RAM.**
   deadline-monotonic priorities (DM).
 - **No tick.** The timer is set for the next task release, and the processor sleeps
   until then.
-- **Power-aware.** A variant lowers the core voltage and frequency. Each task declares
-  its worst-case execution time. The kernel slows down only as far as every deadline
-  still holds when each task runs for that time.
+- **Power-aware.** A variant lowers the processor's frequency, and its core voltage
+  where the port moves it (not on the RP2350). Each task declares its worst-case
+  execution time. The kernel slows down only as far as every deadline still holds when
+  each task runs for that time.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/pico-dvfs-dark.svg">
@@ -59,12 +60,12 @@ kilobytes of RAM.**
 
 - EDF and DM scheduling without a periodic tick. The cost of a scheduling round is
   measured on the board ([`docs/rp2040.md`](docs/rp2040.md)).
-- A kernel that updates its queues without masking interrupts, with two exceptions.
+- A kernel that updates its queues without masking interrupts, with three exceptions.
   The Cortex-M0+ has no load-linked/store-conditional instructions. There the port
   emulates them, and each emulated store-conditional masks interrupts for a few
   instructions. The hard kernel's pool of tasks created as it runs (`make LIVE=4`)
-  masks them for a few instructions too
-  ([`docs/architecture.md`](docs/architecture.md#synchronisation)).
+  masks them for a few instructions too. The experimental kernel on Xh3edf masks them
+  more ([`docs/architecture.md`](docs/architecture.md#synchronisation)).
 - Lock-free buffers and queues checked over every interleaving by small exhaustive
   models, weak memory ordering included. Each model must also catch variants broken on
   purpose. One model cut the memory barriers of a queue between two cores from fifteen
@@ -147,7 +148,7 @@ would draw a different figure.
 |---|---|---|---|
 | Raspberry Pi Pico (RP2040) | Cortex-M0+, 125 MHz | hard, soft, power-aware with DVFS | the board, on `main` and each pull request; Renode |
 | Arduino UNO Q (STM32U585) | Cortex-M33, 160 MHz | hard, soft; the idle task in Stop 2 | the board, on `main` and each pull request; Renode |
-| Raspberry Pi Pico 2 (RP2350) | Cortex-M33, 150 MHz; also its Hazard3 RISC-V cores ([`docs/riscv.md`](docs/riscv.md)) | hard, soft; power-aware with DVFS on the Cortex-M33; two cores sharing lock-free buffers | the board, on `main` and each pull request: the six examples that count in memory, and the UART, on both pairs of cores; three of them and the DVFS driver under the power-aware kernel; Renode, on the Cortex-M33 only |
+| Raspberry Pi Pico 2 (RP2350) | Cortex-M33, 150 MHz; also its Hazard3 RISC-V cores ([`docs/riscv.md`](docs/riscv.md)) | hard, soft; power-aware on the Cortex-M33, its frequency scaled and its voltage left at 1.10 V; two cores sharing lock-free buffers | the board, on `main` and each pull request: the six examples that count in memory, and the UART, on both pairs of cores; three of them and the DVFS driver under the power-aware kernel; Renode, on the Cortex-M33 only |
 | NUCLEO-U575ZI-Q (STM32U575) | Cortex-M33, 160 MHz | hard, soft: the endurance tests, from the flash too; the hard kernel's idle task in Stop 2, to measure the current | the endurance tests on the board since 2026-09-28; Renode |
 | NUCLEO-U385RG-Q (STM32U385) | Cortex-M33, 96 MHz | hard, soft, power-aware with DVFS between 48 and 96 MHz; the idle task in Stop 2 ([`docs/stm32u3.md`](docs/stm32u3.md)) | the board since 2026-10-09, on `main` and each pull request, with its endurance test; Renode, which also checks the clock set-up and the wake-up from Stop 2 against the reference manual |
 
@@ -345,7 +346,7 @@ Whether this saves energy depends on the chip. Each chip was measured
 | Chip | Measured | DVFS |
 |---|---|---|
 | STM32U5 | 2026-10-03 | saves nothing. A cycle costs least at full speed, and racing to Stop 2 wins at every load |
-| RP2350 | 2026-10-03 | about 10 % at best, within the specified voltage |
+| RP2350 | 2026-10-03 | computed from the currents measured, for a tenth of the processor busy, the idle task in SLEEP with PLL_SYS running and the voltage at 1.10 V: about 5 % at 75 MHz, a point of its driver, and 10 % at 37.5 MHz, which is not one. Next to nothing once SLEEP stops PLL_SYS |
 | RP2040 | 2026-10-10 | up to 5 % with the idle task in WFI, nothing with it in SLEEP. SLEEP instead of WFI cuts the current by 73 %. Stopping PLL_SYS in SLEEP cuts 60 % of the rest (`make SLEEP_GATE=1`) |
 | STM32U3 | 2026-10-10 | pays. A cycle costs 14 % less at 48 MHz in the lower voltage range than at 96 MHz, more than racing to Stop 2 gives back. The power-aware kernel has run there since 2026-10-11. On a light task set, it draws 3 to 4 % less than the hard kernel racing to Stop 2 (2026-10-12, [`docs/stm32u3.md`](docs/stm32u3.md)) |
 

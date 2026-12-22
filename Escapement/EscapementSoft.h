@@ -209,7 +209,10 @@ void *OSMalloc(UINT16 size);
 **                  stances. 0 <= startInstance < k.
 **   (9) (void *) argument: An instance specific pointer width value.
 ** Returned value: TRUE if the task creation was successful and FALSE otherwise. The
-**   function fails when there's a memory allocation failure. */
+**   function fails when memory runs out, on a period, a deadline, a wcet, an m or a k
+**   outside its limits, on a first arrival, startInstance periods after the start, of
+**   65535 cycles of 2^30 or more, or on one task more than the kernel can count
+**   (docs/api.md). It does not check startInstance against k. */
 BOOL OSCreateTask(void task(void *), INT32 wcet, UINT16 periodCycles, INT32 periodOffset,
                   INT32 deadline, UINT8 m, UINT8 k, UINT8 startInstance, void *argument);
 
@@ -329,8 +332,10 @@ void *OSCreateEventDescriptor(void);
 **   (5) (void *) event: Descriptor returned by OSCreateEventDescriptor();
 **   (6) (void *) argument: An instance specific pointer width value.
 ** Returned value: TRUE if the task creation was successful and FALSE otherwise. The
-**   function fails when there's a memory allocation failure, or under EDF when neither
-**   a workload nor an aperiodic utilization is given. */
+**   function fails when memory runs out, on a NULL event or one with 255 tasks, on a
+**   workload or a wcet outside its limits, under EDF when neither a workload nor an
+**   aperiodic utilization is given, or on one task more than the kernel can count
+**   (docs/api.md). */
 BOOL OSCreateSynchronousTask(void task(void *), INT32 wcet, INT32 workLoad,
                              UINT8 aperiodicUtilization, void *event, void *argument);
 

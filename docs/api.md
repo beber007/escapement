@@ -71,10 +71,11 @@ The locals of `main` do not survive the call.
 
 ## Time
 
-Times are counted in ticks of the kernel's timer, which are microseconds on every port.
-The timers of the RP2040 and the RP2350 run at 1 MHz; TIM2 of the STM32U5 gets there
-through a prescaler set for its 160 MHz clock, and the STM32U3's for its 96 MHz, or, under
-the power-aware kernel, from the MSIK's 12 MHz, which the changes of speed leave alone.
+Times are counted in ticks of the kernel's timer, which are microseconds on every port
+but the kernel on Xh3edf's ("On escapement-core's Hazard3" below). The timers of the
+RP2040 and the RP2350 run at 1 MHz; TIM2 of the STM32U5 gets there through a prescaler
+set for its 160 MHz clock, and the STM32U3's for its 96 MHz, or, under the power-aware
+kernel, from the MSIK's 12 MHz, which the changes of speed leave alone.
 
 A period is given in two parts: `periodCycles` full turns of 2^30 ticks, and a remainder
 `periodOffset` below 2^30. This lets a period reach years. `periodCycles` is 0 for any
@@ -104,8 +105,10 @@ Every creation returns `FALSE` when memory runs out, for a period or a deadline 
 those limits, or, under DM, past the number of tasks the kernel can count: 255 in all,
 or 127 with the soft kernel, whose optional instances add the number of tasks to their
 priority. The soft and power-aware kernels also refuse a negative `wcet` or one past the
-deadline, a task that could never meet it. The first instance of every task arrives when
-the kernel starts. There is no offset.
+deadline, a task that could never meet it, and the soft kernel a first arrival,
+`startInstance` periods after the start, of 65,535 turns of 2^30 ticks or more. The
+first instance of every task arrives when the kernel starts, but for the soft kernel's
+`startInstance`.
 
 ### Soft kernel
 
@@ -127,15 +130,18 @@ figure. An understated `wcet` lets the kernel pick a speed too low for the task,
 then misses its deadline. `FourSlotCoresPico` declares 400 µs for a reader measured at
 314 µs at most (`rp2040.md`): measure first, then add a margin.
 
-Whether slowing down saves energy depends on the chip (`power-aware.md`). On the
-STM32U5 it does not: racing to Stop 2 wins at every load. On the RP2350 it saves some
-10 % at best. On the RP2040 it saves up to some 5 % with the idle task in WFI, and
-nothing once the idle task sleeps in SLEEP. On the STM32U3, a cycle costs 14 % less at
-48 MHz than at 96.
+Whether slowing down saves energy depends on the chip (`power-aware.md`). On the STM32U5
+it does not: racing to Stop 2 wins at every load. On the RP2350, with a tenth of the
+processor busy and the idle task in SLEEP, PLL_SYS running, 75 MHz would save some 5 %,
+computed from the currents measured on 2026-10-03; it is the one point of the driver
+between the crystal's 12 MHz and 150. On the RP2040 it saves up to some 5 % with the
+idle task in WFI, and nothing once the idle task sleeps in SLEEP. On the STM32U3, a
+cycle costs 14 % less at 48 MHz than at 96.
 
 `OSSetMinimalProcessorSpeed(speed)`, called before `OSStartMultitasking`, keeps the
 processor at or above an operating point (`OS_12MHZ_SPEED`, `OS_50MHZ_SPEED`,
-`OS_125MHZ_SPEED` on the Pico; `OS_48MHZ_SPEED`, `OS_96MHZ_SPEED` on the NUCLEO-U385RG-Q).
+`OS_125MHZ_SPEED` on the Pico; `OS_12MHZ_SPEED`, `OS_75MHZ_SPEED`, `OS_150MHZ_SPEED` on
+the Pico 2; `OS_48MHZ_SPEED`, `OS_96MHZ_SPEED` on the NUCLEO-U385RG-Q).
 
 ### When an instance overruns
 
@@ -445,13 +451,15 @@ not change. Always retry it in a loop, and never read a failure as a conflict.
 
 ### Between the two cores
 
-All three mechanisms assume one core. Slot buffers are the exception, when read with
-`OS_READ_MULTIPLE`; `OS_READ_ONLY_ONCE` marks the slot read with an LL/SC pair, which
-the Cortex-M0+ emulates for one core only. The emulated pair relies on a reservation
-bit that only interrupts clear, and the queue's announced operation assumes preemptions
-that nest: a caller completes, through `PendingOp`, an operation it preempted, whose
-descriptor on that operation's stack is then still alive. `test/model/fifo.py` checks
-it access by access; nothing checks it at run time.
+All three mechanisms assume one core. Slot buffers are the exception. The models and the
+boards check them between the cores with `OS_READ_MULTIPLE`; `OS_READ_ONLY_ONCE` only
+compares the number of the slot read with the last one's, and no model nor board checks
+that mode between two cores. The LL/SC pair that the 3-slot buffer and the queue take is
+emulated on the Cortex-M0+ for one core only: it relies on a reservation bit that only
+interrupts clear. And the queue's announced operation assumes preemptions that nest: a
+caller completes, through `PendingOp`, an operation it preempted, whose descriptor on
+that operation's stack is then still alive. `test/model/fifo.py` checks it access by
+access; nothing checks it at run time.
 
 The 4-slot buffer works between the two cores of the Pico, as `FourSlotCoresPico` shows
 on the board (`rp2040.md`). Both slot buffers work between those of the Pico 2, since
@@ -595,6 +603,15 @@ release does not hold it to the 8 hours of endurance, and ships none of its imag
   and refuse a task more. The Pico 2's Makefile then builds `LiveTasksPico2` alone.
 - EDF only. Deadline-monotonic scheduling, the execution times and the trace stop its
   compilation.
+
+Its times are in ticks of the unit, 150 cycles each: a microsecond at 150 MHz, 8 us on
+escapement-core's SoC, at 18.75 MHz. The timer events (`OSScheduleTimerEvent`) count in
+TIMER0's microseconds there, not in those ticks (`docs/riscv.md`).
+
+`OSStartMultitasking` returns `FALSE` on a unit of another size than `XH3EDF_SLOTS`. The
+tasks run at the lowest levels of the interrupt controller, those of the unit's lines,
+so a device's handler preempts any task. To leave the lines room, levels 7 to 14 of a
+device are one there (`Escapement_RISCV.h`).
 
 Where it schedules otherwise than `EscapementHard.c`:
 
