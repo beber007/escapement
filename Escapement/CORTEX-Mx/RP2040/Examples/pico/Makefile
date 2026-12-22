@@ -144,12 +144,17 @@ $(shell mkdir -p $(B))
 # KERNEL=PA in the same directory), the objects are removed and made again rather than
 # linked as they were, which the dependencies of -MMD do not see; removed, not dated, since
 # make 3.81, macOS's, dates to the second.
-FLAGS := $(CFLAGS) $(AFLAGS)
+# The compiler's name is there too, and a checksum of the port's linker scripts: nothing
+# depends on either, and an image of another compiler, or linked before a script was
+# edited, was kept (#249). The script's name is there as on the other boards (#243).
+FLAGS := $(CC) $(CFLAGS) $(AFLAGS) $(LINKERFILE) \
+         $(shell cksum $(sort $(LINKERFILE) $(wildcard ../../*.ld)))
 # Not under make -n, which only prints: tools/check_order_mutants.sh asks it for the
 # commands of other kernels, which would remove the images of this one.
 ifeq (,$(findstring n,$(firstword -$(MAKEFLAGS))))
 ifneq ($(FLAGS),$(shell cat $(B)/flags 2>/dev/null))
-   $(shell rm -f $(B)/*.o $(B)/*.d $(B)/*.elf $(B)/*.bin; echo '$(FLAGS)' > $(B)/flags)
+   $(shell rm -f $(B)/*.o $(B)/*.d $(B)/*.elf $(B)/*.bin; \
+           echo '$(subst ','\'',$(FLAGS))' > $(B)/flags)
 endif
 endif
 

@@ -570,6 +570,15 @@ The items done are kept below, under Done.
 
 ### Issues closed
 
+- **Another compiler, or an edited linker script (#249), 2026-12-22.** The flags kept in
+  `$(B)/flags`, whose change removes the images, held neither: `make CROSS_COMPILE=`
+  with another compiler answered that nothing was to be done, and an edit of a `.ld`
+  linked nothing again. They now hold the compiler's name and a checksum of the port's
+  linker scripts, on the five examples. Another compiler of the same name, updated or
+  found first in the `PATH`, is still not seen. `tools/check_options.sh` checks both on
+  a copy of each Makefile and of its scripts: on the Makefiles before, it found the
+  image kept in 22 cases.
+
 - **A limit of time gone by no longer reads as a fault caught (#250), 2026-12-22.**
   `tools/mutants.py` recorded a mutant as killed when a step went past 600 s, or when
   `tools/differential.py` went past 60 s on one trace. A loaded machine can do either
