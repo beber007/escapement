@@ -17,12 +17,15 @@
 #
 # Powered by the PPK2 the SWD reads nothing at 5 MHz, and does at 1: ADAPTER_KHZ=1000.
 #
-# Loaded as tools/pico2_check.py loads an image: the RCP seeded first, core 1 held off in
-# the PSM, which also leaves the chip free to enter SLEEP and DORMANT, both cores then
-# asleep. The debug port's power-up requests are then cleared (DP CTRL/STAT, CDBGPWRUPREQ
-# and CSYSPWRUPREQ): left set, as OpenOCD leaves them, the debug domain stays powered and
-# clocked, which the PPK2 would count in each phase, as the NUCLEO's ST-LINK did
-# (docs/stm32u5.md). Reading the Results sets them again: read once the measure is done.
+# Loaded as tools/pico2_check.py loads an image, but for the .bss, which it does not
+# clear: --read is for once the phases have run, and would show the values of a run
+# before if the image never started. The RCP is seeded first, core 1 held off in the
+# PSM, which also leaves the chip free to enter SLEEP and DORMANT, both cores then
+# asleep. The debug port's power-up requests are then cleared (DP CTRL/STAT,
+# CDBGPWRUPREQ and CSYSPWRUPREQ): left set, as OpenOCD leaves them, the debug domain
+# stays powered and clocked, which the PPK2 would count in each phase, as the NUCLEO's
+# ST-LINK did (docs/stm32u5.md). Reading the Results sets them again: read once the
+# measure is done.
 set -eu
 
 HERE=$(cd "$(dirname "$0")" && pwd)

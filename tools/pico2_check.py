@@ -176,8 +176,18 @@ def build_seed(directory):
     return binary
 
 
+def clear_bss(elf):
+    """The command that clears elf's .bss, which load_image and the writing of the flash
+    leave as it was. An image that never starts then leaves zeros, with which each
+    image's check fails, and not the Results of a run before, its own or that of an
+    image that kept them at the same address (#208)."""
+    start, end = symbol(elf, "_bss"), symbol(elf, "_ebss")
+    return f"mww {start:#x} 0 {(end - start) // 4}"
+
+
 def load(elf, seed):
-    """Load elf after the seed; with no seed, write it into the flash and boot it."""
+    """Load elf after the seed; with no seed, write it into the flash and boot it. Its
+    .bss is cleared before it starts (clear_bss)."""
     refuse_xh3edf(elf)
     if is_riscv(elf):
         # The image before, on the Hazard3, leaves the Cortex-M33 unexamined, and "reset
@@ -186,21 +196,24 @@ def load(elf, seed):
         boot = [f"mww {WATCHDOG_SCRATCH2 + 4 * i:#x} {w:#x}"
                 for i, w in enumerate(RAM_IMAGE_BOOT)]
         out = openocd(["reset halt", f"mww {PSM_FRCE_OFF_SET:#x} {PSM_PROC1:#x}",
-                       f"load_image {elf}"] + boot +
+                       clear_bss(elf), f"load_image {elf}"] + boot +
                       [f"mww {PSM_FRCE_OFF_CLR:#x} {PSM_PROC1:#x}", f"mww {DEMCR:#x} 0",
                        "resume"])
         if "bytes written" not in out:
             sys.exit(f"could not load {elf}:\n{out}")
         return
     if seed is None:
-        out = subprocess.run(["sh", os.path.join(TOOLS, "pico2_flash.sh"), elf],
-                             capture_output=True, text=True, timeout=120).stdout
-        if "Verified OK" not in out:
-            sys.exit(f"could not write {elf} into the flash:\n{out}")
+        run = subprocess.run(["sh", os.path.join(TOOLS, "pico2_flash.sh"), elf,
+                              clear_bss(elf)],
+                             capture_output=True, text=True, timeout=120)
+        if run.returncode != 0:
+            sys.exit(f"could not write {elf} into the flash and start it:\n"
+                     f"{run.stdout}{run.stderr}")
         return
     out = openocd(["reset halt", f"mww {PSM_FRCE_OFF_SET:#x} {PSM_PROC1:#x}",
                    f"load_image {seed} 0x20000000 bin", "resume 0x20000000",
-                   "wait_halt 500", f"load_image {elf}", "resume 0x20000000"])
+                   "wait_halt 500", clear_bss(elf), f"load_image {elf}",
+                   "resume 0x20000000"])
     if out.count("bytes written") < 2:
         sys.exit(f"could not load {elf}:\n{out}")
 

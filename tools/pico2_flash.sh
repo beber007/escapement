@@ -5,7 +5,11 @@
 # Write an image linked into the flash (make FLASH=1, Examples/pico2/build-flash) into the
 # Pico 2's flash, and boot it as a power-up would, through the bootrom, on the UNO Q:
 #
-#   OPENOCD=~/opt/openocd-rpi/bin/openocd PROBE=probe3 tools/pico2_flash.sh ELF
+#   OPENOCD=~/opt/openocd-rpi/bin/openocd PROBE=probe3 \
+#       tools/pico2_flash.sh ELF [COMMAND]
+#
+# COMMAND is given to OpenOCD between the writing and the reset: tools/pico2_check.py
+# clears the image's .bss there, for the values of a run before not to be read (#208).
 #
 # The chip is first restarted by the RP-AP's rescue (rescue_reset of Raspberry Pi's
 # target/rp2350.cfg), which stops both cores in the bootrom whatever the flash holds, as
@@ -22,6 +26,7 @@ set -eu
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 ELF=$1
+BEFORE_RESET=${2:-}
 OUT=$(mktemp)
 trap 'rm -f "$OUT"' EXIT
 OCD=${OPENOCD:-openocd}
@@ -29,8 +34,12 @@ OCD=${OPENOCD:-openocd}
 "$OCD" -f interface/cmsis-dap.cfg -c "$(sh "$HERE/probe.sh")" \
     -c "adapter speed ${ADAPTER_KHZ:-5000}" \
     -c "set USE_CORE 0" -f target/rp2350.cfg -c init -c rescue_reset \
-    -c "program $ELF verify" -c "reset run" -c exit 2>&1 |
+    -c "program $ELF verify" -c "$BEFORE_RESET" -c "reset run" -c "echo {image reset}" \
+    -c exit 2>&1 |
     tee "$OUT" | grep -E 'Programming|Verified|rror' || true
-# The writing's outcome as the exit status: the pipe above took grep's, and a failed write
-# left the image before running for the next tool to read (a review, 2026-10-11).
-grep -q 'Verified OK' "$OUT"
+# The outcome as the exit status: the pipe above took grep's, and a failed write left
+# the image before running for the next tool to read (a review, 2026-10-11). OpenOCD
+# stops at the first command that fails: without the last one's text, COMMAND or the
+# reset did.
+grep -q 'Verified OK' "$OUT" || exit 1
+grep -q '^image reset' "$OUT" || { echo "written, but not started" >&2; exit 1; }

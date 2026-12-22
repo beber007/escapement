@@ -571,6 +571,15 @@ The items done are kept below, under Done.
 
 ### Issues closed
 
+- **The Pico 2's check no longer judges the run before (#208), 2026-12-22.** OpenOCD's
+  `load_image` does not write an image's `.bss`, which the image clears as it starts.
+  One that never started left there the `Results` of a run before, its own or that of an
+  image that kept them at the same address, and `tools/pico2_check.py` could print "ok"
+  on them. It now clears the `.bss` before each load, for the Cortex-M33 and for the
+  Hazard3, and before the reset that boots an image written into the flash: on zeros,
+  each image's check fails. `tools/soak.py` does the same for a Pico 2's image in SRAM.
+  `tools/pico2_flash.sh` now fails too when the image is written but not reset.
+
 - **The host tests under another compiler or other options (#256), 2026-12-23.** In a
   directory already built, `make -C test/host CC= OPT=` compiled nothing, and ran the
   binaries of the build before; the litmus bench did the same. Each binary now keeps
