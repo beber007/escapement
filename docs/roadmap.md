@@ -570,6 +570,17 @@ The items done are kept below, under Done.
 
 ### Issues closed
 
+- **cppcheck reads the scheduling cost's build on the Hazard3 (#231), 2026-12-22.** With
+  a `-D`, cppcheck reads the one configuration the options set, so the RISC-V passes
+  left out `ESCAPEMENT_MEASURE_SCHEDULING_COST`'s code, `CYCLES()` through `mcycle`
+  among it. A pass now reads the timer's file with it. A write past an array planted
+  under `__riscv`, beside `CYCLES()`, is found by that pass and by none without the
+  option; one in `CloseCostRound`, which both cores share, was found on Arm already. The
+  pass takes 0.02 s on home (2026-12-23). Of the other options that open code the RISC-V
+  passes leave out, the Makefile refuses `KERNEL=PA`, `TRACE`, `WCET` and `SLEEP_GATE`
+  for RISC-V, `SOAK_FIRM` is read on Arm, and `ESCAPEMENT_MEASURE_ADMISSION_COST` is the
+  Pico's alone.
+
 - **`UNDERVOLT=0` and the other switches given 0 (#255), 2026-12-22.** The examples'
   Makefiles test a switch with `ifdef`, which takes any value: `KERNEL=PA UNDERVOLT=0`
   built the Pico's image below the specified voltage, `FLASH=0` one for the flash,

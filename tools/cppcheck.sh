@@ -18,10 +18,11 @@
 # 2's Hazard3 cores are read the same way, through the RISC-V layer with the files make
 # ARCH=riscv builds (issue #77), a pass a configuration: the hard and the soft kernels,
 # each under EDF and under deadline-monotonic scheduling; then LIVE=4's pool and
-# LiveTasksPico2, and the kernel on Xh3edf, make ARCH=riscv KERNEL=XH3EDF's (#207), then
-# with its pool, KERNEL=XH3EDF LIVE=4's, and LiveTasksPico2. SoakFirmPico2's SOAK_FIRM
-# is read on Arm alone, a defect planted in it found there (2026-12-21). The kernel on
-# Xh3edf is checked with the host test too, on its model of the unit.
+# LiveTasksPico2, the scheduling cost's build (#231), and the kernel on Xh3edf, make
+# ARCH=riscv KERNEL=XH3EDF's (#207), then with its pool, KERNEL=XH3EDF LIVE=4's, and
+# LiveTasksPico2. SoakFirmPico2's SOAK_FIRM is read on Arm alone, a defect planted in it
+# found there (2026-12-21). The kernel on Xh3edf is checked with the host test too, on
+# its model of the unit.
 #
 # The level is warning, portability and performance: what may be a defect. At the style
 # level cppcheck reports mostly pointers that could be const, and a few false positives
@@ -132,6 +133,14 @@ cppcheck --quiet --error-exitcode=1 --inline-suppr --std=c99 -D__riscv \
     "$P2/Escapement_Processor.c" "$P2/Escapement_TimerEvent.c" "$P2/Escapement_UART.c" \
     "$P2/Escapement_Core1.c" "$P2/Escapement_CoreQueue.c" \
     "$P2/Examples/pico2/LiveTasksPico2.c"
+# The scheduling cost's build, whose cycles the Hazard3 counts in mcycle: a line to
+# uncomment in Escapement_Config.h (#231). Of the files of this build, the timer's alone
+# reads the option.
+echo "== $P2, RISC-V, ESCAPEMENT_MEASURE_SCHEDULING_COST"
+cppcheck --quiet --error-exitcode=1 --inline-suppr --std=c99 -D__riscv \
+    -DESCAPEMENT_MEASURE_SCHEDULING_COST --enable=warning,portability,performance \
+    --platform=unix32 -I "$P2/Examples/pico2" -I "$P2" -I "$R" -I "$M" -I "$K" \
+    "$P2/Escapement_Timer.c"
 echo "== $P2, RISC-V, KERNEL=XH3EDF"
 # shellcheck disable=SC2046  # one file per example
 cppcheck --quiet --error-exitcode=1 --inline-suppr --std=c99 -D__riscv \
