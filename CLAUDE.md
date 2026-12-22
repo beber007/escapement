@@ -248,6 +248,8 @@ tools/check_order_mutants.sh Escapement/CORTEX-Mx/RP2350/Examples/pico2 ARCH=ris
                                      # the same on the Hazard3 objects (#78)
 
 sh tools/check_encoding.sh           # every tracked file must be valid UTF-8
+sh tools/check_release.sh v0.2.0     # a tag's number against Escapement.h's, as
+                                     # release.yml checks it first (#202); --self-test
 sh tools/check_options.sh            # each example's Makefile refuses an option it does
                                      # not take, a SCHEDULER or a POWER the code does
                                      # not name, a SCHEDULER the POWER would replace,
