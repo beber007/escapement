@@ -8,9 +8,11 @@
 ** (Escapement_CortexMx.c), so the overflow must fault there, a HardFault with STKOF set
 ** in the CFSR, the main stack pointer still above the end of the globals; Depth says how
 ** deep the task went. Without the limit the stack ran through the globals and into the
-** code, on the board on 2026-10-04 (docs/roadmap.md, Done, "A stack that faults"). Sentinel, the last global
-** the linker places, kept its value both times there: it is no witness of the overrun,
-** the stack pointer is.
+** code, on the board on 2026-10-04 (docs/roadmap.md, Done, "A stack that faults").
+** Sentinel kept its value both times there: it is no witness of the overrun, the stack
+** pointer is. Sentinel is not the last of the globals: on the Cortex-M33 Depth follows
+** it, and on the Hazard3 Depth, then the larger globals of the port and of the kernel
+** (built with GCC 16.2 on 2026-12-20).
 **
 ** On the Hazard3 cores (make ARCH=riscv) the guard is a region of the PMP, no access,
 ** over the 1 KB the linker script keeps between the globals and the stack
@@ -68,8 +70,7 @@ int main(void)
 
 
 /* Recurse: Takes a little over FRAME_BYTES a level, its array written whole, so that a
-** stack run past its end writes over whatever lies below, Sentinel included; and never
-** returns.
+** stack run past its end writes over whatever lies below; and never returns.
 ** On the Hazard3, an array of 512 bytes a level (528 with ra, aligned) and not inlined,
 ** as StackGuardPico: a frame well under the guard's 1 KB does not step over it. */
 static UINT32 Recurse(UINT32 level)
@@ -79,7 +80,8 @@ static UINT32 Recurse(UINT32 level)
   for (i = 0; i < sizeof frame; i += 1)
      frame[i] = (UINT8)level;
   Depth = level;
-  /* Bounded only so that GCC sees an end: the stack, 512 KB, is gone long before. */
+  /* Bounded only so that GCC sees an end: the stack, over 500 KB on the RP2350, is
+  ** gone long before. */
   return (level < 100000u ? Recurse(level + 1) : 0) + frame[0] + frame[sizeof frame - 1];
 } /* end of Recurse */
 
