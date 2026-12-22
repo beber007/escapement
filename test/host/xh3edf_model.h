@@ -33,7 +33,7 @@
 #define XH3EDF_EDFDL    0xbc5   /* its relative deadline */
 #define XH3EDF_EDFABS   0xbc6   /* its absolute deadline, read only */
 #define XH3EDF_EDFCFG   0xbc7   /* its flags, bit 0 written, the others read only */
-#define XH3EDF_EDFOVR   0xbc8   /* overruns, a bit a slot, write 1 to clear */
+#define XH3EDF_EDFOVR   0xbc8   /* overruns, a bit a slot (31:16, budgets), 1 clears */
 #define XH3EDF_EDFNEXT  0xbc9   /* read: claim the slot that preempts */
 #define XH3EDF_EDFDONE  0xbca   /* write: end the task on top; read: the depth */
 #define XH3EDF_EDFREL   0xbcb   /* write: release an event-driven slot; read: the time */
@@ -66,5 +66,10 @@ void HostXh3edfTick(void);
 int HostXh3edfRequest(void);
 /* Whether the unit raises the core's timer interrupt (mip.MTIP): a bit of EDFOVR set. */
 BOOL HostXh3edfOverrun(void);
+/* What the unit does when an instance of the slot counts a cycle past its budget:
+** EDFOVR[16 + slot] set, which raises the timer's line until written 1. The model
+** counts no cycle: a test calls it where a budget would run out, inside an instance of
+** the slot, which the unit counts only once claimed. */
+void HostXh3edfBudgetSpent(UINT32 slot);
 
 #endif /* _XH3EDF_MODEL_H_ */

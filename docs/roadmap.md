@@ -564,6 +564,15 @@ The items done are kept below, under Done.
 
 ### Issues closed
 
+- **The kernel on Xh3edf clears the overrun of a budget it did not set (#217),
+  2026-12-20.** A budget of cycles an image before left in `EDFBUD` sets its slot's
+  bit in `EDFOVR[31:16]` once an instance runs past it, and that bit raises the timer's
+  interrupt; `_OSXh3edfOverrun` cleared only the slots' bits, so the interrupt would be
+  taken again at once, for ever. It now clears the high half it reads too, counted
+  nowhere. Writing `EDFBUD` 0 at the start was left aside: a unit built without budgets
+  traps on that register. The host's model keeps that half of `EDFOVR`, and
+  `test_xh3kernel budget`, seen to fail before, checks the handler clears it.
+
 - **cppcheck reads the soft kernel and deadline-monotonic scheduling on the Hazard3
   cores (#211), 2026-12-21.** With `-D__riscv`, cppcheck read only the configuration the
   options set: the hard kernel under EDF. `tools/cppcheck.sh` now makes a RISC-V pass a

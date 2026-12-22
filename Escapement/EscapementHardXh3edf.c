@@ -177,12 +177,18 @@ static UINT32 Uncounted;
 /* _OSXh3edfOverrun: Called by the port's handler of the timer interrupt, interrupts off,
 ** while EDFOVR has a bit set: the slots whose arrival found their instance unfinished.
 ** The unit has already skipped that release. Each bit is cleared before its hook is
-** called, so that an overrun meanwhile raises the interrupt again. */
+** called, so that an overrun meanwhile raises the interrupt again. The high half,
+** the overruns of the budgets of cycles (EDFBUD), raises it too: the kernel sets no
+** budget, but a budget an image before this one left stays, and its bit, never
+** cleared, would have the interrupt taken again at once, for ever (#217). It is
+** cleared and counted nowhere. EDFBUD itself is not written: a unit built without
+** budgets traps on it, and EDFOVR takes the write either way. */
 void _OSXh3edfOverrun(void)
 {
-  UINT32 bits = _OSXh3edfRead(XH3EDF_EDFOVR) & ((1u << XH3EDF_SLOTS) - 1);
+  UINT32 ovr = _OSXh3edfRead(XH3EDF_EDFOVR);
+  UINT32 bits = ovr & ((1u << XH3EDF_SLOTS) - 1);
   UINT32 slot;
-  _OSXh3edfWrite(XH3EDF_EDFOVR, bits);
+  _OSXh3edfWrite(XH3EDF_EDFOVR, bits | (ovr & 0xFFFF0000u));
   #ifdef ESCAPEMENT_LIVE_TASKS
      Uncounted = bits;
   #endif
@@ -514,9 +520,9 @@ static BOOL SlotsMatch(void)
 ** which no write clears either: a first EDFREL would wait for that deadline, up to 2^31
 ** ticks with the time restarted at 0, or a release come with no signal run a task its
 ** queue still holds. That, and the rest of the unit, its stack of tasks claimed,
-** EDFLEAD and the budgets, is taken as its reset leaves it. Returns FALSE when the
-** unit's slots are not the kernel's or the memory runs out for the events' queues;
-** never returns otherwise. */
+** EDFLEAD and the budgets, is taken as its reset leaves it; the overruns of a budget
+** left are cleared by _OSXh3edfOverrun. Returns FALSE when the unit's slots are not the
+** kernel's or the memory runs out for the events' queues; never returns otherwise. */
 BOOL OSStartMultitasking(void (*f)(void *), void *arg)
 {
   UINT32 slot;

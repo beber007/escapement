@@ -18,11 +18,12 @@
 ** end.
 **
 ** What it leaves out: the budgets (EDFBUD, EDFUSED, EDFMAX, EDFRUN), which count
-** cycles, and with them the high half of EDFOVR, their overruns, which reads 0 here and
-** takes no write; EDFPHASE, the cycles since the last tick; the register windows
-** (MWINDOWS), which belong to the core; the time stopped by a debugger; U-mode. An
-** access to one of those registers stops the test, rather than answer what the unit
-** would not.
+** cycles; EDFPHASE, the cycles since the last tick; the register windows (MWINDOWS),
+** which belong to the core; the time stopped by a debugger; U-mode. An access to one
+** of those registers stops the test, rather than answer what the unit would not. The
+** budgets' overruns, the high half of EDFOVR, are kept: read, cleared by a write of 1
+** and raising the timer's line as the unit does, set by a test inside an instance,
+** where the unit would have counted a budget out (HostXh3edfBudgetSpent).
 **
 ** THE ORDER WITHIN A TICK. The unit works by cycles, 150 a tick on escapement-core's
 ** bench, and this model by ticks. All that the unit does in the cycles of one tick
@@ -70,6 +71,7 @@ static BOOL Periodic[HOST_XH3EDF_SLOTS];
 static BOOL Ready[HOST_XH3EDF_SLOTS];
 static BOOL Active[HOST_XH3EDF_SLOTS];
 static BOOL Overrun[HOST_XH3EDF_SLOTS];
+static BOOL BudgetOverrun[HOST_XH3EDF_SLOTS];   /* EDFOVR[16 + slot] */
 static BOOL Pending[HOST_XH3EDF_SLOTS];
 /* The slot's deadline has passed: kept, as the unit keeps it, so that a deadline 2^31
 ** ticks behind the time does not read as one ahead. */
@@ -98,7 +100,7 @@ void HostXh3edfReset(void)
   Depth = 0;
   for (s = 0; s < HOST_XH3EDF_SLOTS; s++) {
      Arrival[s] = Period[s] = RelDeadline[s] = AbsDeadline[s] = 0;
-     Periodic[s] = Ready[s] = Active[s] = Overrun[s] = FALSE;
+     Periodic[s] = Ready[s] = Active[s] = Overrun[s] = BudgetOverrun[s] = FALSE;
      Pending[s] = Signal[s] = FALSE;
      /* The unit finds its deadlines of 0 passed in its first cycle out of reset, the
      ** time 0 too, before any access can move the time. */
@@ -202,9 +204,14 @@ BOOL HostXh3edfOverrun(void)
 {
   UINT32 s;
   for (s = 0; s < HOST_XH3EDF_SLOTS; s++)
-     if (Overrun[s])
+     if (Overrun[s] || BudgetOverrun[s])
         return TRUE;
   return FALSE;
+}
+
+void HostXh3edfBudgetSpent(UINT32 slot)
+{
+  BudgetOverrun[slot] = TRUE;
 }
 
 /* NotModelled: Stops the test on a CSR the model does not have. */
@@ -244,7 +251,7 @@ UINT32 HostXh3edfRead(UINT32 csr)
                (Signal[Sel] ? XH3EDF_CFG_SIGNAL : 0);
      case XH3EDF_EDFOVR:
         for (s = 0; s < HOST_XH3EDF_SLOTS; s++)
-           value |= (UINT32)Overrun[s] << s;
+           value |= (UINT32)Overrun[s] << s | (UINT32)BudgetOverrun[s] << (16 + s);
         return value;
      case XH3EDF_EDFNEXT: {
         int best = Best();
@@ -303,9 +310,12 @@ void HostXh3edfWrite(UINT32 csr, UINT32 value)
            Periodic[Sel] = (value & XH3EDF_CFG_PERIODIC) != 0;
         break;
      case XH3EDF_EDFOVR:
-        for (s = 0; s < HOST_XH3EDF_SLOTS; s++)
+        for (s = 0; s < HOST_XH3EDF_SLOTS; s++) {
            if (value >> s & 1)
               Overrun[s] = FALSE;
+           if (value >> (16 + s) & 1)
+              BudgetOverrun[s] = FALSE;
+        }
         break;
      case XH3EDF_EDFDONE:
         if (Depth == 0)

@@ -27,7 +27,7 @@
 #define XH3EDF_EDFDL   0xbc5
 #define XH3EDF_EDFABS  0xbc6
 #define XH3EDF_EDFCFG  0xbc7
-#define XH3EDF_EDFOVR  0xbc8   /* the overruns, a bit a slot, written 1 to clear */
+#define XH3EDF_EDFOVR  0xbc8   /* overruns, a bit a slot (31:16, budgets), 1 clears */
 #define XH3EDF_EDFNEXT 0xbc9   /* read: claims the slot that preempts, bit 31 if none */
 #define XH3EDF_EDFDONE 0xbca   /* written: ends the task on top; read: the depth */
 #define XH3EDF_EDFREL  0xbcb   /* written: releases an event-driven slot, its number */
