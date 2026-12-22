@@ -647,8 +647,7 @@ runs in the CI, on every path through the buffers' functions. It reads:
 
 - the variants of the four ports in the matrices of `build.yml` that the suites under
   Renode run (`emulation.md`);
-- the seven the job `riscv` makes for the Hazard3 cores, two of them the kernel's on
-  Xh3edf;
+- those the job `riscv` makes for the Hazard3 cores, the kernel's on Xh3edf among them;
 - those the job `second-compiler` makes under GCC 14.2, the only ones it reads of the
   STM32U3's DRA, DR_OTE and DM_SLACK.
 

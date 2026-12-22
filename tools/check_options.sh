@@ -73,6 +73,13 @@ done
 for d in "$U5" "$Q"; do
     check refused "$d" KERNEL=PA
 done
+# BUDGET is the kernel on Xh3edf's alone (#238).
+check taken "$P2" ARCH=riscv KERNEL=XH3EDF BUDGET=1
+check taken "$P2" ARCH=riscv KERNEL=XH3EDF LIVE=4 BUDGET=1
+check refused "$P2" ARCH=riscv BUDGET=1
+for d in "$P" "$P2" "$U3" "$U5" "$Q"; do
+    check refused "$d" BUDGET=1
+done
 # SLEEP_SPEED is read by the power-aware kernel alone: another kernel dropped it. A
 # point the port does not have is refused by the Makefile.
 for d in "$P" "$P2" "$U3"; do
@@ -101,6 +108,7 @@ switch "$P" UNDERVOLT KERNEL=PA
 switch "$P" RUN KERNEL=PA sleep
 switch "$P2" RUN
 switch "$P2" DEEP
+switch "$P2" BUDGET ARCH=riscv KERNEL=XH3EDF
 for o in FAST FLASH TRACE WCET; do
     switch "$U3" "$o"
 done
@@ -277,10 +285,10 @@ for o in SLEEP_GATE=1 DEEP=1 RUN=1 RUN_VSEL=9 PHASE_PERIODS=20; do
 done
 check refused "$P2" ARCH=riscv B=build-riscv KERNEL=PA
 check taken "$P2" ARCH=riscv B=build-riscv KERNEL=SOFT
-# Under ARCH=riscv, the images are built in SRAM, KERNEL, SCHEDULER and LIVE their only
-# options so far (#77): LIVE since LiveTasksPico2 passed on the Pico 2's Hazard3 cores
-# (2026-12-17). Only SleepPico2 reads DEEP, RUN, RUN_VSEL and PHASE_PERIODS, and
-# ARCH=riscv does not build it (#90).
+# Under ARCH=riscv, the images are built in SRAM, KERNEL, SCHEDULER, LIVE and BUDGET
+# their only options so far (#77): LIVE since LiveTasksPico2 passed on the Pico 2's
+# Hazard3 cores (2026-12-17). Only SleepPico2 reads DEEP, RUN, RUN_VSEL and
+# PHASE_PERIODS, and ARCH=riscv does not build it (#90).
 for o in FLASH=1 TRACE=1 WCET=1 SLEEP_GATE=1 DEEP=1 RUN=1 RUN_VSEL=9 \
          PHASE_PERIODS=20; do
     check refused "$P2" ARCH=riscv B=build-riscv "$o"

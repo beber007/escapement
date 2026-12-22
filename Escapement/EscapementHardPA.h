@@ -121,6 +121,12 @@
    #error "ESCAPEMENT_LIVE_TASKS is for the hard kernel under EDF"
 #endif
 
+/* The budgets of cycles (ESCAPEMENT_BUDGET) are counted by escapement-core's unit,
+** which the kernel on Xh3edf alone reads (EscapementHard.h, "BUDGETS"). */
+#ifdef ESCAPEMENT_BUDGET
+   #error "ESCAPEMENT_BUDGET is not an option of this kernel"
+#endif
+
 /* The execution times (ESCAPEMENT_MEASURE_WCET) are measured by the hard and soft kernels
 ** only: here an instance takes longer at a lower speed, and its ticks would need scaling
 ** by the speed of each stretch of it, changed inside the timer handler (api.md,

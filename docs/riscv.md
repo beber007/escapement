@@ -72,6 +72,7 @@ make ARCH=riscv SCHEDULER=DEADLINE_MONOTONIC_SCHEDULING
 make ARCH=riscv LIVE=4                  # the pool of live tasks, and LiveTasksPico2
 make ARCH=riscv KERNEL=XH3EDF           # the kernel on escapement-core's Xh3edf
 make ARCH=riscv KERNEL=XH3EDF LIVE=4    # its pool of live tasks: LiveTasksPico2 alone
+make ARCH=riscv KERNEL=XH3EDF BUDGET=1  # its budgets of cycles, and BudgetPico2
 make ARCH=riscv RISCV_CROSS_COMPILE=riscv64-unknown-elf-   # Ubuntu's toolchain
 ```
 
@@ -94,16 +95,16 @@ has no such unit: its images run on escapement-core's SoC, not on the Pico 2. Th
 is experimental: while no ULX3S, the FPGA board that carries that SoC, is on the bench,
 a release does not hold it to the 8 hours of endurance, and ships none of its images
 (`CLAUDE.md`, "Before a release", item 3). This kernel takes only EDF, and builds the
-fourteen examples the hard kernel builds there. With `LIVE=4` it builds `LiveTasksPico2`
-alone, and refuses another image even named: the pool takes four of the unit's eight
-slots, and `SoakPico2`, whose eight tasks fill them, does not check its creations. It
-takes `LIVE` from the command line only: from the environment, a `LIVE=4` left there
-would build that image alone without a word.
+fourteen examples the hard kernel builds there, and `BudgetPico2` with `BUDGET=1`. With
+`LIVE=4` it builds `LiveTasksPico2` alone, and refuses another image even named: the
+pool takes four of the unit's eight slots, and `SoakPico2`, whose eight tasks fill them,
+does not check its creations. It takes `LIVE` from the command line only: from the
+environment, a `LIVE=4` left there would build that image alone without a word.
 
 The CI builds the four variants of the hard and soft kernels under EDF and DM, `LIVE=4`,
-`KERNEL=XH3EDF` and `KERNEL=XH3EDF LIVE=4`, with Ubuntu's GCC 14.2, and checks that a
-rebuild gives the same bytes (job `riscv`). Homebrew publishes no `riscv64-elf-gcc` for
-Linux.
+`KERNEL=XH3EDF` and `KERNEL=XH3EDF LIVE=4`, these two with `BUDGET=1` too, with Ubuntu's
+GCC 14.2, and checks that a rebuild gives the same bytes (job `riscv`). Homebrew
+publishes no `riscv64-elf-gcc` for Linux.
 
 ## On the board
 
@@ -175,7 +176,8 @@ elsewhere and need another row.
 each RISC-V instruction into the Arm one it already reads. `fence rw,rw` is the barrier.
 A call is an `auipc` and a `jalr`. A variable is named by its relocations. The CI runs
 it on the four variants of the hard and soft kernels under EDF and DM, `LIVE=4`,
-`KERNEL=XH3EDF` and `KERNEL=XH3EDF LIVE=4`, built with GCC 14.2.
+`KERNEL=XH3EDF` and `KERNEL=XH3EDF LIVE=4`, these two with `BUDGET=1` too, built with
+GCC 14.2.
 `tools/check_order_mutants.sh` with `ARCH=riscv` removes each barrier in turn. It also
 moves or removes the stores of a task that the timer interrupt relies on. On 2026-11-07,
 with GCC 16.2, the check caught the 9 barriers of the slot buffers, the 7 of the queue,
@@ -273,14 +275,24 @@ event-driven tasks, on its simulated SoC (`soc_sim`):
 | `TaskLEDPico2`, 3.5 million cycles | the probe's 1,000 ticks exact, counted in ticks (escapement-core's `tools/check_gpio.py --cycles-per-us 150`); the LED and the tasks' pins as on the soft timer's port |
 | `StackGuardPico2` | Depth 110, `_OSFault` 7 at `Recurse`'s store, Sentinel kept, as on the soft timer's port, where `Depth` was 112 on 2026-12-17 ("The stack's guard" above) |
 
-On 2026-12-19, before the event-driven tasks, the same three gave the same, but `Depth`
-112, again on 2026-12-20. The code before those tasks takes less memory: its
-`_OSStackGuard` is at 0x20000c00, that of the code with them at 0x20001000, which leaves
-the latter a stack 1 KiB shorter. On escapement-core's `sim/rp2350` `tb-edf`, one core
-on the RP2350's bus, its wait states and the contention of the core's two ports,
-`LatencyPico2` linked for the RP2350 measured 70.8 cycles, 70 to 72, on 2026-12-19, on
-the code before the event-driven tasks. `TaskWrapPico2` was not run: the kernel's time,
-the unit's read modulo 2^30, crosses 2^30 after 2^30 ticks, 2.4 h of the SoC.
+With the budgets of cycles, `BUDGET=1` (`api.md`), on the same simulated SoC on
+2026-12-24, `LatencyPico2` took 68.0 cycles, as the same code without them, and
+`BudgetPico2` passed escapement-core's `tools/check_budget.py`, told by `--chained 16`
+to allow the 16 cycles below. A task preempted 6 or 7 times counted 45,062 to 45,070
+cycles. The hook was called for the three instances past their budget and for no other,
+3 or 4 cycles past it. The count of a task holds 54 cycles besides its own, the
+handler's before it and the call that reads it, or 38 when it starts at the end of
+another.
+
+On 2026-12-19, before the event-driven tasks, the three images of the table gave the
+same, but `Depth` 112, again on 2026-12-20. The code before those tasks takes less
+memory: its `_OSStackGuard` is at 0x20000c00, that of the code with them at 0x20001000,
+which leaves the latter a stack 1 KiB shorter. On escapement-core's `sim/rp2350`
+`tb-edf`, one core on the RP2350's bus, its wait states and the contention of the core's
+two ports, `LatencyPico2` linked for the RP2350 measured 70.8 cycles, 70 to 72, on
+2026-12-19, on the code before the event-driven tasks. `TaskWrapPico2` was not run: the
+kernel's time, the unit's read modulo 2^30, crosses 2^30 after 2^30 ticks, 2.4 h of the
+SoC.
 
 The examples of the event-driven tasks, the queues and the buffers ran on the SoC on
 2026-12-19 and 20, their images byte for byte those of the code before #217, with no
@@ -324,12 +336,13 @@ same, byte for byte (`objcopy -O binary`, 2026-12-20): only comments, a message 
 `#error` and the Makefile's guards changed then.
 
 #217 changed `_OSXh3edfOverrun` since, which now clears the high half of `EDFOVR` too:
-every image of `KERNEL=XH3EDF` differs from those measured above, and none was run on
-the SoC again (2026-12-21). The function runs only when a bit of `EDFOVR` is set; but
-the code after it moves, and placement alone moves a latency: escapement-core's own
-`LatencyEDF` went from 40.0 to 43.0 cycles on the SoC when its overrun handler moved the
-code, on 2026-12-13 (its `docs/history.md`), and measured 43.0 again on 2026-12-15 (its
-`docs/results.md`, "On the SoC").
+every image of `KERNEL=XH3EDF` differs from those of 2026-12-20. Of these,
+`LatencyPico2` alone was run on the SoC again, on 2026-12-24: 68.0 cycles, as before.
+The runs with `BUDGET=1` are of the code after it. The function runs only when a bit of
+`EDFOVR` is set; but the code after it moves, and placement alone moves a latency:
+escapement-core's own `LatencyEDF` went from 40.0 to 43.0 cycles on the SoC when its
+overrun handler moved the code, on 2026-12-13 (its `docs/history.md`), and measured 43.0
+again on 2026-12-15 (its `docs/results.md`, "On the SoC").
 
 ## Measurements
 

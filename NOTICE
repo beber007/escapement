@@ -55,8 +55,10 @@ source files:
 
   * escapement-core, Apache License 2.0, Copyright 2026 Bertrand Hurst: the handler of
     Escapement/RISC-V/Escapement_Xh3edf_a.S is derived from sw/edf/edf_a.S of
-    beber007/escapement-core. Its author, Escapement's, puts that code under
-    Escapement's terms here; the file says so in its header. Its loop over the external
+    beber007/escapement-core, and
+    Escapement/CORTEX-Mx/RP2350/Examples/pico2/BudgetPico2.c from its
+    sw/edf/CheckBudget.c. Their author, Escapement's, puts that code under Escapement's
+    terms here; each file says so in its header. The handler's loop over the external
     interrupts comes from the pico-sdk, below, and keeps the pico-sdk's notice.
 
   * pico-sdk, BSD-3-Clause, Copyright (c) 2020 Raspberry Pi (Trading) Ltd.: the

@@ -54,9 +54,11 @@ for options in -DESCAPEMENT_LIVE_TASKS=4 "-DESCAPEMENT_LIVE_TASKS=4 -DESCAPEMENT
 done
 # The kernel on Xh3edf (#207), which only escapement-core's Hazard3 runs, make ARCH=riscv
 # KERNEL=XH3EDF, where this script builds for the Arm cores: with the host test's layer,
-# whose macros reach the model of the unit; with its pool (LIVE=4) and without.
+# whose macros reach the model of the unit; with its pool (LIVE=4), with its budgets
+# too (BUDGET=1), and with neither.
 echo "== cortex-m33+nofp, the kernel on Xh3edf, the host test's layer"
-for options in "" -DESCAPEMENT_LIVE_TASKS=4; do
+for options in "" -DESCAPEMENT_LIVE_TASKS=4 \
+               "-DESCAPEMENT_LIVE_TASKS=4 -DESCAPEMENT_BUDGET"; do
     $CC -mcpu=cortex-m33+nofp -mthumb -mfloat-abi=soft -ffreestanding -O2 \
         -fno-strict-aliasing -fanalyzer -DHOST_KERNEL_XH3EDF $options -Itest/host -I"$K" \
         -c "$K/EscapementHardXh3edf.c" -o /dev/null 2>>"$LOG"

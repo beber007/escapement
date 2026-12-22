@@ -238,7 +238,8 @@ void OSEndTask(void);
    ** deleted once. On the kernel on Xh3edf, a task created as it runs is released by
    ** the time its creation returns, and its block comes back once its instance has
    ** ended and an overrun read for it is counted, an overrun after the deletion not
-   ** counted (docs/api.md, "On escapement-core's Hazard3").
+   ** counted, but a budget run past then is, which the block waits for too
+   ** (docs/api.md, "On escapement-core's Hazard3").
    ** Returned value: TRUE, or FALSE for a task not from the pool, one not yet released,
    **   or one whose deletion is already asked for. */
    BOOL OSDeleteTaskLive(void *task);
@@ -276,6 +277,59 @@ UINT32 OSGetOverruns(void);
 ** called by an event-driven task, which cannot overrun: it is released again only once
 ** it has ended. */
 UINT32 OSGetTaskOverruns(void);
+
+
+/* BUDGETS -------------------------------------------------------------------------- */
+/* Built with ESCAPEMENT_BUDGET (make ARCH=riscv KERNEL=XH3EDF BUDGET=1), the kernel on
+** Xh3edf gives tasks a budget, which tells an instance that runs too long from one its
+** period finds unfinished. The unit counts the cycles each instance runs, with those of
+** the handler that starts it, some tens; those of the tasks that preempt it and of the
+** devices' handlers are left out. An instance that runs past its budget is counted,
+** once, and the hook the application gave is called. The task goes on, unless that hook
+** returns OS_OVERRUN_STOP, which stops the system as at an overrun: without a hook, the
+** budget only counts. The instance cannot be ended, its frames being on the stack all
+** tasks share. No other kernel has budgets. A unit built without them traps on each
+** creation of a task, and on OSSetBudget, OSGetMaxCycles and OSGetTaskCycles
+** (docs/api.md, "On escapement-core's Hazard3"). These three are core 0's, whose unit
+** runs the tasks: on core 1, DEBUG_MODE stops there.
+** A task is named by its slot, 0 for the first created by OSCreateTask or
+** OSCreateSynchronousTask, 1 for the next, periodic and event-driven alike; or by
+** OS_THIS_TASK, the task that calls, the one way for a task of the pool
+** (OSCreateTaskLive), whose first instance so has no budget. In a hook or an
+** interrupt's handler, OS_THIS_TASK is the task interrupted, if any: in the budget
+** hook it may be one that has preempted the task that ran past its budget. */
+#if defined(ESCAPEMENT_BUDGET) && !defined(ESCAPEMENT_VERSION_HARD_XH3EDF)
+   #error "ESCAPEMENT_BUDGET is not an option of this kernel"
+#endif
+#ifdef ESCAPEMENT_BUDGET
+   #define OS_THIS_TASK (-1)
+
+   /* OSSetBudget: Gives a task its budget from its next instance on, 0 for none.
+   ** Parameters: (1) (INT32) the task's slot, or OS_THIS_TASK;
+   **   (2) (UINT32) the budget, in ticks.
+   ** Returned value: TRUE, or FALSE for no such task, or for a budget longer than the
+   **   unit counts (2^24 cycles by default), which leaves the task without one. */
+   BOOL OSSetBudget(INT32 slot, UINT32 ticks);
+
+   /* OSSetBudgetHook: Gives the kernel the function it calls when an instance runs past
+   ** its budget, NULL for none. As the overrun hook, it runs in the kernel's timer
+   ** interrupt, receives the task's argument, must be short, and returns
+   ** OS_OVERRUN_CONTINUE or OS_OVERRUN_STOP. */
+   void OSSetBudgetHook(UINT8 (*hook)(void *argument));
+
+   /* OSGetBudgetOverruns: Returns the instances of all tasks that ran past their budget
+   ** since the start. */
+   UINT32 OSGetBudgetOverruns(void);
+
+   /* OSGetMaxCycles: Returns the most cycles an instance of the task has run, among
+   ** those that ended, with a budget or without; 0 for no such task.
+   ** OSGetTaskCycles: Returns those of its instance under way, or of its last; before
+   ** its first, what the slot counted last, in an image or a task before it: the unit
+   ** clears that count at the claim alone. Both stop counting at the most the unit
+   ** holds. */
+   UINT32 OSGetMaxCycles(INT32 slot);
+   UINT32 OSGetTaskCycles(INT32 slot);
+#endif
 
 
 /* EXECUTION TIMES ------------------------------------------------------------------- */

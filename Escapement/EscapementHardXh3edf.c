@@ -35,9 +35,9 @@
 ** differently from EscapementHard.c is in docs/api.md ("On escapement-core's Hazard3").
 **
 ** This version holds the periodic and the event-driven tasks, the tasks created and
-** deleted while the kernel runs, their overruns, the FIFO queues and the slot buffers,
-** the start and the idle loop. The queues and the buffers, and the event-driven tasks'
-** queue, are EscapementHard.c's, byte for byte
+** deleted while the kernel runs, their overruns and their budgets, the FIFO queues and
+** the slot buffers, the start and the idle loop. The queues and the buffers, and the
+** event-driven tasks' queue, are EscapementHard.c's, byte for byte
 ** (tools/check_shared.py). What it needs of its port, besides what every kernel needs,
 ** is in EscapementXh3edf.h.
 */
@@ -111,6 +111,20 @@ void *_OSStackBasePointer;
          ((periodCycles) == 0 && (deadline) > (periodOffset)))
 
 
+#ifdef ESCAPEMENT_BUDGET
+/* ClearBudget: A slot handed to a task starts with no budget and no longest instance,
+** whatever the task before it in the slot, or an image before this one, left there. */
+static void ClearBudget(UINT32 slot)
+{
+  UINT32 mstatus = _OSMaskInterrupts();
+  _OSXh3edfWrite(XH3EDF_EDFSEL, slot);
+  _OSXh3edfWrite(XH3EDF_EDFBUD, 0);
+  _OSXh3edfWrite(XH3EDF_EDFMAX, 0);
+  _OSRestoreInterrupts(mstatus);
+} /* end of ClearBudget */
+#endif
+
+
 /* OSCreateTask: Fills a slot's record; the start writes it to the unit. Once the kernel
 ** has started, a task cannot be created. */
 BOOL OSCreateTask(void task(void *), UINT16 periodCycles, INT32 periodOffset,
@@ -124,6 +138,9 @@ BOOL OSCreateTask(void task(void *), UINT16 periodCycles, INT32 periodOffset,
   _OSXh3edfTasks[Slots].Argument = argument;
   Period[Slots] = (UINT32)periodCycles << 30 | (UINT32)periodOffset;
   Deadline[Slots] = (UINT32)deadline;
+  #ifdef ESCAPEMENT_BUDGET
+     ClearBudget(Slots);
+  #endif
   Slots += 1;
   return TRUE;
 } /* end of OSCreateTask */
@@ -167,19 +184,96 @@ UINT32 OSGetTaskOverruns(void)
 } /* end of OSGetTaskOverruns */
 
 
+#ifdef ESCAPEMENT_BUDGET
+/* The budgets (EscapementHard.h, "BUDGETS"), which the unit counts, in cycles. */
+static UINT8 (*volatile BudgetHook)(void *argument) = NULL;
+static volatile UINT32 BudgetOverruns = 0;
+
+void OSSetBudgetHook(UINT8 (*hook)(void *argument))
+{
+  BudgetHook = hook;
+} /* end of OSSetBudgetHook */
+
+UINT32 OSGetBudgetOverruns(void)
+{
+  return BudgetOverruns;
+} /* end of OSGetBudgetOverruns */
+
+/* SelectSlot: Selects in EDFSEL the slot a call names, OS_THIS_TASK the one on top of
+** the unit's stack; FALSE for none. Interrupts off, until the slot's register is used:
+** an interrupt may select another. The unit's registers are each core's: from core 1 a
+** budget would go to its unit, which runs no task; DEBUG_MODE stops there. */
+static BOOL SelectSlot(INT32 slot)
+{
+  #ifdef DEBUG_MODE
+     if (_OSXh3edfCore() != 0)
+        while (TRUE);  // COVERAGE-LINE: an assertion of DEBUG_MODE
+  #endif
+  if (slot == OS_THIS_TASK) {
+     UINT32 done = _OSXh3edfRead(XH3EDF_EDFDONE);
+     if ((done & 31) == 0)
+        return FALSE;
+     slot = (INT32)(done >> 8 & 15);
+  }
+  else if (slot < 0 || (UINT32)slot >= Slots)
+     return FALSE;
+  _OSXh3edfWrite(XH3EDF_EDFSEL, (UINT32)slot);
+  return TRUE;
+} /* end of SelectSlot */
+
+/* OSSetBudget: The most the unit counts is all ones, read back at its width. */
+BOOL OSSetBudget(INT32 slot, UINT32 ticks)
+{
+  BOOL set = FALSE;
+  UINT32 mstatus = _OSMaskInterrupts();
+  if (SelectSlot(slot)) {
+     _OSXh3edfWrite(XH3EDF_EDFBUD, 0xFFFFFFFFu);
+     set = ticks <= _OSXh3edfRead(XH3EDF_EDFBUD) / XH3EDF_TICK_CYCLES;
+     _OSXh3edfWrite(XH3EDF_EDFBUD, set ? ticks * XH3EDF_TICK_CYCLES : 0);
+  }
+  _OSRestoreInterrupts(mstatus);
+  return set;
+} /* end of OSSetBudget */
+
+UINT32 OSGetMaxCycles(INT32 slot)
+{
+  UINT32 cycles = 0, mstatus = _OSMaskInterrupts();
+  if (SelectSlot(slot))
+     cycles = _OSXh3edfRead(XH3EDF_EDFMAX);
+  _OSRestoreInterrupts(mstatus);
+  return cycles;
+} /* end of OSGetMaxCycles */
+
+UINT32 OSGetTaskCycles(INT32 slot)
+{
+  UINT32 cycles = 0, mstatus = _OSMaskInterrupts();
+  if (SelectSlot(slot))
+     cycles = _OSXh3edfRead(XH3EDF_EDFUSED);
+  _OSRestoreInterrupts(mstatus);
+  return cycles;
+} /* end of OSGetTaskCycles */
+#endif /* ESCAPEMENT_BUDGET */
+
+
 #ifdef ESCAPEMENT_LIVE_TASKS
 /* The overruns _OSXh3edfOverrun has read and not yet counted, a bit a slot: a hook it
 ** calls may create a task of the pool, which must not take one of those slots
-** (SlotEnded). None before the first, .bss's 0. */
+** (SlotEnded). None before the first, .bss's 0. BudgetsUncounted, those of the budgets:
+** a task that ends masked past its budget leaves its bit, and the cycle counted for the
+** task below before the interrupt is taken may set another. */
 static UINT32 Uncounted;
+#ifdef ESCAPEMENT_BUDGET
+   static UINT32 BudgetsUncounted;
+#endif
 #endif
 
 /* _OSXh3edfOverrun: Called by the port's handler of the timer interrupt, interrupts off,
 ** while EDFOVR has a bit set: the slots whose arrival found their instance unfinished.
 ** The unit has already skipped that release. Each bit is cleared before its hook is
 ** called, so that an overrun meanwhile raises the interrupt again. The high half,
-** the overruns of the budgets of cycles (EDFBUD), raises it too: the kernel sets no
-** budget, but a budget an image before this one left stays, and its bit, never
+** the overruns of the budgets of cycles (EDFBUD), raises it too. Under
+** ESCAPEMENT_BUDGET they are counted and told to their hook, before the others. Else
+** the kernel sets no budget, but one an image before left stays, and its bit, never
 ** cleared, would have the interrupt taken again at once, for ever (#217). It is
 ** cleared and counted nowhere. EDFBUD itself is not written: a unit built without
 ** budgets traps on it, and EDFOVR takes the write either way. */
@@ -191,6 +285,26 @@ void _OSXh3edfOverrun(void)
   _OSXh3edfWrite(XH3EDF_EDFOVR, bits | (ovr & 0xFFFF0000u));
   #ifdef ESCAPEMENT_LIVE_TASKS
      Uncounted = bits;
+  #endif
+  #ifdef ESCAPEMENT_BUDGET
+     UINT32 budgets = ovr >> 16 & ((1u << XH3EDF_SLOTS) - 1);
+     #ifdef ESCAPEMENT_LIVE_TASKS
+        BudgetsUncounted = budgets;
+     #endif
+     for (slot = 0; budgets != 0; slot++, budgets >>= 1) {
+        UINT8 (*hook)(void *) = BudgetHook;
+        if (!(budgets & 1))
+           continue;
+        BudgetOverruns += 1;
+        #ifdef ESCAPEMENT_LIVE_TASKS
+           BudgetsUncounted &= ~(1u << slot);
+        #endif
+        if (hook != NULL &&
+            hook(_OSXh3edfTasks[slot].Argument) != OS_OVERRUN_CONTINUE) {
+           _OSDisableInterrupts();
+           while (TRUE);  // the stop, as at an overrun below
+        }
+     }
   #endif
   for (slot = 0; bits != 0; slot++, bits >>= 1) {
      UINT8 (*hook)(void *) = OverrunHook;
@@ -211,18 +325,19 @@ void _OSXh3edfOverrun(void)
 
 #ifdef ESCAPEMENT_LIVE_TASKS
 /* TASKS CREATED AND DELETED WHILE THE KERNEL RUNS (EscapementHard.h, "LIVE TASKS")
-** The pool is the last ESCAPEMENT_LIVE_TASKS slots, the state of each the task's handle.
-** No handler serves them. A creation arms the slot, its first arrival at the time it
-** reads, and the unit releases it at once. A deletion clears the slot's periodic bit:
-** no arrival comes after it, and the instance under way, ready or running, ends as any
-** (hazard3_edf.v). The slot comes back once that instance has ended, its active bit
-** fallen, which a creation reads, and an overrun the unit set for it before has been
-** counted. That overrun is no longer in EDFOVR by then: the end and the next claim are
-** made masked, and the port's handler unmasks before any code of C, where the core
-** takes the timer's interrupt unless an external one, which unmasks so too, comes first
-** (Escapement_Xh3edf_a.S). It may still be among those _OSXh3edfOverrun has read and
-** not yet counted, when a hook it calls creates a task (Uncounted). The states are
-** changed with interrupts masked, on core 0, whose unit this is. */
+** The pool is the last ESCAPEMENT_LIVE_TASKS slots, the state of each the task's
+** handle. No handler serves them. A creation arms the slot, its first arrival at the
+** time it reads, and the unit releases it at once. A deletion clears the slot's
+** periodic bit: no arrival comes after it, and the instance under way, ready or
+** running, ends as any (hazard3_edf.v). The slot comes back once that instance has
+** ended, its active bit fallen, which a creation reads, and an overrun the unit set for
+** it before has been counted. That overrun is no longer in EDFOVR by then: the end and
+** the next claim are made masked, and the port's handler unmasks before any code of C,
+** where the core takes the timer's interrupt unless an external one, which unmasks so
+** too, comes first (Escapement_Xh3edf_a.S). It may still be among those
+** _OSXh3edfOverrun has read and not yet counted, when a hook it calls creates a task
+** (Uncounted, and BudgetsUncounted for those of the budgets). The states are changed
+** with interrupts masked, on core 0, whose unit this is. */
 #define LIVE_FREE    0   // Never handed out, or found ended by a creation
 #define LIVE_CREATE  1   // Created before the start or in f; the start arms it after f
 #define LIVE_ARMED   2   // Released: its slot armed
@@ -245,6 +360,10 @@ static void ArmSlot(UINT32 slot, UINT32 arrival)
 ** Interrupts off. */
 static BOOL SlotEnded(UINT32 slot)
 {
+  #ifdef ESCAPEMENT_BUDGET
+     if (BudgetsUncounted >> slot & 1)
+        return FALSE;
+  #endif
   _OSXh3edfWrite(XH3EDF_EDFSEL, slot);
   return !(_OSXh3edfRead(XH3EDF_EDFCFG) & XH3EDF_CFG_ACTIVE) &&
          !(Uncounted >> slot & 1);
@@ -280,6 +399,9 @@ void *OSCreateTaskLive(void task(void *), UINT16 periodCycles, INT32 periodOffse
      Period[slot] = (UINT32)periodCycles << 30 | (UINT32)periodOffset;
      Deadline[slot] = (UINT32)deadline;
      TaskOverruns[slot] = 0;
+     #ifdef ESCAPEMENT_BUDGET
+        ClearBudget(slot);
+     #endif
      if (Started) {
         ArmSlot(slot,_OSXh3edfRead(XH3EDF_EDFTIME));
         *live = LIVE_ARMED;
@@ -426,6 +548,9 @@ BOOL OSCreateSynchronousTask(void task(void *), INT32 workLoad, void *event, voi
   _OSXh3edfTasks[Slots].Entry = task;
   _OSXh3edfTasks[Slots].Argument = arg;
   Deadline[Slots] = (UINT32)workLoad;
+  #ifdef ESCAPEMENT_BUDGET
+     ClearBudget(Slots);
+  #endif
   Slots += 1;
   return TRUE;
 } /* end of OSCreateSynchronousTask */
@@ -519,10 +644,12 @@ static BOOL SlotsMatch(void)
 ** so do an event-driven release it left waiting or kept and a deadline it left to come,
 ** which no write clears either: a first EDFREL would wait for that deadline, up to 2^31
 ** ticks with the time restarted at 0, or a release come with no signal run a task its
-** queue still holds. That, and the rest of the unit, its stack of tasks claimed,
-** EDFLEAD and the budgets, is taken as its reset leaves it; the overruns of a budget
-** left are cleared by _OSXh3edfOverrun. Returns FALSE when the unit's slots are not the
-** kernel's or the memory runs out for the events' queues; never returns otherwise. */
+** queue still holds. That, and the rest of the unit, its stack of tasks claimed and
+** EDFLEAD, is taken as its reset leaves it. So are the budgets, and _OSXh3edfOverrun
+** clears the overruns of one left; under ESCAPEMENT_BUDGET the creations have cleared
+** those of the tasks' slots, f may give others, and it counts their overruns and tells
+** them to the hook. Returns FALSE when the unit's slots are not the kernel's or the
+** memory runs out for the events' queues; never returns otherwise. */
 BOOL OSStartMultitasking(void (*f)(void *), void *arg)
 {
   UINT32 slot;

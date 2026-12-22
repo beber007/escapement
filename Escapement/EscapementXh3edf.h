@@ -7,9 +7,9 @@
 **
 ** Besides what every kernel takes of its port (_OSEnableInterrupts and
 ** _OSDisableInterrupts, Escapement_Timer.h's _OSInitializeTimer), and what its pool of
-** tasks created as it runs takes under ESCAPEMENT_LIVE_TASKS (_OSMaskInterrupts and
-** _OSRestoreInterrupts, Escapement_RISCV.h's on the Hazard3), the port gives, in its
-** Escapement_Processor.h:
+** tasks created as it runs (ESCAPEMENT_LIVE_TASKS) and its budgets (ESCAPEMENT_BUDGET)
+** take (_OSMaskInterrupts and _OSRestoreInterrupts, Escapement_RISCV.h's on the
+** Hazard3), the port gives, in its Escapement_Processor.h:
 **   _OSXh3edfRead(csr), _OSXh3edfWrite(csr, value): csrr and csrw of the unit's CSRs,
 **     which it names XH3EDF_EDF*, with XH3EDF_SLOTS, the unit's slots, its flags
 **     XH3EDF_CFG_PERIODIC, XH3EDF_CFG_ACTIVE, XH3EDF_CTRL_ENABLE and

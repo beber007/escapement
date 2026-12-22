@@ -40,6 +40,17 @@
 #define XH3EDF_EDFLEAD  0xbcd   /* ticks by which periodic releases come early */
 #define XH3EDF_EDFSTART 0xbcf   /* periodic top: EDFABS - EDFDL, else EDFARR */
 
+#define XH3EDF_EDFBUD   0xbd4   /* the slot's budget, in cycles, 0 for none */
+#define XH3EDF_EDFUSED  0xbd5   /* its cycles in its instance under way, or its last */
+#define XH3EDF_EDFMAX   0xbd6   /* the most cycles of its instances that ended */
+#define XH3EDF_EDFRUN   0xbd7   /* the cycles so far of the task on top */
+
+/* The width of the counts of cycles, EDF_BUDGET_BITS: 0 for a unit without budgets,
+** where an access to the four registers above stops the test. */
+#ifndef HOST_XH3EDF_BUDGET_BITS
+   #define HOST_XH3EDF_BUDGET_BITS 24
+#endif
+
 /* EDFCFG as read. */
 #define XH3EDF_CFG_PERIODIC 0x01
 #define XH3EDF_CFG_READY    0x02
@@ -55,8 +66,7 @@
 /* The unit as its reset leaves it. */
 void HostXh3edfReset(void);
 /* csrr and csrw of one of the CSRs above. The read of EDFNEXT claims, as on the core.
-** A CSR the model does not have stops the test: the budgets (EDFBUD, EDFUSED, EDFMAX,
-** EDFRUN), EDFPHASE and MWINDOWS are left out. */
+** A CSR the model does not have stops the test: EDFPHASE and MWINDOWS are left out. */
 UINT32 HostXh3edfRead(UINT32 csr);
 void HostXh3edfWrite(UINT32 csr, UINT32 value);
 /* One tick of the time passes, if EDFCTRL enables it. */
@@ -66,10 +76,10 @@ void HostXh3edfTick(void);
 int HostXh3edfRequest(void);
 /* Whether the unit raises the core's timer interrupt (mip.MTIP): a bit of EDFOVR set. */
 BOOL HostXh3edfOverrun(void);
-/* What the unit does when an instance of the slot counts a cycle past its budget:
-** EDFOVR[16 + slot] set, which raises the timer's line until written 1. The model
-** counts no cycle: a test calls it where a budget would run out, inside an instance of
-** the slot, which the unit counts only once claimed. */
-void HostXh3edfBudgetSpent(UINT32 slot);
+/* The task on top of the stack runs that many cycles, which the unit counts for it: the
+** first past its budget sets EDFOVR[16 + slot], once an instance. The model knows
+** neither the traps nor the wait of an early release, whose cycles the unit does not
+** count: a test calls this for the cycles of the task's own code alone. */
+void HostXh3edfCharge(UINT32 cycles);
 
 #endif /* _XH3EDF_MODEL_H_ */

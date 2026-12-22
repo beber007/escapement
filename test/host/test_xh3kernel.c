@@ -20,9 +20,19 @@
 **   test_xh3kernel overrunstop     the same without a hook, and with one that answers
 **                                  OS_OVERRUN_STOP, and with one that unmasks and stops,
 **                                  in a child process: the kernel stops, masked
-**   test_xh3kernel budget          the overrun of a budget an image before left, raised
-**                                  inside an instance: cleared by the handler, counted
-**                                  nowhere (#217)
+**   test_xh3kernel budget          the overruns of a budget an image before left:
+**                                  cleared by the handler, counted nowhere (#217)
+**   test_xh3kernel budgets         built with ESCAPEMENT_BUDGET
+**                                  (test_xh3kernel_budget): the budgets, their hook
+**                                  and the cycles counted
+**   test_xh3kernel budgetstop      the same build: without a hook the task goes on; one
+**                                  that answers OS_OVERRUN_STOP stops the kernel
+**   test_xh3kernel budgetcore      the same build: a budget given from core 1, where
+**                                  DEBUG_MODE stops
+**   test_xh3kernel budgetlive      the same build: a task of the pool past its budget
+**                                  and its period, its slot given to another
+**   test_xh3kernel budgetboth      the same build: two budgets run past at once, one of
+**                                  a task of the pool deleted
 **   test_xh3kernel slots           built with a unit of fewer slots or more than the
 **                                  kernel's (test_xh3kernel_few, _more): the start refuses
 **   test_xh3kernel events          event-driven tasks beside periodic ones over 30,000
@@ -139,12 +149,18 @@ static void Segment(INT32 end)
   SegmentStart = end;
 }
 
-/* Spend: The task running takes the tick from Now. */
+/* Spend: The task running takes the tick from Now, whose cycles the unit counts for it.
+** BudgetsRaised: the ticks that left a budget's overrun set. */
+static UINT32 BudgetsRaised = 0;
 static void Spend(void)
 {
   if (Current != SegmentTask) {
      Segment(Now);
      SegmentTask = Current;
+  }
+  if (Current >= 0) {
+     HostXh3edfCharge(XH3EDF_TICK_CYCLES);
+     BudgetsRaised += HostXh3edfRead(XH3EDF_EDFOVR) >> 16 != 0;
   }
   Now += 1;
   Due = TRUE;
@@ -167,8 +183,11 @@ static void Catch(void)
 }
 
 /* The handler of the unit's lines, entered interrupts masked as the core enters a trap.
-** Frame is where _OSXh3edfEndTask goes back to, the claim of the level under way. */
+** Frame is where _OSXh3edfEndTask goes back to, the claim of the level under way.
+** MretCycles: what the unit counts for the task interrupted, from the mret to the
+** interrupt that waits for it, taken there at once; 0 but in the mode budgetboth. */
 static jmp_buf *Frame = NULL;
+static UINT32 MretCycles = 0;
 
 static void External(void)
 {
@@ -195,6 +214,7 @@ static void External(void)
   }
   Frame = outer;
   HostMasked = 0;                  /* mret, which takes back the interrupted state */
+  HostXh3edfCharge(MretCycles);
 }
 
 /* Device: A mode's handler of a device's interrupt, which the port gives a priority
@@ -579,39 +599,342 @@ static void TestOverrunStop(void)
   OverrunStopsIn(UnmaskAndStop, "  the same from a hook that unmasked: masked again");
 }
 
+#ifndef ESCAPEMENT_BUDGET
 /* TestBudget: A budget an image before this one left in a slot's EDFBUD, which the
 ** kernel does not use: the unit sets the slot's bit in EDFOVR[31:16] once an instance
 ** of its task counts a cycle past it, and that bit raises the timer's interrupt as an
 ** overrun does (#217). The handler must clear it, or the interrupt is taken again at
-** every unmasking, for ever; it is no overrun of the kernel's, counted nowhere. Raised
-** at 51, inside the instance released at 50: the unit counts a task's cycles only once
-** it is claimed, on its stack. */
-static UINT32 BudgetSpentAt = 0, BudgetStillRaised = 0;
-static void SpendBudget(void)
+** every unmasking, for ever; it is no overrun of the kernel's, counted nowhere. Here a
+** budget of one tick, under instances of three. */
+static UINT32 BudgetStillRaised = 0;
+static void WatchBudget(void)
 {
-  if (BudgetSpentAt == 0 && Now >= 51 && Current == 0) {
-     HostXh3edfBudgetSpent(0);
-     BudgetSpentAt = (UINT32)Now;
-  }
-  else if (BudgetSpentAt != 0 && HostXh3edfOverrun())
-     BudgetStillRaised += 1;
+  BudgetStillRaised += HostXh3edfOverrun();
 }
 
 static void TestBudget(void)
 {
-  printf("an overrun of a budget an image before left\n\n");
+  printf("the overruns of a budget an image before left\n\n");
   NbTasks = 1;
-  Tasks[0].Period = 10; Tasks[0].Deadline = 10; Tasks[0].Takes = 2;
+  Tasks[0].Period = 10; Tasks[0].Deadline = 10; Tasks[0].Takes = 3;
+  HostXh3edfWrite(XH3EDF_EDFSEL, 0);
+  HostXh3edfWrite(XH3EDF_EDFBUD, XH3EDF_TICK_CYCLES);
   Check("  a task created", Create());
   OSSetOverrunHook(GoOn);
-  Device = SpendBudget;
+  Device = WatchBudget;
   Check("  the kernel started", Run(100, NULL));
-  Check("  the budget's overrun raised at 51, the task running", BudgetSpentAt == 51);
+  Check("  the budget run past in each instance", BudgetsRaised == 10);
   Check("  cleared by the first pass of the handler", BudgetStillRaised == 0 &&
         (HostXh3edfRead(XH3EDF_EDFOVR) >> 16) == 0);
   Check("  counted nowhere, the hook not called", OSGetOverruns() == 0 && HookCalls == 0);
   Check("  the task run at each period", Ends() == 0 && Tasks[0].Runs == 10);
 }
+#else
+/* TestBudgets: The budgets of the kernel (EscapementHard.h, "BUDGETS"). Slot 0, of
+** period 10, takes 2 and has no budget. Slot 1, of period 50 and budget 10, is
+** preempted by it: it takes 8, then 10, its budget to the cycle, then 15. Its fourth
+** instance, of 8, sets the budget to 4, which only the fifth, of 8 too, runs past, and
+** sets it back.
+** An image before left a budget and a longest instance in both slots, and in slot 2,
+** that of an event-driven task never signaled. */
+#define CYCLES(ticks) ((UINT32)(ticks) * XH3EDF_TICK_CYCLES)
+static UINT32 BudgetCalls = 0, BudgetRun[4], BudgetWrongArg = 0, BudgetUnmasked = 0;
+static UINT32 BudgetedRuns = 0, BudgetedCycles = 0, BudgetedMost = 0;
+static BOOL BudgetedSet = TRUE;
+static int BudgetedArg;
+
+static UINT8 BudgetGoOn(void *argument)
+{
+  if (BudgetCalls < 4)
+     BudgetRun[BudgetCalls] = OSGetTaskCycles(1);
+  BudgetCalls += 1;
+  BudgetWrongArg += argument != &BudgetedArg;
+  BudgetUnmasked += HostMasked == 0;
+  return OS_OVERRUN_CONTINUE;
+}
+
+static void TakeTicks(INT32 left)
+{
+  while (left-- > 0) {
+     Catch();
+     Spend();
+  }
+}
+
+static void PlainTask(void *argument)
+{
+  (void)argument;
+  TakeTicks(2);
+  OSEndTask();
+}
+
+static void BudgetedTask(void *argument)
+{
+  static const INT32 takes[5] = {8, 10, 15, 8, 8};
+  UINT32 n = BudgetedRuns++;
+  (void)argument;
+  if (n == 3)
+     BudgetedSet = BudgetedSet && OSSetBudget(OS_THIS_TASK, 4);
+  if (n == 4)
+     BudgetedSet = BudgetedSet && OSSetBudget(1, 10);
+  TakeTicks(n < 5 ? takes[n] : 8);
+  if (n == 0)
+     BudgetedCycles = OSGetTaskCycles(OS_THIS_TASK);
+  if (n == 1)
+     BudgetedMost = OSGetMaxCycles(OS_THIS_TASK);
+  BudgetedSet = BudgetedSet && HostMasked == 0;
+  OSEndTask();
+}
+
+static void LeaveBudgets(void)
+{
+  UINT32 slot;
+  for (slot = 0; slot < XH3EDF_SLOTS; slot++) {
+     HostXh3edfWrite(XH3EDF_EDFSEL, slot);
+     HostXh3edfWrite(XH3EDF_EDFBUD, 1);
+     HostXh3edfWrite(XH3EDF_EDFMAX, 99999);
+  }
+}
+
+static void TestBudgets(void)
+{
+  UINT32 most = ((1u << HOST_XH3EDF_BUDGET_BITS) - 1) / XH3EDF_TICK_CYCLES;
+  printf("the budgets of two tasks, one preempting the other\n\n");
+  LeaveBudgets();
+  Check("  two tasks created", OSCreateTask(PlainTask, 0, 10, 10, NULL) &&
+        OSCreateTask(BudgetedTask, 0, 50, 50, &BudgetedArg));
+  Check("  and an event-driven one", OSCreateSynchronousTask(PlainTask, 10,
+        OSCreateEventDescriptor(), NULL));
+  Check("  the interrupts left unmasked", HostMasked == 0);
+  HostXh3edfWrite(XH3EDF_EDFSEL, 2);
+  Check("  its slot with no budget nor longest instance",
+        HostXh3edfRead(XH3EDF_EDFBUD) == 0 && HostXh3edfRead(XH3EDF_EDFMAX) == 0);
+  Check("  a budget refused to a slot not created, or to no task",
+        !OSSetBudget(3, 10) && !OSSetBudget(-2, 10) && !OSSetBudget(OS_THIS_TASK, 10));
+  Check("  whose cycles read 0", OSGetMaxCycles(3) == 0 && OSGetTaskCycles(3) == 0 &&
+        OSGetMaxCycles(OS_THIS_TASK) == 0);
+  Check("  the longest budget the unit counts taken", OSSetBudget(0, most));
+  Check("  one tick more refused, the task left without", !OSSetBudget(0, most + 1) &&
+        HostXh3edfRead(XH3EDF_EDFBUD) == 0);
+  Check("  a budget of 10 ticks set", OSSetBudget(1, 10) &&
+        HostXh3edfRead(XH3EDF_EDFBUD) == CYCLES(10));
+  OSSetBudgetHook(BudgetGoOn);
+  Check("  the kernel started", Run(300, NULL));
+  Check("  the instances past the budget counted, those within it not",
+        BudgetedRuns == 6 && OSGetBudgetOverruns() == 2 && BudgetCalls == 2);
+  Check("  the hook told at the first tick past it", BudgetRun[0] == CYCLES(11) &&
+        BudgetRun[1] == CYCLES(5));
+  Check("  with the task's argument, masked", BudgetWrongArg == 0 &&
+        BudgetUnmasked == 0);
+  Check("  a budget changed from the task's next instance on", BudgetedSet);
+  Check("  the cycles of the tasks preempting it left out",
+        BudgetedCycles == CYCLES(8));
+  Check("  the longest instance so far, read by the task", BudgetedMost == CYCLES(8));
+  Check("  the longest instance of each", OSGetMaxCycles(0) == CYCLES(2) &&
+        OSGetMaxCycles(1) == CYCLES(15));
+  Check("  no overrun of a period", OSGetOverruns() == 0);
+}
+
+/* TestBudgetStop: Without a hook, an instance past its budget is counted and goes on;
+** a hook that answers OS_OVERRUN_STOP, unmasked or not, stops the kernel, masked. */
+static UINT8 BudgetStop(void *argument)
+{
+  (void)argument;
+  HostMasked = 0;
+  return OS_OVERRUN_STOP;
+}
+
+static void TestBudgetStop(void)
+{
+  int status = 0;
+  pid_t child;
+  printf("a budget run past without a hook, then with one that stops\n\n");
+  fflush(stdout);
+  child = fork();
+  if (child < 0)
+     Fail("fork");
+  if (child > 0)
+     waitpid(child, &status, 0);
+  else {
+     Watchdog(StoppedAtOverrun, 2);
+     OSSetBudgetHook(BudgetStop);
+  }
+  if (!OSCreateTask(PlainTask, 0, 10, 10, NULL) || !OSSetBudget(0, 1))
+     Fail("a task and its budget");
+  Run(100, NULL);
+  if (child == 0)
+     ChildExit(0);                       /* ran to the end: the kernel did not stop */
+  Check("  without a hook, each counted, the task going on",
+        OSGetBudgetOverruns() == 10);
+  Check("  the hook answering OS_OVERRUN_STOP: it stops, masked",
+        WIFEXITED(status) && WEXITSTATUS(status) == STOPPED_AT_OVERRUN + 2);
+}
+
+/* TestBudgetCore: The unit's registers are each core's: a budget given from core 1
+** would go to its own unit. DEBUG_MODE stops there, before a register is written. In a
+** child process, as TestCore's. */
+#define STOPPED_AT_BUDGET 62
+static void StoppedAtBudget(int signal)
+{
+  (void)signal;
+  HostXh3edfWrite(XH3EDF_EDFSEL, 0);
+  _exit(STOPPED_AT_BUDGET + (HostXh3edfRead(XH3EDF_EDFBUD) == CYCLES(3) ? 1 : 0));
+}
+
+static void TestBudgetCore(void)
+{
+  int status = 0;
+  pid_t child;
+  printf("a budget given from the other core, under DEBUG_MODE\n\n");
+  Check("  a task and its budget, from core 0",
+        OSCreateTask(PlainTask, 0, 10, 10, NULL) && OSSetBudget(0, 3));
+  fflush(stdout);
+  child = fork();
+  if (child < 0)
+     Fail("fork");
+  if (child == 0) {
+     Watchdog(StoppedAtBudget, 1);
+     HostXh3edfCore = 1;
+     (void)OSSetBudget(0, 5);
+     ChildExit(0);                       /* it returned: the kernel did not stop */
+  }
+  waitpid(child, &status, 0);
+  Check("  from core 1: the kernel stops, the budget left as it was",
+        WIFEXITED(status) && WEXITSTATUS(status) == STOPPED_AT_BUDGET + 1);
+}
+
+#ifdef ESCAPEMENT_LIVE_TASKS
+/* TestBudgetLive: A task of the pool gives itself a budget in its first instance, runs
+** past it and past its period in the second, masked, deletes itself and ends. The
+** timer's handler finds both: the budget's hook, called first, creates a task, which
+** must not take the slot whose overrun is still to count. The slot is then given to a
+** task that has no budget and no longest instance of its own. */
+static void *PoolHandle[3];
+static UINT32 PoolRuns[3], PoolOverrunsSeen = 0, PoolMostSeen = 1, HookOrder = 0;
+static BOOL PoolSet = FALSE, PoolDeleted = FALSE;
+
+static void PoolLater(void *argument)
+{
+  UINT32 *runs = argument;
+  if ((*runs)++ == 0 && runs == &PoolRuns[2])
+     PoolMostSeen = OSGetMaxCycles(OS_THIS_TASK);
+  PoolOverrunsSeen += OSGetTaskOverruns();
+  TakeTicks(9);
+  OSEndTask();
+}
+
+static void PoolFirst(void *argument)
+{
+  (void)argument;
+  if (PoolRuns[0]++ == 0) {
+     PoolSet = OSSetBudget(OS_THIS_TASK, 5);
+     TakeTicks(7);                       /* no budget yet: loaded at the next claim */
+  }
+  else {
+     _OSDisableInterrupts();
+     TakeTicks(35);
+     PoolDeleted = OSDeleteTaskLive(PoolHandle[0]);
+  }
+  OSEndTask();
+}
+
+static UINT8 PoolBudgetHook(void *argument)
+{
+  HookOrder = HookOrder * 10 + (argument == &PoolRuns[0] ? 1 : 9);
+  PoolHandle[1] = OSCreateTaskLive(PoolLater, 0, 50, 50, &PoolRuns[1]);
+  return OS_OVERRUN_CONTINUE;
+}
+
+static UINT8 PoolOverrunHook(void *argument)
+{
+  HookOrder = HookOrder * 10 + (argument == &PoolRuns[0] ? 2 : 9);
+  PoolHandle[2] = OSCreateTaskLive(PoolLater, 0, 50, 50, &PoolRuns[2]);
+  return OS_OVERRUN_CONTINUE;
+}
+
+static void TestBudgetLive(void)
+{
+  printf("a task of the pool past its budget and its period, its slot given again\n\n");
+  LeaveBudgets();
+  PoolHandle[0] = OSCreateTaskLive(PoolFirst, 0, 30, 30, &PoolRuns[0]);
+  Check("  a task of the pool created", PoolHandle[0] != NULL);
+  Check("  its slot refused by its number", !OSSetBudget(4, 5));
+  OSSetBudgetHook(PoolBudgetHook);
+  OSSetOverrunHook(PoolOverrunHook);
+  Check("  the kernel started", Run(200, NULL));
+  Check("  it set its own budget, then deleted itself", PoolSet && PoolDeleted &&
+        PoolRuns[0] == 2);
+  Check("  past its budget once and its period once, the budget told first",
+        OSGetBudgetOverruns() == 1 && OSGetOverruns() == 1 && HookOrder == 12);
+  Check("  the task the budget's hook created kept off the slot left to count",
+        PoolHandle[1] != NULL && PoolHandle[1] != PoolHandle[0] && PoolRuns[1] > 0);
+  Check("  the slot then taken again", PoolHandle[2] == PoolHandle[0] &&
+        PoolRuns[2] > 1);
+  Check("  with no budget nor longest instance of the task before", PoolMostSeen == 0);
+  Check("  and no overrun", PoolOverrunsSeen == 0);
+}
+
+/* TestBudgetBoth: Two budgets run past before the handler reads either. The task of
+** slot 0 has spent its budget to the cycle when a task of the pool preempts it, which
+** runs past its own, masked, deletes itself and ends: the first cycle back in slot 0,
+** counted before the interrupt is taken, sets the second bit. The hook, called for slot
+** 0 first, creates a task, which must not take the slot left to tell: the hook would
+** then be given its argument for the other's. */
+static UINT32 BothRuns = 0, BothCalls = 0;
+static void *BothArguments[3], *BothHandle[2];
+static int BothLow, BothPool, BothLater;
+
+static void BothLowTask(void *argument)
+{
+  (void)argument;
+  TakeTicks(20);
+  OSEndTask();
+}
+
+static void BothPoolTask(void *argument)
+{
+  (void)argument;
+  if (BothRuns++ == 0) {
+     PoolSet = OSSetBudget(OS_THIS_TASK, 2);
+     TakeTicks(1);
+  }
+  else {
+     _OSDisableInterrupts();
+     PoolDeleted = OSDeleteTaskLive(BothHandle[0]);
+     TakeTicks(3);
+  }
+  OSEndTask();
+}
+
+static UINT8 BothHook(void *argument)
+{
+  if (BothCalls < 3)
+     BothArguments[BothCalls] = argument;
+  if (BothCalls++ == 0)
+     BothHandle[1] = OSCreateTaskLive(PoolLater, 0, 50, 50, &BothLater);
+  return OS_OVERRUN_CONTINUE;
+}
+
+static void TestBudgetBoth(void)
+{
+  printf("two budgets run past before the handler reads either\n\n");
+  Check("  a task and its budget of 3",
+        OSCreateTask(BothLowTask, 0, 100, 100, &BothLow) && OSSetBudget(0, 3));
+  BothHandle[0] = OSCreateTaskLive(BothPoolTask, 0, 4, 4, &BothPool);
+  Check("  a task of the pool, of a shorter deadline", BothHandle[0] != NULL);
+  OSSetBudgetHook(BothHook);
+  MretCycles = 1;
+  Check("  the kernel started", Run(60, NULL));
+  Check("  it set its budget of 2, then deleted itself", PoolSet && PoolDeleted &&
+        BothRuns == 2);
+  Check("  each told once", BothCalls == 2 && OSGetBudgetOverruns() == 2);
+  Check("  with its own argument", BothArguments[0] == &BothLow &&
+        BothArguments[1] == &BothPool);
+  Check("  the task the hook created kept off the slot left to tell",
+        BothHandle[1] != NULL && BothHandle[1] != BothHandle[0]);
+}
+#endif
+#endif /* ESCAPEMENT_BUDGET */
 
 /* TestSlots: Built with a unit whose slots are not the kernel's. */
 static void TestSlots(void)
@@ -1739,8 +2062,23 @@ int main(int argc, char *argv[])
      TestOverrun();
   else if (argc > 1 && strcmp(argv[1], "overrunstop") == 0)
      TestOverrunStop();
-  else if (argc > 1 && strcmp(argv[1], "budget") == 0)
-     TestBudget();
+  #ifndef ESCAPEMENT_BUDGET
+     else if (argc > 1 && strcmp(argv[1], "budget") == 0)
+        TestBudget();
+  #else
+     else if (argc > 1 && strcmp(argv[1], "budgets") == 0)
+        TestBudgets();
+     else if (argc > 1 && strcmp(argv[1], "budgetstop") == 0)
+        TestBudgetStop();
+     else if (argc > 1 && strcmp(argv[1], "budgetcore") == 0)
+        TestBudgetCore();
+  #endif
+  #if defined(ESCAPEMENT_BUDGET) && defined(ESCAPEMENT_LIVE_TASKS)
+     else if (argc > 1 && strcmp(argv[1], "budgetlive") == 0)
+        TestBudgetLive();
+     else if (argc > 1 && strcmp(argv[1], "budgetboth") == 0)
+        TestBudgetBoth();
+  #endif
   else if (argc > 1 && strcmp(argv[1], "slots") == 0)
      TestSlots();
   else if (argc > 1 && strcmp(argv[1], "events") == 0)

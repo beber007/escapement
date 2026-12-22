@@ -77,6 +77,7 @@ check "$P" sleep KERNEL=PA
 check "$P" bench-admission KERNEL=SOFT
 for v in "" KERNEL=SOFT KERNEL=PA ARCH=riscv "ARCH=riscv KERNEL=SOFT" \
          "ARCH=riscv LIVE=4" "ARCH=riscv KERNEL=XH3EDF" "ARCH=riscv KERNEL=XH3EDF LIVE=4" \
+         "ARCH=riscv KERNEL=XH3EDF BUDGET=1" \
          FLASH=1 LIVE=4 SLEEP_GATE=1; do
     # shellcheck disable=SC2086
     check "$P2" "" $v
