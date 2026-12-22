@@ -141,7 +141,12 @@ cycle costs 14 % less at 48 MHz than at 96.
 `OSSetMinimalProcessorSpeed(speed)`, called before `OSStartMultitasking`, keeps the
 processor at or above an operating point (`OS_12MHZ_SPEED`, `OS_50MHZ_SPEED`,
 `OS_125MHZ_SPEED` on the Pico; `OS_12MHZ_SPEED`, `OS_75MHZ_SPEED`, `OS_150MHZ_SPEED` on
-the Pico 2; `OS_48MHZ_SPEED`, `OS_96MHZ_SPEED` on the NUCLEO-U385RG-Q).
+the Pico 2; `OS_48MHZ_SPEED`, `OS_96MHZ_SPEED` on the NUCLEO-U385RG-Q). The idle task's
+sleep does not follow it: built with `SLEEP_SPEED=0`, it sleeps at the slowest point all
+the same. On the STM32U3, once `OSInitStop2` is called, `SLEEP_SPEED` no longer counts:
+the idle task enters Stop 2 where it may ("An idle task in Stop 2", below), stays in
+Sleep elsewhere, and leaves the speed as it finds it. That is the last task's, or the
+fastest if the timer's handler has run since, as it does when an event-driven task ends.
 
 ### When an instance overruns
 
@@ -371,21 +376,23 @@ itself.
 
 The `workload` of an event-driven task is its worst-case execution time divided by the
 share of the processor set aside for it. It is also the task's deadline and its minimum
-interarrival time. In the example above, 2000 suits a task that must be done within
-2 ms of its signal. A workload is at least one tick and below 2^30, and at most 255
-tasks wait on one event. `OSCreateSynchronousTask` returns `FALSE` outside those limits,
-for a `NULL` event, which is what `OSCreateEventDescriptor` returns when memory runs
-out, and for the reasons `OSCreateTask` fails.
+interarrival time. In the example above, 2000 suits a task that must be done within 2 ms
+of its signal. A workload is at least one tick and below 2^30 (given 0 or less under
+EDF, the soft kernel computes one, below), and at most 255 tasks wait on one event.
+`OSCreateSynchronousTask` returns `FALSE` outside those limits, for a `NULL` event,
+which is what `OSCreateEventDescriptor` returns when memory runs out, and for the
+reasons `OSCreateTask` fails.
 
 The soft and power-aware kernels add a `wcet` before the workload and an
 `aperiodicUtilization` after it: the share of the processor left to all event-driven
 tasks, in 256ths. The soft kernel reads that share under EDF only; in the power-aware
-kernel, only DRA and DR_OTE read it. Given a workload of 0 under EDF, the soft kernel
-computes it from `wcet` and the share.
+kernel, only DRA and DR_OTE read it. Given a workload of 0 or less under EDF, the soft
+kernel computes it from `wcet` and the largest share it has kept from the calls so far,
+this one's included.
 
 Under EDF the soft kernel reserves for the event-driven tasks at least the largest
 `wcet / workload` among them, rounded up to a 256th, whatever share was declared. It
-refuses a `wcet` that would take the whole processor. Both kernels refuse a negative
+refuses a `wcet` above 255/256 of the workload. Both kernels refuse a negative
 `wcet` or one above the workload, under either algorithm. A
 `wcet` of 0 leaves the task out of that share.
 
@@ -453,13 +460,13 @@ not change. Always retry it in a loop, and never read a failure as a conflict.
 
 All three mechanisms assume one core. Slot buffers are the exception. The models and the
 boards check them between the cores with `OS_READ_MULTIPLE`; `OS_READ_ONLY_ONCE` only
-compares the number of the slot read with the last one's, and no model nor board checks
-that mode between two cores. The LL/SC pair that the 3-slot buffer and the queue take is
-emulated on the Cortex-M0+ for one core only: it relies on a reservation bit that only
-interrupts clear. And the queue's announced operation assumes preemptions that nest: a
-caller completes, through `PendingOp`, an operation it preempted, whose descriptor on
-that operation's stack is then still alive. `test/model/fifo.py` checks it access by
-access; nothing checks it at run time.
+compares the number of the slot read with that of the last one read in this mode, and no
+model nor board checks that mode between two cores. The LL/SC pair that the 3-slot
+buffer and the queue take is emulated on the Cortex-M0+ for one core only: it relies on
+a reservation bit that only interrupts clear. And the queue's announced operation
+assumes preemptions that nest: a caller completes, through `PendingOp`, an operation it
+preempted, whose descriptor on that operation's stack is then still alive.
+`test/model/fifo.py` checks it access by access; nothing checks it at run time.
 
 The 4-slot buffer works between the two cores of the Pico, as `FourSlotCoresPico` shows
 on the board (`rp2040.md`). Both slot buffers work between those of the Pico 2, since

@@ -35,10 +35,12 @@ cd Escapement/CORTEX-Mx/RP2040/Examples/pico
 make
 ```
 
-The CI builds the four example directories (with `STM32U3/Examples/nucleo-u385`) on each
-push to `main` and each pull request. `STM32U5/Examples/nucleo-u575` is built by its job
-for the board's images (`tools/board_images.sh`). The sizes below are with GCC 16.2 at
-commit a174639, on 2026-12-08, read in the CI's log of that commit:
+There are five example directories. The CI builds four, `pico`, `pico2`, `uno-q` and
+`nucleo-u385`, on each push to `main` and each pull request. The fifth,
+`STM32U5/Examples/nucleo-u575`, is built by its job for the board's images
+(`tools/board_images.sh`) and, for three images, by its Renode job of the STM32U5. The
+sizes below are with GCC 16.2 at commit a174639, on 2026-12-08, read in the CI's log of
+that commit:
 
 | Example | Core | MCU | Tasks | `text` / `data` / `bss` |
 |---|---|---|---|---|
@@ -89,7 +91,7 @@ are chosen on the command line (`architecture.md`):
 | `SLEEP_SPEED=0` | `pico`, `nucleo-u385`, `pico2`, with `KERNEL=PA` | the idle task's WFI at the slowest point, 12 MHz on the Pico and the Pico 2, 48 on the U3; another point of the port by its number, any other value refused |
 | `MHZ=` | `nucleo-u575`, `uno-q`, `nucleo-u385` | another system clock (80, 40 or 16 MHz on the first two rather than 160, 48, 24 or 12 on the U385 rather than 96), not with `KERNEL=PA` |
 | `FLASH=1` | all but `uno-q`, not with `ARCH=riscv` | the images linked into the flash, in `build-flash/` |
-| `TRACE=1` | `pico`, `pico2`, `uno-q`, `nucleo-u385`, not with `ARCH=riscv` | a scheduling trace in RAM, not built by the CI |
+| `TRACE=1` | `pico`, `pico2`, `uno-q`, `nucleo-u385`, not with `ARCH=riscv` | a scheduling trace in RAM; the CI builds it for the Pico alone, `TestTimerEventPico` under the three kernels |
 | `PHASES=30` | `uno-q`, `nucleo-u575`, `nucleo-u385` | `SleepU5` or `SleepU3` alternates 30 s in Stop 2 and 30 s in Sleep |
 | `FAST=1` | `nucleo-u385` | the MSI's PLL mode kept through Stop 2 (MSIPLL0FAST) |
 | `SMPS=1` | `nucleo-u575` | the STM32U575's SMPS rather than its LDO |
@@ -119,9 +121,10 @@ end late (`SoakU5.c`).
 
 > **All four ports have run on hardware**, and a bench checks each at each new head of
 > `main` and of each pull request, with the exceptions the README gives
-> (`tools/board_ci.md`). Only the regulator bench has seen the core of the RP2040 below
-> its specified voltage (`rp2040.md`). Every example runs under Renode in the CI, except
-> those made for a board:
+> (`tools/board_ci.md`). Only the regulator bench and `SleepPico`, built with
+> `UNDERVOLT=1`, have seen the core of the RP2040 below its specified voltage
+> (`rp2040.md`). Every example runs under Renode in the CI, except those made for a
+> board:
 >
 > - `FourSlotCoresPico`, `SleepPico`, `SuspendPico` and the four benches of the Pico;
 > - `IdlePico2` unless built with `SLEEP_GATE=1`, `SleepPico2`, `DormantPico2`

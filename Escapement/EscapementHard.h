@@ -175,7 +175,8 @@ void *OSMalloc(UINT16 size);
 ** task is counted in timer ticks (1 us on the RP2040 and RP2350) in two parts: whole
 ** cycles of 2^30 ticks (periodCycles) and a remainder (periodOffset):
 **            P = periodCycles * 2^30 + periodOffset
-** The longest period, 2^46 ticks, is about 2.2 years at 1 MHz.
+** The longest period, 2^46 ticks, is about 2.2 years at 1 MHz. On the kernel on Xh3edf,
+** a tick is 150 cycles of the processor, and a period stays below 2^31 ticks.
 ** Parameters:
 **   (1) Pointer to the task's code;
 **   (2) (UINT16) periodCycles: Number of full 2^30 cycles.
@@ -184,8 +185,9 @@ void *OSMalloc(UINT16 size);
 **   (5) (void *) argument: An instance specific pointer width value.
 ** Returned value: TRUE if the task creation was successful and FALSE otherwise. The
 **   function fails when memory runs out, on a period or a deadline outside its limits,
-**   or on one task more than the kernel can count; on the kernel on Xh3edf, on a period
-**   of 2^31 ticks or more, and once the kernel runs (docs/api.md). */
+**   or, under DM, on one task more than the kernel can count; on the kernel on Xh3edf,
+**   on a period of 2^31 ticks or more, on one task more than the unit has slots, those
+**   of the pool of live tasks set aside, and once the kernel runs (docs/api.md). */
 BOOL OSCreateTask(void task(void *), UINT16 periodCycles, INT32 periodOffset,
                   INT32 deadline, void *argument);
 
@@ -334,9 +336,10 @@ void *OSCreateEventDescriptor(void);
 **   (4) (void *) arg: An instance specific pointer width value.
 ** Returned value: TRUE if the task creation was successful and FALSE otherwise. The
 **   function fails when memory runs out, on a NULL event or one with 255 tasks, on a
-**   workload outside its limits, or on one task more than the kernel can count;
-**   on the kernel on Xh3edf, once the start has built the events' queues, f's turn
-**   included (docs/api.md). */
+**   workload outside its limits, or, under DM, on one task more than the kernel can
+**   count; on the kernel on Xh3edf, on one task more than the unit has slots, those of
+**   the pool of live tasks set aside, and once the start has built the events' queues,
+**   f's turn included (docs/api.md). */
 BOOL OSCreateSynchronousTask(void task(void *), INT32 workLoad, void *event, void *arg);
 
 /* OSSuspendSynchronousTask: The very last instruction of an event-driven task. This
@@ -619,14 +622,14 @@ UINT8 OSWriteBuffer(void *descriptor, UINT8 *data, UINT8 size);
 ** of the same data is permitted. A flag that is used in conjunction with the two func-
 ** tions described below specifies this mode:
 ** OS_READ_ONLY_ONCE indicates that only the last and most recently unread slot can be
-** read. Calling a reading function with this flag marks the slot so that the same slot
-** can no longer be read if this flag is specified. This mode is useful when the reader
-** needs to consume the data only once.
+** read. A reading function called with this flag notes the number of the slot it reads,
+** so that the same slot can no longer be read if this flag is specified. This mode is
+** useful when the reader needs to consume the data only once.
 ** OS_READ_MULTIPLE indicates that the most recently available slot should be read. Call-
-** ing a reading function with this flag does not mark the buffer and the same buffer can
-** be read more than once. If the most recent slot is marked by a previous call with flag
-** OS_READ_ONLY_ONCE, reading functions with flag OS_READ_MULTIPLE still succeed and re-
-** turn the data held in the slot, however, the slot state remains untouched. This mode
+** ing a reading function with this flag notes no number, and the same slot can be read
+** more than once. If a previous call with flag OS_READ_ONLY_ONCE noted the most recent
+** slot, reading functions with flag OS_READ_MULTIPLE still succeed and return the data
+** held in the slot, and the number noted remains untouched. This mode
 ** is useful when the data is posted onto a bulletin board to be read continuously by the
 ** reader task. */
 #define OS_READ_ONLY_ONCE  0

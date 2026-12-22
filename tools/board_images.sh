@@ -108,7 +108,7 @@ for i in $PICO2_PA_IMAGES; do cp "$PICO2/build/$i.elf" "$OUT/pico2_pa/"; done
 make -s -C "$PICO2" clean >/dev/null
 echo "pico2_pa: $PICO2_PA_IMAGES (KERNEL=PA)"
 # Not a check: SleepU5 alternating 30 s in Stop 2 and 30 s in Sleep, for the PPK2
-# (docs/stm32u5.md), built at each commit so that it is known to build, and at hand.
+# (docs/stm32u5.md), built at each run so that it is known to build, and at hand.
 make -s -C "$U5" PHASES=30 build/SleepU5.elf >/dev/null
 mkdir -p "$OUT/ppk2_u5"
 cp "$U5/build/SleepU5.elf" "$OUT/ppk2_u5/SleepU5-phases30.elf"

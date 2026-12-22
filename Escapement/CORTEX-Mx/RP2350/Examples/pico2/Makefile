@@ -50,9 +50,10 @@ LDFLAGS = -mcpu=$(CPU) -mthumb -mfloat-abi=soft -Wl,--gc-sections -nostdlib
 # make ARCH=riscv builds for the two Hazard3 cores of the RP2350 instead (issue #77),
 # into build-riscv/, through the RISC-V layer (../../../../RISC-V). It builds the hard
 # and soft kernels from SRAM, and, for escapement-core's Hazard3 only, the kernel on
-# Xh3edf (KERNEL=XH3EDF); "all" lists the examples of each. The base RV32IMAC, which
-# every RISC-V core of 32 bits with multiplication and division, atomics and compressed
-# instructions runs; -mstrict-align, the Hazard3 having no misaligned access.
+# Xh3edf (KERNEL=XH3EDF); "all" lists the examples of each. The base RV32IMAC with
+# Zicsr and Zifencei: multiplication and division, atomics, compressed instructions, the
+# control registers and fence.i;
+# -mstrict-align, the Hazard3 having no misaligned access.
 ifeq ($(ARCH),riscv)
    RISCV_CROSS_COMPILE ?= riscv64-elf-
    CC = $(RISCV_CROSS_COMPILE)gcc

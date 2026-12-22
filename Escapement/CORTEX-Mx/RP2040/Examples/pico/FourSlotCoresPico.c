@@ -17,9 +17,9 @@
 ** same writer and the same reader, without the mechanism, must tear.
 **
 ** Only OS_READ_MULTIPLE is used. OS_READ_ONLY_ONCE takes the slot the same way, then
-** compares its number with that of the last one read (OSGetReferenceBuffer), with no
-** LL/SC pair, which the Cortex-M0+ emulates for one core only (Escapement_Atomic.c); no
-** model nor board checks that mode between two.
+** compares its number with that of the last one read in this mode
+** (OSGetReferenceBuffer), with no LL/SC pair, which the Cortex-M0+ emulates for one
+** core only (Escapement_Atomic.c); no model nor board checks that mode between two.
 **
 ** The counts sit in Results, which tools/fourslot_cores.sh reads over SWD while both
 ** cores run, loading the image without ever stopping core 1 (docs/rp2040.md).

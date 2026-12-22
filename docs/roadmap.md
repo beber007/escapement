@@ -20,19 +20,21 @@ paid (`power-aware.md`).
 
 New work goes to the **Pico**, the **Pico 2**, the **STM32U5** and the **STM32U3**. The
 RP2350 of the Pico 2 has a switching core regulator, and two cores with exclusive
-accesses. Its port was begun on 2026-09-24, for the cores. Measured on 2026-10-03, a
-DVFS driver would save some 10 % at best, less than sleeping deeper does (items 3 and 5,
-issues #23 and #6). The RP2350 also has two Hazard3 RISC-V cores. Their port was begun
-on 2026-11-05, to compare the two architectures on one chip (#77, `riscv.md`). It was
-merged on 2026-11-07 (#79), with the hard and the soft kernel. The
-power-aware kernel is part of that comparison, so #23 was reopened on 2026-11-05. A
-kernel target for escapement-core, a Hazard3 core whose unit Xh3edf schedules earliest
-deadline first, was begun on 2026-12-17 (#207), with a model of that unit on the host;
-its kernel, periodic tasks first, has run on that model since 2026-12-18, and on
-escapement-core's simulated SoC since 2026-12-19, then with event-driven tasks, queues
-and buffers, and with live tasks since 2026-12-20 (Done, below). It is experimental, out
-of a release's 8 hours of endurance while no ULX3S is on the bench (`CLAUDE.md`, "Before
-a release").
+accesses. Its port was begun on 2026-09-24, for the cores. By the currents measured on
+2026-10-03, a DVFS driver would save some 10 % with a tenth of the processor busy, and
+19 % with a quarter, at 37.5 MHz, a point the driver written since does not have. This
+counts the idle task in SLEEP and PLL_SYS running, and is less than sleeping deeper
+saves (items 3 and 5, issues #23 and #6). The RP2350 also has two
+Hazard3 RISC-V cores. Their port was begun on 2026-11-05, to compare the two
+architectures on one chip (#77, `riscv.md`). It was merged on 2026-11-07 (#79), with the
+hard and the soft kernel. The power-aware kernel is part of that comparison, so #23 was
+reopened on 2026-11-05. A kernel target for escapement-core, a Hazard3 core whose unit
+Xh3edf schedules earliest deadline first, was begun on 2026-12-17 (#207), with a model
+of that unit on the host; its kernel, periodic tasks first, has run on that model since
+2026-12-18, and on escapement-core's simulated SoC since 2026-12-19, then with
+event-driven tasks, queues and buffers, and with live tasks since 2026-12-20 (Done,
+below). It is experimental, out of a release's 8 hours of endurance while no ULX3S is on
+the bench (`CLAUDE.md`, "Before a release").
 
 Among the STM32, the **STM32U5** is the one kept. Its port was begun on 2026-09-25, for
 the STM32U585 of the Arduino UNO Q (`stm32u5.md`). It was written anew in the manner of
@@ -57,7 +59,7 @@ makes is checked on the code it ships. Each endurance run and measurement it cit
 made on that code.
 
 **Scope.** The hard, soft and power-aware kernels, each under EDF and DM, on the boards
-that check every commit:
+that check every new head of `main` and of a pull request:
 
 - the RP2040, with all three kernels;
 - the RP2350;
@@ -755,10 +757,10 @@ The items done are kept below, under Done.
   included. The RP2350 now has a DVFS driver on the model of the RP2040's: 12, 75 and
   150 MHz, the PLL kept at 1500 MHz. The core stays at 1.10 V, at which alone the
   datasheet says the chip runs reliably (6.3.2), so the driver changes the frequency
-  alone. 37.5 MHz, which saved the most on 2026-10-03, would take the divider of
-  clk_sys: no pair of post dividers makes it. A change takes 1.9 to
-  4.3 µs on the board. A round costs 367.0 cycles under the power-aware kernel and
-  306.3 under the hard one (`riscv.md`). The board check `board/pico2` runs three
+  alone. 37.5 MHz, which would save the most by the currents measured on 2026-10-03,
+  would take the divider of clk_sys: no pair of post dividers makes it. A change takes
+  1.9 to 4.3 µs on the board. A round costs 367.0 cycles under the power-aware kernel
+  and 306.3 under the hard one (`riscv.md`). The board check `board/pico2` runs three
   examples under it, and the times of the driver. Left, and #23 open for it: the Hazard3
   cores.
 
@@ -1520,7 +1522,8 @@ Closed without work, on 2026-10-23:
   The bench checks six of them and the UART at each commit (Done). Left: the power-aware
   kernel and DVFS (item 3).
 
-- **DVFS on the RP2350 — measured on 2026-10-03, worth some 10 % at best.** The RP2350's
+- **DVFS on the RP2350 — the currents measured on 2026-10-03: some 10 % to save with a
+  tenth of the processor busy, 19 % with a quarter, at 37.5 MHz.** The RP2350's
   regulator and power manager differ from the RP2040's, and a driver would be written
   from the pico-sdk headers. DVFS on the RP2350 was not planned: SLEEP came first
   (item 5). It was planned again on 2026-11-05, for the comparison of #77 (#23).
@@ -1542,8 +1545,9 @@ Closed without work, on 2026-10-23:
    is the sleep that the time saved goes to. Racing at 150 MHz beats 75 MHz at 1.10 V
    only if that sleep draws under 1.7 mA. Racing beats 37.5 MHz only if that sleep draws
    under 2.4 mA: SLEEP, at 4.2 mA (item 5), does not, but DORMANT, at 0.36 mA, does.
-   With a tenth of the processor busy and the idle task in SLEEP, 75 MHz saves some 5 %
-   and 37.5 some 10 %, at 1.10 V. SLEEP itself took 61 % off WFI.
+   With a tenth of the processor busy and the idle task in SLEEP, 75 MHz would save some
+   5 % and 37.5 some 10 %, at 1.10 V: computed from these currents. SLEEP itself took
+   61 % off WFI.
 
    At 1.00 V, 75 MHz costs less a cycle than 150 at 1.10 and beats racing to any sleep,
    but the datasheet guarantees 1.1 V only (6.3.2), and the chip's brown-out detector

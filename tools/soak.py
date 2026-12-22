@@ -26,7 +26,7 @@ link). Arduino's Bridge, which holds /dev/ttyHS1, is stopped meanwhile. A NUCLEO
 runs the same SoakU5, built in Examples/nucleo-u575, its reports and link on USART1 to the
 virtual COM port of its ST-LINK ($NUCLEO_TTY, the ST-LINK's first under /dev/serial/by-id
 by default), loaded by tools/nucleo_load.sh: a long run on a board of its own, which the
-checks of each commit on the UNO Q do not interrupt. A NUCLEO-U385RG-Q runs SoakU3 of
+checks of each new head on the UNO Q do not interrupt. A NUCLEO-U385RG-Q runs SoakU3 of
 Examples/nucleo-u385 the same way, with the same reports; plugged in beside the other, it
 is named by $NUCLEO_TTY and $NUCLEO_SERIAL, and loaded by the OpenOCD $OPENOCD names,
 newer than 0.12 (tools/board_ci.md). An image of a NUCLEO linked into its flash (make

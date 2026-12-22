@@ -7,7 +7,7 @@ through the accesses a kernel makes, and says what the unit must answer.
 
 They are written to be replayed on the unit itself, `hazard3/hdl/hazard3_edf.v` of
 escapement-core, as its `tools/xh3edf_replay.sh DIR` does under Icarus Verilog, on its
-branch `xh3edf-replay` (`../README.md`). A script that passes on both ties the model to
+branch `integration` (`../README.md`). A script that passes on both ties the model to
 the unit.
 
 ## The format

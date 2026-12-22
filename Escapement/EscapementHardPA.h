@@ -269,9 +269,9 @@ void *OSMalloc(UINT16 size);
 **   (6) (void *) argument: An instance specific pointer width value.
 ** Returned value: TRUE if the task creation was successful and FALSE otherwise. The
 **   function fails when memory runs out, on a period or a deadline outside its limits,
-**   on a wcet negative or past the deadline, or on one task more than the kernel can
-**   count (docs/api.md). A wcet of 0 is not refused, though a
-**   policy other than NONE needs the true one. */
+**   on a wcet negative or past the deadline, or, under DM, on one task more than the
+**   kernel can count (docs/api.md). A wcet of 0 is not refused, though a policy other
+**   than NONE needs the true one. */
 BOOL OSCreateTask(void task(void *), INT32 wcet, UINT16 periodCycles, INT32 periodOffset,
                   INT32 deadline, void *argument);
 
@@ -358,8 +358,8 @@ void *OSCreateEventDescriptor(void);
 **   (6) (void *) arg: An instance specific pointer width value.
 ** Returned value: TRUE if the task creation was successful and FALSE otherwise. The
 **   function fails when memory runs out, on a NULL event or one with 255 tasks, on a
-**   workload or a wcet outside its limits, or on one task more than the kernel can
-**   count (docs/api.md). */
+**   workload or a wcet outside its limits, or, under DM, on one task more than the
+**   kernel can count (docs/api.md). */
 BOOL OSCreateSynchronousTask(void task(void *), INT32 wcet, INT32 workLoad,
                              UINT8 aperiodicUtilization, void *event, void *arg);
 
@@ -663,14 +663,14 @@ UINT8 OSWriteBuffer(void *descriptor, UINT8 *data, UINT8 size);
 ** of the same data is permitted. A flag that is used in conjunction with the two func-
 ** tions described below specifies this mode:
 ** OS_READ_ONLY_ONCE indicates that only the last and most recently unread slot can be
-** read. Calling a reading function with this flag marks the slot so that the same slot
-** can no longer be read if this flag is specified. This mode is useful when the reader
-** needs to consume the data only once.
+** read. A reading function called with this flag notes the number of the slot it reads,
+** so that the same slot can no longer be read if this flag is specified. This mode is
+** useful when the reader needs to consume the data only once.
 ** OS_READ_MULTIPLE indicates that the most recently available slot should be read. Call-
-** ing a reading function with this flag does not mark the buffer and the same buffer can
-** be read more than once. If the most recent slot is marked by a previous call with flag
-** OS_READ_ONLY_ONCE, reading functions with flag OS_READ_MULTIPLE still succeed and re-
-** turn the data held in the slot, however, the slot state remains untouched. This mode
+** ing a reading function with this flag notes no number, and the same slot can be read
+** more than once. If a previous call with flag OS_READ_ONLY_ONCE noted the most recent
+** slot, reading functions with flag OS_READ_MULTIPLE still succeed and return the data
+** held in the slot, and the number noted remains untouched. This mode
 ** is useful when the data is posted onto a bulletin board to be read continuously by the
 ** reader task. */
 #define OS_READ_ONLY_ONCE  0
