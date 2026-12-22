@@ -24,8 +24,8 @@
 # mode too, UMODE=1's, and UserPico2, with its early release, LEAD=1's, and
 # LatencyTickPico2, and with its pool, KERNEL=XH3EDF LIVE=4's, and LiveTasksPico2.
 # SoakFirmPico2's SOAK_FIRM is read on Arm alone, a defect planted in it found there
-# (2026-12-21). The kernel on Xh3edf is checked with the host test too, on
-# its model of the unit.
+# (2026-12-21). BusyPico2 has a pass of its own. The kernel on Xh3edf is checked with
+# the host test too, on its model of the unit.
 #
 # The level is warning, portability and performance: what may be a defect. At the style
 # level cppcheck reports mostly pointers that could be const, and a few false positives
@@ -134,7 +134,7 @@ riscv() {   # riscv LABEL OPTIONS...
         "$P2/Escapement_UART.c" "$P2/Escapement_Core1.c" "$P2/Escapement_CoreQueue.c" \
         $(for e in TaskLED UARTEcho UARTSenders TestTimerEvent TaskWrap IPC Soak \
                    FourSlotCores ThreeSlotCores FIFOCores Litmus Latency Suspend \
-                   StackGuard; do
+                   StackGuard Idle; do
               echo "$P2/Examples/pico2/${e}Pico2.c"; done)
 }
 riscv ""
@@ -143,6 +143,12 @@ riscv ", SCHEDULER=DEADLINE_MONOTONIC_SCHEDULING" \
 riscv ", KERNEL=SOFT" -DESCAPEMENT_VERSION_SOFT
 riscv ", KERNEL=SOFT, SCHEDULER=DEADLINE_MONOTONIC_SCHEDULING" \
     -DESCAPEMENT_VERSION_SOFT -DSCHEDULER_REAL_TIME_MODE=DEADLINE_MONOTONIC_SCHEDULING
+# BusyPico2, which is IdlePico2.c with IDLE_BUSY.
+echo "== $P2, RISC-V, BusyPico2"
+cppcheck --quiet --error-exitcode=1 --inline-suppr --std=c99 -D__riscv -DIDLE_BUSY \
+    --enable=warning,portability,performance --platform=unix32 \
+    -I "$P2/Examples/pico2" -I "$P2" -I "$R" -I "$M" -I "$K" \
+    "$P2/Examples/pico2/IdlePico2.c"
 # make ARCH=riscv LIVE=4's, the pool's, apart.
 echo "== $P2, RISC-V, LIVE=4"
 cppcheck --quiet --error-exitcode=1 --inline-suppr --std=c99 -D__riscv \

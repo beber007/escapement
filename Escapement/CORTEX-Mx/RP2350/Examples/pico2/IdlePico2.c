@@ -5,12 +5,15 @@
 /* File IdlePico2.c: The idle task of the RP2350 under one periodic task, what the PPK2 is
 ** to measure, as SleepU5 is on the STM32U5.
 **
-** A task every 100 ms does some 100 us of work and schedules a timer event 40 ms on, on
-** alarm 2 of TIMER0, which wakes a second task. Between them the idle task sleeps: in a
-** plain WFI, or built with make SLEEP_GATE=1 in SLEEP with PLL_SYS stopped
+** A task every 100 ms does WORK turns of a loop and schedules a timer event 40 ms on,
+** on alarm 2 of TIMER0, which wakes a second task. Between them the idle task sleeps:
+** in a plain WFI, or built with make SLEEP_GATE=1 in SLEEP with PLL_SYS stopped
 ** (Escapement_SleepGate.c), from which each interrupt is taken once PLL_SYS is locked
 ** again. Each instance should start one period after the one before and each event come
 ** when it was due, within a few microseconds; the wake-up's cost shows in both.
+** BusyPico2 is this image built with IDLE_BUSY: its idle task computes and never
+** sleeps, the other end of the core's current. Both build for the Hazard3 cores too, to
+** compare the two pairs of cores (#77); SLEEP_GATE does not.
 **
 ** Results, in words: 0 marker, 1 instances measured, 2 largest gap between two starts off
 ** the period, in us, 3 events come, 4 largest gap between the time an event was due and
@@ -24,16 +27,21 @@
 #include "Escapement_Timer.h"
 #include "Escapement_TimerEvent.h"
 #ifdef SLEEP_GATE
+   #ifdef IDLE_BUSY
+      #error "BusyPico2 never sleeps: SLEEP_GATE is IdlePico2's"
+   #endif
    #include "Escapement_SleepGate.h"
 #endif
 
 #define MARKER      0x49444C32u          /* "IDL2" */
 #define PERIOD      100000               /* us */
-#define WORK        4000                 /* loop turns, some 100 us at 150 MHz */
+#define WORK        4000                 /* turns of WorkTask's loop */
 #define EVENT_DELAY 40000                /* us */
 #define EVENT_TIMER_INDEX OS_IO_TIMER_2
 
-#define VTOR        *((volatile UINT32 *)0xE000ED08)
+#ifndef __riscv
+   #define VTOR     *((volatile UINT32 *)0xE000ED08)
+#endif
 
 volatile struct {
   UINT32 Marker, Instances, JitterMax, Events, EventOffMax;
@@ -43,18 +51,26 @@ static INT32 EventDue;                   // the kernel's time the event is due a
 
 static void WorkTask(void *argument);
 static void EventTask(void *argument);
+#ifdef IDLE_BUSY
+   static void Compute(void);
+#endif
 
 
 int main(void)
 {
   void *event;
-  extern void (* const CortexMxVectorTable[])(void);
-  VTOR = (UINT32)CortexMxVectorTable;
+  #ifndef __riscv
+     extern void (* const CortexMxVectorTable[])(void);
+     VTOR = (UINT32)CortexMxVectorTable;
+  #endif
   OSInitializeSystemClocks();
   Results.Marker = MARKER;
   /* The gate first, the first to find TIMER0 in reset after a power-on (#165). */
   #ifdef SLEEP_GATE
      OSInitSleepGate(0,0);
+  #endif
+  #ifdef IDLE_BUSY
+     _OSIdleHook = Compute;
   #endif
   OSInitTimerEvent(1,1,EVENT_TIMER_INDEX);
   event = OSCreateEventDescriptor();
@@ -67,6 +83,17 @@ int main(void)
   #endif
   return OSStartMultitasking(NULL,NULL);
 } /* end of main */
+
+
+#ifdef IDLE_BUSY
+/* Compute: The idle task in place of its WFI, WorkTask's loop for good. */
+static void Compute(void)
+{
+  volatile UINT32 i;
+  while (TRUE)
+     for (i = 0; i < WORK; i += 1);
+} /* end of Compute */
+#endif
 
 
 /* WorkTask: The work, and the gap between two starts off the period, from the second

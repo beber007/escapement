@@ -26,6 +26,10 @@
 # stays powered and clocked, which the PPK2 would count in each phase, as the NUCLEO's
 # ST-LINK did (docs/stm32u5.md). Reading the Results sets them again: read once the
 # measure is done.
+#
+# An image of the Hazard3 cores (make ARCH=riscv) is refused: started so, on the
+# Cortex-M33, it would fault, and the PPK2 would measure that. The bootrom has to start
+# it, as tools/pico2_check.py asks, which this script does not do yet (#77).
 set -eu
 
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -57,6 +61,11 @@ if [ "$1" = --wake ]; then
     done
     wait
     exit 0
+fi
+# e_machine in the ELF header, 243 for RISC-V.
+if [ "$(od -An -tu1 -j18 -N1 "$ELF" | tr -d ' ')" = 243 ]; then
+    echo "$ELF is for the Hazard3 cores, which $0 cannot start yet" >&2
+    exit 1
 fi
 if [ $READ = yes ]; then
     addr=$(arm-none-eabi-nm "$ELF" | awk '$3 == "Results" { print $1 }')

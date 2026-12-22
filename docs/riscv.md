@@ -98,13 +98,13 @@ has no such unit: its images run on escapement-core's SoC, not on the Pico 2. Th
 is experimental: while no ULX3S, the FPGA board that carries that SoC, is on the bench,
 a release does not hold it to the 8 hours of endurance, and ships none of its images
 (`CLAUDE.md`, "Before a release", item 3). This kernel takes only EDF, and builds the
-fourteen examples the hard kernel builds there, `LatencyTickPico2` besides,
-`BudgetPico2` with `BUDGET=1`, `WindowsPico2` with `WINDOWS=1` and `UserPico2` with
-`BUDGET=1 UMODE=1`. With `LIVE=4` it builds `LiveTasksPico2` alone, and refuses another
-image even named: the pool takes four of the unit's eight slots, and `SoakPico2`, whose
-eight tasks fill them, does not check its creations. It takes `LIVE` from the command
-line only: from the environment, a `LIVE=4` left there would build that image alone
-without a word.
+examples the hard kernel builds there but the two made for the PPK2, `IdlePico2` and
+`BusyPico2`. It builds `LatencyTickPico2` besides, `BudgetPico2` with `BUDGET=1`,
+`WindowsPico2` with `WINDOWS=1` and `UserPico2` with `BUDGET=1 UMODE=1`. With `LIVE=4`
+it builds `LiveTasksPico2` alone, and refuses another image even named: the pool takes
+four of the unit's eight slots, and `SoakPico2`, whose eight tasks fill them, does not
+check its creations. It takes `LIVE` from the command line only: from the environment, a
+`LIVE=4` left there would build that image alone without a word.
 
 The CI builds the four variants of the hard and soft kernels under EDF and DM, `LIVE=4`,
 `KERNEL=XH3EDF` and `KERNEL=XH3EDF LIVE=4`, these two with `BUDGET=1`, with `WINDOWS=1`,
@@ -499,4 +499,10 @@ listed under "Building".
 | `FIFOCoresPico2` | 5,232 | 5,696 | 5,632 |
 | the context switch and the handlers, in assembly | 112 | 612 | 610 |
 
-**Not measured yet.** The current, with the PPK2.
+**Not measured yet.** The current of the two pairs of cores compared, with the PPK2.
+`IdlePico2` and `BusyPico2` build for both since 2026-12-22, and no board has run them
+on the Hazard3 yet. They are one program, a task every 100 ms; between its instances the
+first sleeps in WFI and the second computes (`IdlePico2.c`). On the Cortex-M33,
+`IdlePico2` was measured in October (`roadmap.md`, "Sleep on the RP2350, measured and
+gated"). `tools/pico2_sleep_load.sh`, which loads an image for the PPK2, refuses those
+of the Hazard3 cores until it can start them.
