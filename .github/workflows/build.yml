@@ -434,8 +434,9 @@ jobs:
 
   emulation-rp2350:
     # The RP2350 port on a platform of our own (escapement_pico2.repl), which Renode's
-    # portable package runs as it is: no models to fetch or build. Every kernel and
-    # algorithm the port builds, each under the same suite.
+    # portable package runs as it is: no models to fetch or build. Every kernel the port
+    # builds for its Arm cores, each under the same suite; POWER=NONE and EDF* under OTE
+    # are not run.
     name: Execution under Renode (RP2350, ${{ matrix.variant }})
     runs-on: ubuntu-26.04
     container:
@@ -587,8 +588,8 @@ jobs:
   emulation-stm32u3:
     # The STM32U3 port on a platform of our own (escapement_u3.repl), which also checks the
     # order of the clock set-up, and of its replay on each wake-up from Stop 2, against
-    # RM0487: written before the board came, Renode is all that runs it yet. Every kernel
-    # and algorithm the port builds, the power-aware kernel's DVFS driver among them.
+    # RM0487, from which it was written before the board came. Every kernel the port
+    # builds, the power-aware one under OTE alone, and not under EDF*.
     name: Execution under Renode (STM32U3, ${{ matrix.variant }})
     runs-on: ubuntu-26.04
     container:
@@ -680,8 +681,8 @@ jobs:
           retention-days: 14
 
   emulation-rp2040:
-    # Every kernel and algorithm the Pico can build, each under the same suite, which
-    # checks the DVFS driver on the power-aware builds.
+    # Every kernel the Pico can build, each under the same suite, which checks the DVFS
+    # driver on the power-aware builds; POWER=NONE and EDF* under OTE are not run.
     name: Execution under Renode (RP2040, ${{ matrix.variant }})
     runs-on: ubuntu-26.04
     container:
