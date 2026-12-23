@@ -73,7 +73,7 @@ for d in "$U5" "$Q"; do
     check refused "$d" KERNEL=PA
 done
 # SLEEP_SPEED is read by the power-aware kernel alone: another kernel dropped it. A
-# point the port does not have is refused by the compiler (Escapement_CortexMx.c).
+# point the port does not have is refused by the Makefile.
 for d in "$P" "$P2" "$U3"; do
     check refused "$d" SLEEP_SPEED=0
     check refused "$d" KERNEL=SOFT SLEEP_SPEED=0
