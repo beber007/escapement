@@ -571,6 +571,14 @@ The items done are kept below, under Done.
 
 ### Issues closed
 
+- **Checks that skipped a part, or failed without saying where (#264), 2026-12-23.**
+  `tools/check_order_mutants.sh` skipped the power-aware kernel's mutants wherever its
+  `make` failed: with a Makefile of the Pico made to refuse `KERNEL=PA`, it left out
+  eight and passed. It did the same of the queue between the cores. It now names the
+  ports that build each, and fails when one of them does not. The CI's job
+  `second-compiler` prints each build and each port it checks, and `test/litmus/run.sh`
+  runs the binaries of the `BUILD` it is given.
+
 - **The Pico 2's check no longer judges the run before (#208), 2026-12-22.** OpenOCD's
   `load_image` does not write an image's `.bss`, which the image clears as it starts.
   One that never started left there the `Results` of a run before, its own or that of an

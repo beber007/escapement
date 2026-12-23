@@ -76,6 +76,14 @@ barriers() {
 # barriers are removed in a build with it too (#221).
 LIVE_FLAG=""
 case $EXAMPLE in */RP2040/Examples/pico|*/RP2350/Examples/pico2) LIVE_FLAG=LIVE=4 ;; esac
+# Likewise the ports that build the power-aware kernel, on their Arm cores, and those
+# with the queue between the cores (#264).
+PA_PORT="" QUEUE_PORT=""
+case $EXAMPLE in
+    */RP2040/Examples/pico|*/RP2350/Examples/pico2|*/STM32U3/Examples/nucleo-u385)
+        [ -n "$ARCH_FLAG" ] || PA_PORT=yes ;;
+esac
+case $EXAMPLE in */RP2350/Examples/pico2) QUEUE_PORT=yes ;; esac
 barriers Hard
 [ -n "$LIVE_FLAG" ] && barriers Hard "$LIVE_FLAG"
 [ "$ARCH_FLAG" = ARCH=riscv ] && barriers HardXh3edf KERNEL=XH3EDF
@@ -87,6 +95,9 @@ barriers Hard
 QUEUE_COMMAND=$(make -s -C "$EXAMPLE" -n -B "$OUT/Escapement_CoreQueue.o" $ARCH_FLAG \
     2>/dev/null |
     grep -m1 'Escapement_CoreQueue\.c') || QUEUE_COMMAND=""
+if [ -n "$QUEUE_PORT" ] && [ -z "$QUEUE_COMMAND" ]; then
+    echo "the queue between the cores: NOT BUILT"; missed=$((missed + 1))
+fi
 if [ -n "$QUEUE_COMMAND" ]; then
     QUEUE=$(cd "$EXAMPLE" && cd "$(dirname "$(printf '%s' "$QUEUE_COMMAND" |
         sed 's|.* \([^ ]*Escapement_CoreQueue\.c\).*|\1|')")" && pwd)/Escapement_CoreQueue.c
@@ -215,15 +226,15 @@ while IFS=: read -r kernel scheduler name extra; do
         DM_SLACK) flags="$flags POWER=DM_SLACK" ;;
     esac
     # shellcheck disable=SC2086
-    # Only the power-aware kernel may be missing, on the ports that have none yet, and the
-    # kernel on Xh3edf on the Arm cores, the Pico 2's Makefile building it under ARCH=riscv
-    # alone, where it must build; the hard and the soft kernels skipped would have let a
-    # failing make pass for a catch.
+    # Only two kernels may be missing: the power-aware one, on the ports PA_PORT leaves
+    # out, and the kernel on Xh3edf on the Arm cores, the Pico 2's Makefile building it
+    # under ARCH=riscv alone, where it must build. Another skipped would have let a
+    # failing make pass for a catch, or its mutants go without a word (#264).
     if ! COMMAND=$(make -s -C "$EXAMPLE" -n -B "$OUT/Escapement$kernel.o" $flags \
             $ARCH_FLAG 2>/dev/null |
             grep -m1 "Escapement$kernel\.c"); then
         case $kernel in
-            HardPA) continue ;;
+            HardPA) [ -z "$PA_PORT" ] && continue ;;
             HardXh3edf) [ -z "$ARCH_FLAG" ] && continue ;;
         esac
         echo "$kernel $scheduler, $label: NOT BUILT"; missed=$((missed + 1)); continue

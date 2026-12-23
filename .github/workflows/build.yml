@@ -194,6 +194,7 @@ jobs:
         run: |
           check() {   # directory, options of check_order.py, then the make arguments
             dir=$1 opt=$2; shift 2
+            echo "== $dir $*"   # the build a failure below is of (#264)
             make -s -C "$dir" clean
             make -s -C "$dir" "$@" >/dev/null
             python3 tools/check_order.py $opt $(ls "$dir"/build/Escapement*.o |
@@ -249,6 +250,7 @@ jobs:
           for dir in Escapement/CORTEX-Mx/RP2040/Examples/pico Escapement/CORTEX-Mx/RP2350/Examples/pico2 \
                      Escapement/CORTEX-Mx/STM32U5/Examples/uno-q \
                      Escapement/CORTEX-Mx/STM32U3/Examples/nucleo-u385; do
+            echo "== $dir"
             sh tools/check_order_mutants.sh "$dir"
           done
 
