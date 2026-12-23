@@ -56,7 +56,8 @@ Written on 2026-10-07 from every note of the project, after the user set the rul
 `CLAUDE.md`: one task at a time (withdrawn on 2026-11-27), carried to its end; a release
 when it is coherent, with no date. Coherent means two things. Each claim the release
 makes is checked on the code it ships. Each endurance run and measurement it cites was
-made on that code.
+made on that code, or is marked as made on an older version (for endurance runs too
+since 2026-12-23).
 
 **Scope.** The hard, soft and power-aware kernels, each under EDF and DM, on the boards
 that check every new head of `main` and of a pull request:

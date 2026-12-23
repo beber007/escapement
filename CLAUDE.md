@@ -14,8 +14,10 @@ Set by the user; no session reopens them.
   the board, the probe or the machine of a run in progress, such as an endurance run,
   the board checks, the mutants on home or the user's work at the bench.
 - **A release ships when it is coherent, not on a date.** Every claim it makes is
-  checked on the code it ships, and every endurance run and measurement it cites was made
-  on that code. There is no deadline to trade that against.
+  checked on the code it ships. Every endurance run and measurement it cites was made on
+  that code, or is marked as made on an older version (allowed by the user on
+  2026-12-23). An older run does not stand in for the 8 hours of "Before a release",
+  item 3. There is no deadline to trade that against.
 - **`main` takes changes through pull requests only** (decided by the user on
   2026-10-11, in force since release 0.1). A rule of GitHub on it: a pull request, the
   CI's `build` passed, a linear history, neither a force push nor a deletion, and no
@@ -324,8 +326,8 @@ them as below. `docs/roadmap.md`, "Release 0.1", applies this list to the first 
    held to the 8 hours; the release's notes call it experimental, and its images are
    left out of the release's files. The exception ends when a ULX3S joins the bench:
    from then on the target takes its 8 hours as any other.
-4. **Each measurement the release cites was made on the code it ships**, or is taken
-   out, or marked as made on an older version.
+4. **Each measurement and endurance run the release cites was made on the code it
+   ships**, or is taken out, or marked as made on an older version.
 5. **Each claim of `README.md` checked** on the candidate (`docs/method.md`, "What the
    README claims"), and "Hypotheses that were wrong" up to date.
 6. **The mutants**: every survivor in code changed since the last release read, then
