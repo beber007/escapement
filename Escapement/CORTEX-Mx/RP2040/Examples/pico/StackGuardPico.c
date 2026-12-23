@@ -49,9 +49,9 @@ int main(void)
 /* Recurse: Takes 520 bytes of stack a level, its array of 512 written whole, so that a
 ** stack run past its end writes over whatever lies below, Sentinel included; and never
 ** returns. The 520, read from GCC 16.2's code on 2026-12-20: push {r0, r4, lr}, then
-** sub sp, #508. A frame well under the guard's 1 KB does not step over it. Not
-** inlined: GCC put two levels in one frame of 1,536 bytes, which stepped over the guard
-** and wrote over Sentinel in the deadline-monotonic build (2026-10-05). */
+** sub sp, #508. A frame well under the guard's 1 KB does not step over it. Not inlined:
+** GCC put three levels in one frame of 1,552 bytes, which stepped over the guard and
+** wrote over Sentinel in the deadline-monotonic build (2026-10-05). */
 static UINT32 Recurse(UINT32 level)
 {
   volatile UINT8 frame[512];

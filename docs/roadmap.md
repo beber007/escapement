@@ -1764,11 +1764,12 @@ Closed without work, on 2026-10-23:
   core does not lock up, contrary to what was expected: HFNMIENA at 0 turns the MPU off
   at the HardFault's priority, and the HardFault's stacking lands in the region.
 
-  A frame of 1 KB or more steps over the region: GCC first put two levels of the test in
-  one frame of 1,536 bytes. That frame wrote over `Sentinel` in the deadline-monotonic
-  build under Renode. The test now keeps its function from being inlined. Renode stops
-  the overflow too, but in a MemManage handler, a fault that ARMv6-M does not have.
-  `SoakPico` paints and reads its stack from the end of the region.
+  A frame of 1 KB or more steps over the region: GCC first put three levels of the test
+  in one frame of 1,552 bytes. That frame wrote over `Sentinel` in the
+  deadline-monotonic build under Renode. The test now keeps its function from being
+  inlined. Renode stops the overflow too, but in a MemManage handler, a fault that
+  ARMv6-M does not have. `SoakPico` paints and reads its stack from the end of the
+  region.
 
 - **Sleep on the RP2350, measured and gated (2026-10-03 and 04).** These were steps 1
   and 2 of item 5. `SleepPico2` (Examples/pico2) measured WFI, SLEEP and DORMANT on
