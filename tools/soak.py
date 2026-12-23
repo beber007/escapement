@@ -46,7 +46,8 @@ into its firmware in flash since the image runs from SRAM, or into the image its
 when it runs from a NUCLEO's flash: it is logged, the image is loaded again, and the
 counts start over. Errors counted are added up across restarts, as
 is a part that did not move between two readings, or seconds that fell behind the time
-that passed. The test passes if none of these happened.
+that passed, a reading that did not come, or a load that failed. The test passes if
+none of these happened.
 
 The state of a run, its start, its counts and its last reading, is kept beside the log
 (BOARD_SOAK_STATE, the log's name and .state by default). The script started again with
@@ -229,13 +230,17 @@ class Pico:
 
     def load(self):
         """None, or what failed. An image in the flash is written there and booted; the
-        flasher fails if its verification does (a review, 2026-10-11), and the Pico 2's
-        if the reset does too (#208)."""
+        flasher fails if its verification does (a review, 2026-10-11), or if
+        the reset does (#208, #261)."""
         if self.in_flash():
             out = subprocess.run(["sh", os.path.join(ROOT, "tools", self.flasher), self.elf],
                                  capture_output=True, text=True, timeout=180)
             return None if out.returncode == 0 else (out.stdout + out.stderr)[-400:]
-        out = self.ocd("reset halt", f"load_image {self.elf}", "resume 0x20000000")
+        # The .bss, which load_image does not write, held the counts of a run before,
+        # read for this one's if the image never started (#261).
+        start, end = symbol(self.elf, "_bss"), symbol(self.elf, "_ebss")
+        out = self.ocd("reset halt", f"mww {start:#x} 0 {(end - start) // 4}",
+                       f"load_image {self.elf}", "resume 0x20000000")
         return None if "bytes written" in out else out[-400:]
 
     def start(self, reload=False):
@@ -917,6 +922,7 @@ def main():
             failed = board.start(reload=True)
             if failed:
                 write(f"{stamp} LOAD FAILED: {failed}", True)
+                errors += 1
             previous = None
     else:
         # A new run takes the board as it finds it, the image just loaded by the board
@@ -929,7 +935,10 @@ def main():
         if failed:
             write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} LOAD FAILED: {failed}", True)
         status.post("pending", f"running since {time.strftime('%Y-%m-%d')}")
-        restarts = errors = wraps = interruptions = 0
+        # A load that failed is an error: what the image before left would be read, and
+        # one interval of it pass (#261).
+        errors = 1 if failed else 0
+        restarts = wraps = interruptions = 0
         previous = None           # seconds, errors found, activity, time, wraps
         last_hour = start
     save()
@@ -949,6 +958,7 @@ def main():
             failed = board.load()
             if failed:
                 write(f"{stamp} LOAD FAILED: {failed}", True)
+                errors += 1
             previous = None
         else:
             line = f"{stamp} run {r['seconds']} s, {r['wraps']} wraps"

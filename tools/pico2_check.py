@@ -187,7 +187,7 @@ def clear_bss(elf):
 
 def load(elf, seed):
     """Load elf after the seed; with no seed, write it into the flash and boot it. Its
-    .bss is cleared before it starts (clear_bss)."""
+    .bss is cleared before it starts, by clear_bss or by tools/pico2_flash.sh."""
     refuse_xh3edf(elf)
     if is_riscv(elf):
         # The image before, on the Hazard3, leaves the Cortex-M33 unexamined, and "reset
@@ -203,8 +203,7 @@ def load(elf, seed):
             sys.exit(f"could not load {elf}:\n{out}")
         return
     if seed is None:
-        run = subprocess.run(["sh", os.path.join(TOOLS, "pico2_flash.sh"), elf,
-                              clear_bss(elf)],
+        run = subprocess.run(["sh", os.path.join(TOOLS, "pico2_flash.sh"), elf],
                              capture_output=True, text=True, timeout=120)
         if run.returncode != 0:
             sys.exit(f"could not write {elf} into the flash and start it:\n"

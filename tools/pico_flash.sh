@@ -7,6 +7,10 @@
 #
 #   OPENOCD=~/opt/openocd-rpi/bin/openocd PROBE=probe1 tools/pico_flash.sh ELF
 #
+# The image's .data and .bss are cleared in the SRAM before the reset, for the values of
+# a run before not to be read (tools/clear_bss.sh). An image without the symbols _bss
+# and _ebss, which Escapement's linker scripts give, is refused.
+#
 # Raspberry Pi's OpenOCD, which knows the rescue: Debian's 0.12.0 ignores RESCUE and stays
 # up as a server.
 #
@@ -21,6 +25,7 @@ set -eu
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 ELF=$1
+CLEAR=$(sh "$HERE/clear_bss.sh" "$ELF")
 OUT=$(mktemp)
 trap 'rm -f "$OUT"' EXIT
 
@@ -30,8 +35,12 @@ timeout 20 "$OCD" -f interface/cmsis-dap.cfg -c "$(sh "$HERE/probe.sh")" -c "set
 "$OCD" -f interface/cmsis-dap.cfg -c "$(sh "$HERE/probe.sh")" \
     -c "adapter speed ${ADAPTER_KHZ:-5000}" \
     -c "set USE_CORE 0" -f target/rp2040.cfg -c init -c "reset halt" \
-    -c "program $ELF verify" -c "reset run" -c exit 2>&1 |
+    -c "program $ELF verify" -c "$CLEAR" -c "reset run" -c "echo {image reset}" \
+    -c exit 2>&1 |
     tee "$OUT" | grep -E 'Programming|Verified|rror' || true
-# The writing's outcome as the exit status: the pipe above took grep's, and a failed write
-# left the image before running for the next tool to read (a review, 2026-10-11).
-grep -q 'Verified OK' "$OUT"
+# The outcome as the exit status: the pipe above took grep's, and a failed write left
+# the image before running for the next tool to read (a review, 2026-10-11). OpenOCD
+# stops at the first command that fails: without the last one's text, the clearing or
+# the reset did.
+grep -q 'Verified OK' "$OUT" || exit 1
+grep -q '^image reset' "$OUT" || { echo "written, but not started" >&2; exit 1; }

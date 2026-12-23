@@ -50,11 +50,13 @@ addr() { arm-none-eabi-nm "$ELF" | awk -v s="$1" '$3 == s { print "0x"$1 }'; }
 # 1. load, let the kernel initialise, free the timer from the debugger, let go; an image
 # linked into the flash (make FLASH=1) is written there and booted, by tools/pico_flash.sh
 case $(addr _OSResetHandler) in
-    0x1*) sh "$ROOT/tools/pico_flash.sh" "$ELF" >/dev/null ;;
-    *) "${OPENOCD:-openocd}" -f interface/cmsis-dap.cfg -c "$ADAPTER" -c 'adapter speed 5000' \
-           -f target/rp2040.cfg -c init -c 'reset halt' -c "load_image $ELF" \
-           -c 'resume 0x20000000' -c exit >/dev/null 2>&1 ;;
-esac
+    0x1*) out=$(sh "$ROOT/tools/pico_flash.sh" "$ELF" 2>&1) ;;
+    *) CLEAR=$(sh "$ROOT/tools/clear_bss.sh" "$ELF") || exit 1   # it says why
+       out=$("${OPENOCD:-openocd}" -f interface/cmsis-dap.cfg -c "$ADAPTER" \
+                 -c 'adapter speed 5000' -f target/rp2040.cfg -c init -c 'reset halt' \
+                 -c "$CLEAR" -c "load_image $ELF" -c 'resume 0x20000000' \
+                 -c exit 2>&1) ;;
+esac || { printf '%s\n%s not loaded and started\n' "$out" "$ELF" >&2; exit 1; }
 
 # 2. let it run on its own, with no debugger attached
 sleep "$RUN_SECONDS"

@@ -571,6 +571,16 @@ The items done are kept below, under Done.
 
 ### Issues closed
 
+- **The Pico's tools no longer read the run before (#261), 2026-12-23.** The fault of
+  #208, in the tools that load the Pico's images: an image that never started left in
+  its `.bss` the values of a run before, and its tool read them. Each now clears the
+  `.bss` first. The two scripts that write the flash do it before the reset, `.data`
+  with it, which an image in the flash copies as it starts. The tools that call them
+  stop when they fail, `tools/soak.py` excepted, which goes on but counts an error: a
+  load that failed could pass for a run without one. `tools/fourslot_cores.sh` and
+  `tools/measure_cost.sh`, which stopped without a word when the image was not loaded,
+  now print what OpenOCD said.
+
 - **Options taken without effect, or with a value that cannot work (#257), 2026-12-23.**
   The examples' Makefiles took options without the one they depend on, each now refused,
   with what to give: on the Pico, `UNDERVOLT=1` without `KERNEL=PA`, `RUN=1` and

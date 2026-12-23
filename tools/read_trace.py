@@ -63,6 +63,15 @@ def in_flash(elf):
     return symbols(elf)["_OSResetHandler"] < 0x20000000
 
 
+def clear_bss(elf):
+    """The command that clears the .bss of an image in SRAM, as tools/clear_bss.sh:
+    load_image does not write it, and an image that never started left there the values
+    of a run before, which the tools read (#261)."""
+    table = symbols(elf)
+    start, end = table["_bss"], table["_ebss"]
+    return f"mww {start:#x} 0 {(end - start) // 4}"
+
+
 def load(elf):
     """Loads the image and starts it; core 1 is left held, but for an image that parks it
     in SLEEP, whose OSLaunchCore1 waits for the bootrom of core 1 to answer. An image
@@ -70,9 +79,13 @@ def load(elf):
     cores then start in the bootrom."""
     if in_flash(elf):
         flash = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pico_flash.sh")
-        return subprocess.run(["sh", flash, elf], capture_output=True, text=True,
-                              timeout=120).stdout
-    commands = ["reset halt", f"load_image {elf}", "resume 0x20000000"]
+        run = subprocess.run(["sh", flash, elf], capture_output=True, text=True,
+                             timeout=120)
+        if run.returncode != 0:
+            sys.exit(f"could not write {elf} into the flash and start it:\n"
+                     f"{run.stdout}{run.stderr}")
+        return run.stdout
+    commands = ["reset halt", clear_bss(elf), f"load_image {elf}", "resume 0x20000000"]
     if sleep_gated(elf):
         commands += ["targets rp2040.core1", "resume"]
     return openocd(commands)
