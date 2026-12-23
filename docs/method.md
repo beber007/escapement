@@ -643,7 +643,18 @@ acknowledges its clocks blindly (`emulation.md`). A Pico 2 has run the port sinc
 
 Between the cores, the models cover the orders of access that the architecture allows.
 `tools/check_order.py` checks that the compiled code keeps the order the models need. It
-runs in the CI, on every path through the buffers' functions, on every build of:
+runs in the CI, on every path through the buffers' functions. It reads:
+
+- the variants of the four ports in the matrices of `build.yml` that the suites under
+  Renode run (`emulation.md`);
+- the seven the job `riscv` makes for the Hazard3 cores, two of them the kernel's on
+  Xh3edf;
+- those the job `second-compiler` makes under GCC 14.2, the only ones it reads of the
+  STM32U3's DRA, DR_OTE and DM_SLACK.
+
+Among the builds it does not read are those with `TRACE=1` or `FLASH=1`, the
+NUCLEO-U575ZI-Q's, and the STM32U3's at 48, 24 or 12 MHz or with `SLEEP_SPEED=0`. The
+check covers:
 
 - the Pico and the Pico 2;
 - the STM32U5, since its port (2026-09-25);
