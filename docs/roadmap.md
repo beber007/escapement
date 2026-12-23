@@ -571,6 +571,13 @@ The items done are kept below, under Done.
 
 ### Issues closed
 
+- **`make -n` with a long option (#267), 2026-12-23.** `make -n --no-print-directory
+  KERNEL=SOFT`, after a build of the hard kernel, removed the examples' images on macOS,
+  whose make 3.81 mixes the short options with the long ones in `MAKEFLAGS`: the guard
+  against `-n` read the first word alone. `Options.mk` now looks for `-n` among all the
+  options there, once for the five Makefiles, and `tools/check_options.sh` tries it
+  before, after and between others.
+
 - **The Pico's tools no longer read the run before (#261), 2026-12-23.** The fault of
   #208, in the tools that load the Pico's images: an image that never started left in
   its `.bss` the values of a run before, and its tool read them. Each now clears the

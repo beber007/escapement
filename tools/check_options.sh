@@ -7,17 +7,17 @@
 # build, a SCHEDULER or a POWER the code does not name (#92), a SCHEDULER the power
 # policy would replace (#96), a switch other than 1 (#255), an option given without the
 # one it depends on, a count of 0 (#257), and on the Pico and the Pico 2 a LIVE other
-# than 4 (#91).
-# It still takes the options the CI and the tools pass it. A Makefile that dropped an
-# option built another image without a word: in #84, a mutant of the DM code built under
-# EDF passed for missed. Last, each Makefile that takes FLASH=1 removes the images of
-# the other memory from a B= the two builds share (#243), and each Makefile those of the
-# compiler of another CROSS_COMPILE, or of a linker script edited since (#249). Another
-# compiler of the same name, updated or found first in the PATH, is not seen. The host
-# tests' Makefile and the litmus bench's make a binary again when the command that made
-# it changes (#256). Nothing is compiled: make -n runs for the options, make runs on the
-# file of the flags, which reading an example's Makefile writes, and the rules of the
-# binaries run a stand-in for the compiler. Under a minute, without a toolchain.
+# than 4 (#91). It still takes the options the CI and the tools pass it. A Makefile that
+# dropped an option built another image without a word: in #84, a mutant of the DM code
+# built under EDF passed for missed. Last, each Makefile that takes FLASH=1 removes the
+# images of the other memory from a B= the two builds share (#243), and each Makefile
+# those of the compiler of another CROSS_COMPILE, or of a linker script edited since
+# (#249), but none under make -n (#267). Another compiler of the same name, updated or
+# found first in the PATH, is not seen. The host tests' Makefile and the litmus bench's
+# make a binary again when the command that made it changes (#256). Nothing is compiled:
+# make -n runs for the options, make runs on the file of the flags, which reading an
+# example's Makefile writes, and the rules of the binaries run a stand-in for the
+# compiler. Under a minute, without a toolchain.
 set -u
 cd "$(dirname "$0")/.." || exit 1
 M=Escapement/CORTEX-Mx
@@ -445,6 +445,42 @@ for d in "$P" "$P2" "$U3" "$U5" "$Q"; do
         echo "${d#"$M"/}: the rule of an .elf that does not link with \$(LDFLAGS)"
         failed=1
     fi
+    # make -n only prints, whatever the other options (#267); a value is not an option.
+    for o in -n "-n --no-print-directory" "--no-print-directory -n" "-n -k" "-j2 -n" \
+             "-n --no-print-directory --warn-undefined-variables" \
+             "-n -S --no-print-directory"; do
+        with
+        : > "$copy/build/image.elf"
+        # Without the warnings of --warn-undefined-variables, which say nothing here.
+        # shellcheck disable=SC2086  # one option a word
+        with $o CROSS_COMPILE=/other/arm-none-eabi- 2>"$B/warnings"
+        grep -v ': warning: undefined variable' "$B/warnings" >&2 || true
+        kept "under make $o with another CROSS_COMPILE"
+    done
+    with --no-print-directory "CROSS_COMPILE='/other -n --no-print-directory -n/gcc-'"
+    gone "under --no-print-directory with a CROSS_COMPILE that holds -n"
+    with -k "$quoted"
+    gone "under -k with a CROSS_COMPILE in quotes"
+    with
+    : > "$copy/build/image.elf"
+    with -n --no-print-directory space=x CROSS_COMPILE=/other/arm-none-eabi-
+    kept "under make -n --no-print-directory with space=x"
+    # Not make -n either: a directory's name, a variable of the same name, the value of
+    # -O, which GNU make takes from 4.0 on.
+    with
+    : > "$copy/build/image.elf"
+    with -I "/x/my new dir" CROSS_COMPILE=/other/arm-none-eabi-
+    gone "under -I with a directory in quotes"
+    with
+    : > "$copy/build/image.elf"
+    with DRY_RUN=1 CROSS_COMPILE=/other/arm-none-eabi-
+    gone "with DRY_RUN=1"
+    if make -Oline --version >/dev/null 2>&1; then
+        with
+        : > "$copy/build/image.elf"
+        with -Oline CROSS_COMPILE=/other/arm-none-eabi-
+        gone "under -Oline"
+    fi
 done
 # The Pico 2's Hazard3 cores, their compiler and their scripts.
 d=$P2 copy=$B/port/${P2#"$M"/} scripts=RISC-V/RP2350
@@ -529,5 +565,5 @@ makes 0 "beside a binary of other options"
 [ "$failed" = 0 ] && echo "every Makefile takes its options and refuses the others," \
     "and none keeps an image of another memory, of another CROSS_COMPILE or of a" \
     "linker script edited since; nor do test/host and test/litmus a binary of" \
-    "another compiler or of other options"
+    "another compiler or of other options; and make -n removes none"
 exit "$failed"

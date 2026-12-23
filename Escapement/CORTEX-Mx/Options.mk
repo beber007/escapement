@@ -115,3 +115,19 @@ ifneq ($(and $(POWER_SCHEDULER),$(filter-out $(POWER_SCHEDULER),$(SCHEDULER))),)
            of POWER=$(POWER), from the $(origin POWER), which builds \
            $(POWER_SCHEDULER): give that one, or no SCHEDULER)
 endif
+
+# DRY_RUN is empty but under make -n, where a Makefile must not remove the images of
+# another build. The short options without a value are the first word of MAKEFLAGS,
+# empty when there is none. macOS's make 3.81 mixes them with the long ones, as in
+# " --warn-undefined-variables - --no-print-directory -n" (#267): there, DRY_RUN looks
+# in each word that begins with one dash, before the "--" that ends the options.
+# override: DRY_RUN=1 on the command line would pass for make -n, and another space
+# would hide it.
+override DRY_RUN := $(findstring n,$(firstword -$(MAKEFLAGS)))
+ifneq (,$(filter 3.%,$(MAKE_VERSION)))
+   override empty :=
+   override space := $(empty) $(empty)
+   override DRY_RUN := $(firstword $(subst |--|, ,-$(subst $(space),|,$(MAKEFLAGS))))
+   override DRY_RUN := $(filter-out --%,$(filter -%,$(subst |, ,$(DRY_RUN))))
+   override DRY_RUN := $(findstring n,$(DRY_RUN))
+endif
