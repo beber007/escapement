@@ -102,6 +102,8 @@ OPTIONS = FLASH KERNEL MHZ NOHSE PHASES RUN SCHEDULER SMPS WAKE
 KERNELS = SOFT
 SWITCHES =
 include ../../../Options.mk
+$(call NEEDS,RUN,$(PHASES),give PHASES too)
+$(call NEEDS,WAKE,$(PHASES),give PHASES too)
 
 $(shell mkdir -p $(B))
 

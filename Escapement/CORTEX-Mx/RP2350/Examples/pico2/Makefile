@@ -212,6 +212,11 @@ ifdef RUN
    CFLAGS += -DSLEEP_RUN
 endif
 ifdef RUN_VSEL
+   # The regulator takes any VSEL: 0 asked it for 0.55 V, and 15 for 1.30 (#257).
+   ifneq ($(words $(RUN_VSEL))$(filter-out 9 10 11,$(RUN_VSEL)),1)
+      $(error RUN_VSEL=$(RUN_VSEL) is not a voltage to run at: give 9, 10 or 11 (1.00, \
+              1.05, 1.10 V))
+   endif
    CFLAGS += -DRUN_VSEL=$(RUN_VSEL)u
 endif
 # make PHASE_PERIODS=20: SleepPico2's phases 2 s long rather than 30, to check them.
@@ -226,6 +231,9 @@ KERNELS = SOFT PA XH3EDF
 SWITCHES = RUN
 ARCHS = riscv
 include ../../../Options.mk
+$(call NEEDS,DEEP,$(if $(RUN),,1),give no RUN$(comma) which does not sleep)
+$(call NEEDS,PHASE_PERIODS,$(if $(RUN),,1),give no RUN$(comma) which has no such phases)
+$(call NEEDS,RUN_VSEL,$(RUN),give RUN=1)
 
 # Every rule writes into build/ without ever creating it.
 $(shell mkdir -p $(B))

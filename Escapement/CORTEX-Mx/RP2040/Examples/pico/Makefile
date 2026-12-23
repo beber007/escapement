@@ -40,6 +40,7 @@ INCLUDE_ESCAPEMENT = -I. -I../../ -I../../../ -I../../../../
 CFLAGS = -mcpu=$(CPU) -mthumb -Wall -c -g -fdata-sections -ffunction-sections \
          -ffreestanding -Werror=comment -O2 -fno-strict-aliasing -MMD -MP
 AFLAGS = -mcpu=$(CPU) -mthumb -Wall -c -g -MMD -MP
+LDFLAGS = -mcpu=$(CPU) -Wl,--gc-sections -mthumb -nostdlib
 
 # Build variants, which the CI also runs:
 #   make SCHEDULER=DEADLINE_MONOTONIC_SCHEDULING    the other scheduling algorithm
@@ -137,6 +138,14 @@ OPTIONS = FLASH KERNEL LIVE PHASE_PERIODS POWER RUN SCHEDULER SLEEP_GATE SLEEP_S
 KERNELS = SOFT PA
 SWITCHES = RUN
 include ../../../Options.mk
+PA = $(filter PA,$(KERNEL))
+$(call NEEDS,UNDERVOLT,$(PA),give KERNEL=PA)
+# SleepPico alone reads these two, and only its own targets build it.
+SLEEP = $(and $(PA),$(filter sleep %SleepPico.o %SleepPico.elf \
+        %SleepPico.bin,$(MAKECMDGOALS)))
+$(call NEEDS,RUN,$(SLEEP),give KERNEL=PA and the target sleep)
+$(call NEEDS,PHASE_PERIODS,$(SLEEP),give KERNEL=PA and the target sleep)
+$(call NEEDS,PHASE_PERIODS,$(if $(RUN),,1),give no RUN$(comma) which has no such phases)
 
 # Every rule writes into build/ without ever creating it.
 $(shell mkdir -p $(B))
@@ -148,7 +157,7 @@ $(shell mkdir -p $(B))
 # The compiler's name is there too, and a checksum of the port's linker scripts: nothing
 # depends on either, and an image of another compiler, or linked before a script was
 # edited, was kept (#249). The script's name is there as on the other boards (#243).
-FLAGS := $(CC) $(CFLAGS) $(AFLAGS) $(LINKERFILE) \
+FLAGS := $(CC) $(CFLAGS) $(AFLAGS) $(LDFLAGS) $(LINKERFILE) \
          $(shell cksum $(sort $(LINKERFILE) $(wildcard ../../*.ld)))
 # Not under make -n, which only prints: tools/check_order_mutants.sh asks it for the
 # commands of other kernels, which would remove the images of this one.
@@ -207,7 +216,7 @@ $(B)/ReadmeExample.c : ../../../../../README.md
 $(B)/ReadmeExample.o : $(B)/ReadmeExample.c
 	$(CC) $(CFLAGS) $(INCLUDE_ESCAPEMENT) -o $@ $<
 $(B)/ReadmeExample.elf : $(COMMON) $(B)/ReadmeExample.o
-	$(CC) -mcpu=$(CPU) -Wl,--gc-sections -mthumb -nostdlib -o $@ $(COMMON) $(B)/ReadmeExample.o -T$(LINKERFILE) -lgcc
+	$(CC) $(LDFLAGS) -o $@ $(COMMON) $(B)/ReadmeExample.o -T$(LINKERFILE) -lgcc
 
 bin: all $(IMAGES:.elf=.bin)
 
@@ -282,46 +291,47 @@ $(B)/BenchVregPico.o : BenchVregPico.c
 	$(CC) $(CFLAGS) $(INCLUDE_ESCAPEMENT) -o $@ $<
 
 $(B)/TaskLEDPico.elf : $(COMMON) $(SLEEPGATE) $(B)/TaskLEDPico.o
-	$(CC) -mcpu=$(CPU) -Wl,--gc-sections -mthumb -nostdlib -o $@ $(COMMON) $(SLEEPGATE) $(B)/TaskLEDPico.o -T$(LINKERFILE) -lgcc
+	$(CC) $(LDFLAGS) -o $@ $(COMMON) $(SLEEPGATE) $(B)/TaskLEDPico.o -T$(LINKERFILE) -lgcc
 $(B)/UARTEchoPico.elf : $(COMMON) $(B)/Escapement_UART.o $(B)/UARTEchoPico.o
-	$(CC) -mcpu=$(CPU) -Wl,--gc-sections -mthumb -nostdlib -o $@ $(COMMON) $(B)/Escapement_UART.o $(B)/UARTEchoPico.o -T$(LINKERFILE) -lgcc
+	$(CC) $(LDFLAGS) -o $@ $(COMMON) $(B)/Escapement_UART.o $(B)/UARTEchoPico.o -T$(LINKERFILE) -lgcc
 $(B)/UARTSendersPico.elf : $(COMMON) $(B)/Escapement_UART.o $(B)/UARTSendersPico.o
-	$(CC) -mcpu=$(CPU) -Wl,--gc-sections -mthumb -nostdlib -o $@ $(COMMON) $(B)/Escapement_UART.o $(B)/UARTSendersPico.o -T$(LINKERFILE) -lgcc
+	$(CC) $(LDFLAGS) -o $@ $(COMMON) $(B)/Escapement_UART.o $(B)/UARTSendersPico.o -T$(LINKERFILE) -lgcc
 $(B)/TaskWrapPico.elf : $(COMMON) $(B)/TaskWrapPico.o
-	$(CC) -mcpu=$(CPU) -Wl,--gc-sections -mthumb -nostdlib -o $@ $(COMMON) $(B)/TaskWrapPico.o -T$(LINKERFILE) -lgcc
+	$(CC) $(LDFLAGS) -o $@ $(COMMON) $(B)/TaskWrapPico.o -T$(LINKERFILE) -lgcc
 $(B)/IPCPico.elf : $(COMMON) $(B)/IPCPico.o
-	$(CC) -mcpu=$(CPU) -Wl,--gc-sections -mthumb -nostdlib -o $@ $(COMMON) $(B)/IPCPico.o -T$(LINKERFILE) -lgcc
+	$(CC) $(LDFLAGS) -o $@ $(COMMON) $(B)/IPCPico.o -T$(LINKERFILE) -lgcc
 $(B)/SuspendPico.elf : $(COMMON) $(B)/SuspendPico.o
-	$(CC) -mcpu=$(CPU) -Wl,--gc-sections -mthumb -nostdlib -o $@ $(COMMON) $(B)/SuspendPico.o -T$(LINKERFILE) -lgcc
+	$(CC) $(LDFLAGS) -o $@ $(COMMON) $(B)/SuspendPico.o -T$(LINKERFILE) -lgcc
 $(B)/SoakPico.elf : $(COMMON) $(B)/Escapement_Core1.o $(B)/Escapement_TimerEvent.o $(B)/SoakPico.o
-	$(CC) -mcpu=$(CPU) -Wl,--gc-sections -mthumb -nostdlib -o $@ $(COMMON) $(B)/Escapement_Core1.o $(B)/Escapement_TimerEvent.o $(B)/SoakPico.o -T$(LINKERFILE) -lgcc
+	$(CC) $(LDFLAGS) -o $@ $(COMMON) $(B)/Escapement_Core1.o $(B)/Escapement_TimerEvent.o $(B)/SoakPico.o -T$(LINKERFILE) -lgcc
 $(B)/SoakFirmPico.elf : $(COMMON) $(B)/Escapement_Core1.o $(B)/Escapement_TimerEvent.o $(B)/SoakFirmPico.o
-	$(CC) -mcpu=$(CPU) -Wl,--gc-sections -mthumb -nostdlib -o $@ $^ -T$(LINKERFILE) -lgcc
+	$(CC) $(LDFLAGS) -o $@ $^ -T$(LINKERFILE) -lgcc
 $(B)/StackGuardPico.elf : $(COMMON) $(B)/StackGuardPico.o
-	$(CC) -mcpu=$(CPU) -Wl,--gc-sections -mthumb -nostdlib -o $@ $(COMMON) $(B)/StackGuardPico.o -T$(LINKERFILE) -lgcc
+	$(CC) $(LDFLAGS) -o $@ $(COMMON) $(B)/StackGuardPico.o -T$(LINKERFILE) -lgcc
 $(B)/LiveTasksPico.elf : $(COMMON) $(B)/LiveTasksPico.o
-	$(CC) -mcpu=$(CPU) -Wl,--gc-sections -mthumb -nostdlib -o $@ $(COMMON) $(B)/LiveTasksPico.o -T$(LINKERFILE) -lgcc
+	$(CC) $(LDFLAGS) -o $@ $(COMMON) $(B)/LiveTasksPico.o -T$(LINKERFILE) -lgcc
 $(B)/TestTimerEventPico.elf : $(COMMON) $(SLEEPGATE) $(B)/Escapement_TimerEvent.o $(B)/TestTimerEventPico.o
-	$(CC) -mcpu=$(CPU) -Wl,--gc-sections -mthumb -nostdlib -o $@ $(COMMON) $(SLEEPGATE) $(B)/Escapement_TimerEvent.o $(B)/TestTimerEventPico.o -T$(LINKERFILE) -lgcc
+	$(CC) $(LDFLAGS) -o $@ $(COMMON) $(SLEEPGATE) $(B)/Escapement_TimerEvent.o $(B)/TestTimerEventPico.o -T$(LINKERFILE) -lgcc
 $(B)/FourSlotCoresPico.elf : $(COMMON) $(B)/Escapement_Core1.o $(B)/FourSlotCoresPico.o
-	$(CC) -mcpu=$(CPU) -Wl,--gc-sections -mthumb -nostdlib -o $@ $(COMMON) $(B)/Escapement_Core1.o $(B)/FourSlotCoresPico.o -T$(LINKERFILE) -lgcc
+	$(CC) $(LDFLAGS) -o $@ $(COMMON) $(B)/Escapement_Core1.o $(B)/FourSlotCoresPico.o -T$(LINKERFILE) -lgcc
 
 # make KERNEL=PA bench: times the changes of operating point of the DVFS driver, which
 # only the power-aware kernel builds (BenchDVFSPico.c), and the settling of the core
 # regulator (BenchVregPico.c, which runs the chip below its specified voltage).
 # make KERNEL=PA sleep: SleepPico, the RP2040's sleeps for the PPK2 (SleepPico.c); with
-# RUN=1 its operating points instead, UNDERVOLT=1 below the specified voltage, and
-# PHASE_PERIODS=20 phases of 2 s to check them. Not built by the CI: the bench's.
+# RUN=1 its operating points instead, UNDERVOLT=1 below the specified voltage; without
+# RUN, PHASE_PERIODS=20 has phases of 2 s, to check them. Not built by the CI: the
+# bench's.
 sleep: $(B)/SleepPico.elf
 $(B)/SleepPico.o : SleepPico.c
 	$(CC) $(CFLAGS) $(INCLUDE_ESCAPEMENT) -o $@ $<
 $(B)/SleepPico.elf : $(COMMON) $(B)/Escapement_Core1.o $(B)/SleepPico.o
-	$(CC) -mcpu=$(CPU) -Wl,--gc-sections -mthumb -nostdlib -o $@ $(COMMON) $(B)/Escapement_Core1.o $(B)/SleepPico.o -T$(LINKERFILE) -lgcc
+	$(CC) $(LDFLAGS) -o $@ $(COMMON) $(B)/Escapement_Core1.o $(B)/SleepPico.o -T$(LINKERFILE) -lgcc
 bench: $(B)/BenchDVFSPico.elf $(B)/BenchVregPico.elf
 $(B)/BenchDVFSPico.elf : $(COMMON) $(B)/BenchDVFSPico.o
-	$(CC) -mcpu=$(CPU) -Wl,--gc-sections -mthumb -nostdlib -o $@ $(COMMON) $(B)/BenchDVFSPico.o -T$(LINKERFILE) -lgcc
+	$(CC) $(LDFLAGS) -o $@ $(COMMON) $(B)/BenchDVFSPico.o -T$(LINKERFILE) -lgcc
 $(B)/BenchVregPico.elf : $(COMMON) $(B)/BenchVregPico.o
-	$(CC) -mcpu=$(CPU) -Wl,--gc-sections -mthumb -nostdlib -o $@ $(COMMON) $(B)/BenchVregPico.o -T$(LINKERFILE) -lgcc
+	$(CC) $(LDFLAGS) -o $@ $(COMMON) $(B)/BenchVregPico.o -T$(LINKERFILE) -lgcc
 
 # make KERNEL=SOFT bench-admission: times the soft kernel's test of each optional instance
 # under EDF (BenchAdmissionPico.c), interrupts masked while it runs and, apart, left as
@@ -336,9 +346,9 @@ $(B)/BenchAdmissionPico.o : BenchAdmissionPico.c
 $(B)/BenchAdmissionUnmaskedPico.o : BenchAdmissionPico.c
 	$(CC) $(CFLAGS) -DESCAPEMENT_MEASURE_ADMISSION_COST -DUNMASKED $(INCLUDE_ESCAPEMENT) -o $@ $<
 $(B)/BenchAdmissionUnmaskedPico.elf : $(ADMISSION) $(B)/BenchAdmissionUnmaskedPico.o
-	$(CC) -mcpu=$(CPU) -Wl,--gc-sections -mthumb -nostdlib -o $@ $(ADMISSION) $(B)/BenchAdmissionUnmaskedPico.o -T$(LINKERFILE) -lgcc
+	$(CC) $(LDFLAGS) -o $@ $(ADMISSION) $(B)/BenchAdmissionUnmaskedPico.o -T$(LINKERFILE) -lgcc
 $(B)/BenchAdmissionPico.elf : $(ADMISSION) $(B)/BenchAdmissionPico.o
-	$(CC) -mcpu=$(CPU) -Wl,--gc-sections -mthumb -nostdlib -o $@ $(ADMISSION) $(B)/BenchAdmissionPico.o -T$(LINKERFILE) -lgcc
+	$(CC) $(LDFLAGS) -o $@ $(ADMISSION) $(B)/BenchAdmissionPico.o -T$(LINKERFILE) -lgcc
 
 # The .d files produced by -MMD list the headers of each object: without them, a change
 # to Escapement_Config.h triggers no rebuild at all and the next test runs against a

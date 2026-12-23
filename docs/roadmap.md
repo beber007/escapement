@@ -571,6 +571,18 @@ The items done are kept below, under Done.
 
 ### Issues closed
 
+- **Options taken without effect, or with a value that cannot work (#257), 2026-12-23.**
+  The examples' Makefiles took options without the one they depend on, each now refused,
+  with what to give: on the Pico, `UNDERVOLT=1` without `KERNEL=PA`, `RUN=1` and
+  `PHASE_PERIODS` without the target `sleep` too, or together; on the Pico 2, `DEEP` and
+  `PHASE_PERIODS` with `RUN=1`, and `RUN_VSEL` without it; on the STM32s, `RUN` and
+  `WAKE` without `PHASES`; on the STM32U3, `DVFS_PHASE_S` with `KERNEL=PA`. So are a
+  `PHASES`, a `PHASE_PERIODS` or a `DVFS_PHASE_S` that is not a whole number from 1, a
+  `RUN_VSEL` other than 9, 10 or 11, and a `KERNEL` with a space after it, or one of the
+  environment that is none of the names, which built the hard kernel. The Pico's rules
+  now link with `LDFLAGS`, as the others do: given there, it did nothing.
+  `tools/check_options.sh` tries each.
+
 - **Checks that skipped a part, or failed without saying where (#264), 2026-12-23.**
   `tools/check_order_mutants.sh` skipped the power-aware kernel's mutants wherever its
   `make` failed: with a Makefile of the Pico made to refuse `KERNEL=PA`, it left out

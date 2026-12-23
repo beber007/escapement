@@ -5,8 +5,9 @@
 # Each example's Makefile refuses an option it does not take
 # (Escapement/CORTEX-Mx/Options.mk, #86). It refuses a KERNEL and an ARCH it does not
 # build, a SCHEDULER or a POWER the code does not name (#92), a SCHEDULER the power
-# policy would replace (#96), a switch other than 1 (#255), and on the Pico and the
-# Pico 2 a LIVE other than 4 (#91).
+# policy would replace (#96), a switch other than 1 (#255), an option given without the
+# one it depends on, a count of 0 (#257), and on the Pico and the Pico 2 a LIVE other
+# than 4 (#91).
 # It still takes the options the CI and the tools pass it. A Makefile that dropped an
 # option built another image without a word: in #84, a mutant of the DM code built under
 # EDF passed for missed. Last, each Makefile that takes FLASH=1 removes the images of
@@ -92,11 +93,13 @@ switch() {   # DIR OPTION [ARGS...]
     check taken "$in" "$option=1" "$@"
     check taken "$in" "$option=" "$@"
 }
-for o in FLASH RUN SLEEP_GATE TRACE WCET; do
+for o in FLASH SLEEP_GATE TRACE WCET; do
     switch "$P" "$o"
     switch "$P2" "$o"
 done
 switch "$P" UNDERVOLT KERNEL=PA
+switch "$P" RUN KERNEL=PA sleep
+switch "$P2" RUN
 switch "$P2" DEEP
 for o in FAST FLASH TRACE WCET; do
     switch "$U3" "$o"
@@ -109,6 +112,72 @@ for o in NOHSE TRACE WCET; do
 done
 for d in "$U3" "$U5" "$Q"; do
     check taken "$d" PHASES=30 RUN=80000
+done
+# An option no image of the build reads was dropped without a word (#257), a count of 0
+# divided by zero in the image or misplaced the end of a phase, C read one that begins
+# with 0 in octal, and RUN_VSEL took any voltage. SleepPico, which alone reads RUN and
+# PHASE_PERIODS on the Pico, is not among the images make builds without a target.
+for o in UNDERVOLT=1 RUN=1 PHASE_PERIODS=20; do
+    check refused "$P" "$o"
+    check refused "$P" KERNEL=SOFT "$o"
+done
+for o in RUN=1 PHASE_PERIODS=20; do
+    check refused "$P" KERNEL=PA "$o"
+    check refused "$P" KERNEL=PA "$o" bench
+    check refused "$P" KERNEL=SOFT "$o" sleep
+    check taken "$P" KERNEL=PA "$o" sleep
+    check taken "$P" KERNEL=PA "$o" build/SleepPico.elf
+    check taken "$P" KERNEL=PA "$o" build/SleepPico.bin
+    check taken "$P" "$o" clean
+    check refused "$P" "$o" clean all
+done
+check taken "$P" KERNEL=PA UNDERVOLT=1
+check refused "$P" KERNEL=PA RUN=1 PHASE_PERIODS=20 sleep
+check refused "$P2" RUN=1 PHASE_PERIODS=20
+check refused "$P2" RUN=1 DEEP=1
+check taken "$P2" DEEP=1 PHASE_PERIODS=20
+check refused "$P2" RUN_VSEL=9
+for v in 0 8 12 15 "9 10"; do
+    check refused "$P2" RUN=1 "RUN_VSEL=$v"
+done
+for v in 9 10 11; do
+    check taken "$P2" RUN=1 "RUN_VSEL=$v"
+done
+for d in "$U3" "$U5" "$Q"; do
+    check refused "$d" RUN=80000
+    check refused "$d" WAKE=2200
+    check taken "$d" PHASES=30 WAKE=2200
+done
+check refused "$U3" KERNEL=PA DVFS_PHASE_S=2
+for v in 0 00 010 -1 2s "1 2"; do
+    check refused "$P" KERNEL=PA "PHASE_PERIODS=$v" sleep
+    check refused "$P2" "PHASE_PERIODS=$v"
+    check refused "$U3" "DVFS_PHASE_S=$v"
+    for d in "$U3" "$U5" "$Q"; do
+        check refused "$d" "PHASES=$v"
+    done
+done
+check taken "$U3" DVFS_PHASE_S=2
+check taken "$U5" PHASES=10
+# A KERNEL that is none of the names, from the environment, built the hard kernel
+# (#257).
+for d in "$P" "$P2" "$U3" "$U5" "$Q"; do
+    CHECK_ENV=KERNEL=soft check refused "$d"
+    CHECK_ENV=KERNEL=SOFT check taken "$d"
+    CHECK_ENV=
+    # Nor does an option of the environment escape what it needs.
+    case $d in
+        "$P") CHECK_ENV=UNDERVOLT=1 ;;
+        "$P2") CHECK_ENV=RUN_VSEL=9 ;;
+        *) CHECK_ENV=RUN=80000 ;;
+    esac
+    check refused "$d"
+    CHECK_ENV=
+    # With a space after it, SOFT passed for a name and built the hard kernel.
+    check refused "$d" "KERNEL=SOFT "
+    export KERNEL="SOFT "
+    check refused "$d"
+    unset KERNEL
 done
 # From the environment too, where ifdef reads it as well.
 CHECK_ENV=FLASH=0
@@ -198,7 +267,8 @@ for d in "$P" "$P2"; do
         check refused "$d" "$o"
     done
 done
-check taken "$P" KERNEL=PA sleep RUN=1 UNDERVOLT=1 PHASE_PERIODS=20
+check taken "$P" KERNEL=PA sleep RUN=1 UNDERVOLT=1
+check taken "$P" KERNEL=PA sleep UNDERVOLT=1 PHASE_PERIODS=20
 check refused "$P" ARCH=riscv
 # Under KERNEL=PA the Pico 2 builds neither IdlePico2 nor SleepPico2, the images of
 # these options; nor the Hazard3 cores yet (#23).
@@ -358,11 +428,22 @@ for d in "$P" "$P2" "$U3" "$U5" "$Q"; do
     kept "twice with a CROSS_COMPILE in quotes"
     with "$quoted" KERNEL=SOFT
     gone "with KERNEL=SOFT and a CROSS_COMPILE in quotes"
-    if grep -q '(LDFLAGS)' "$d/Makefile"; then   # the Pico's rules name their options
-        with
-        : > "$copy/build/image.elf"
-        with LDFLAGS=-nostdlib
-        gone "with other LDFLAGS"
+    with
+    : > "$copy/build/image.elf"
+    with LDFLAGS=-nostdlib
+    gone "with other LDFLAGS"
+    # Kept in the flags, they must reach each link too (#257).
+    links=$(make -C "$d" -n -B LDFLAGS=-nostdlib 2>/dev/null | grep -e ' -T') || true
+    if [ -z "$links" ] ||
+       printf '%s\n' "$links" | grep -qve '^[^ ]*gcc -nostdlib -o '; then
+        echo "${d#"$M"/}: a link without the LDFLAGS given"
+        failed=1
+    fi
+    # The rules make does not run without a target too: one link a .elf, all alike.
+    if [ "$(grep -c '\.elf *:' "$d/Makefile")" != \
+         "$(grep -c '^	$(CC) $(LDFLAGS) -o .* -T' "$d/Makefile")" ]; then
+        echo "${d#"$M"/}: the rule of an .elf that does not link with \$(LDFLAGS)"
+        failed=1
     fi
 done
 # The Pico 2's Hazard3 cores, their compiler and their scripts.

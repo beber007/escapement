@@ -104,6 +104,8 @@ OPTIONS = KERNEL MHZ NOHSE PHASES RUN SCHEDULER TRACE WAKE WCET
 KERNELS = SOFT
 SWITCHES =
 include ../../../Options.mk
+$(call NEEDS,RUN,$(PHASES),give PHASES too)
+$(call NEEDS,WAKE,$(PHASES),give PHASES too)
 
 # Every rule writes into build/ without ever creating it.
 $(shell mkdir -p build)
