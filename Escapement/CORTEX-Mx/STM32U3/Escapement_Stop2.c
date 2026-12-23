@@ -5,8 +5,8 @@
 /* File Escapement_Stop2.c: The idle task in Stop 2 (Escapement_Stop2.h), the logic of the
 ** STM32U5 port on the STM32U385. RM0487 rev. 3, chapters 9 (PWR), 10 (RCC) and 42
 ** (LPTIM); ES0626 rev. 3 for the errata; addresses and bits checked against
-** STMicroelectronics, cmsis-device-u3, stm32u385xx.h. Written before the board came:
-** only Renode has run it (docs/stm32u3.md).
+** STMicroelectronics, cmsis-device-u3, stm32u385xx.h. Written before the board came;
+** the board has run it since (docs/stm32u3.md).
 **
 ** TIM2 stays the kernel's clock while the chip runs. The idle task, finding the next
 ** event at least OS_STOP2_MIN_US off, the compare of TIM2 for the next arrival, its wrap

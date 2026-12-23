@@ -5,7 +5,7 @@
 /* File Escapement_Processor.c: Clock set-up of the STM32U385 (RM0487 rev. 3, the reference
 ** manual of the STM32U3: RCC 10, PWR 9, FLASH 7, ICACHE 8; addresses and bits checked
 ** against STMicroelectronics, cmsis-device-u3, stm32u385xx.h). Written before the board
-** came: the sequence follows the manual, and only Renode has run it (docs/stm32u3.md).
+** came, from the manual; the board has run it since (docs/stm32u3.md).
 **
 ** Reset leaves the core on the MSIS at 12 MHz, from MSIRC1, the slower of the MSI's two
 ** RCs, divided by 2; the regulator in voltage range 2; the flash at 1 wait state (10.2.3,
@@ -119,8 +119,9 @@
 #define ICACHE_CR_EN         (1u << 0)
 
 /* Some seconds at 12 MHz, a few cycles a turn, for the LSE to start; then for the MSI to
-** lock on it, tSTAB, some 0.8 ms in the datasheet (DS14830), which no board has measured
-** yet: the image goes on unlocked past it rather than hang. */
+** lock on it, tSTAB, some 0.8 ms in the datasheet (DS14830), 627 us on the board on
+** 2026-10-10 (docs/stm32u3.md). Past LOCK_TURNS the image goes on unlocked rather than
+** hang. */
 #define LSE_START_TURNS      2000000u
 #define LOCK_TURNS           200000u
 
