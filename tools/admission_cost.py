@@ -41,7 +41,8 @@ def run(elf):
     sym = read_trace.symbols(elf)
     if "Admission" not in sym:
         sys.exit(f"{elf} is not BenchAdmissionPico")
-    out = read_trace.openocd(["reset halt", f"load_image {elf}", "resume 0x20000000"])
+    out = read_trace.openocd(["reset halt", read_trace.clear_bss(elf),
+                              f"load_image {elf}", "resume 0x20000000"])
     if "downloaded" not in out and "bytes written" not in out:
         sys.exit("could not load the image:\n" + out)
     for _ in range(60):

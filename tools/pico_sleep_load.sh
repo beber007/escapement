@@ -36,7 +36,10 @@ if [ "$1" = --read ]; then
     run -c "halt" -c "mdw 0x$addr 9" -c "resume" -c "rp2040.dap0 dpreg 4 0" | grep -E "^0x"
     exit 0
 fi
-out=$(run -c "reset halt" -c "load_image $1" -c "resume 0x20000000" -c "rp2040.dap0 dpreg 4 0")
+CLEAR=$(sh "$HERE/clear_bss.sh" "$1")
+out=$(run -c "reset halt" -c "$CLEAR" -c "load_image $1" \
+          -c "resume 0x20000000" -c "rp2040.dap0 dpreg 4 0") ||
+    { echo "$out" >&2; exit 1; }
 if ! echo "$out" | grep -q "bytes written\|downloaded"; then
     echo "$out" >&2
     exit 1

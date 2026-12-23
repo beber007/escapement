@@ -35,9 +35,11 @@ ocd() {
 # An image linked into the flash (make FLASH=1) is written there and booted, by
 # tools/pico_flash.sh.
 case $(arm-none-eabi-nm "$ELF" | awk '$3 == "_OSResetHandler" { print $1 }') in
-    1*) sh "$(dirname "$0")/pico_flash.sh" "$ELF" >/dev/null ;;
-    *) ocd -c 'reset halt' -c "load_image $ELF" -c 'resume 0x20000000' >/dev/null ;;
-esac
+    1*) out=$(sh "$ROOT/tools/pico_flash.sh" "$ELF" 2>&1) ;;
+    *) CLEAR=$(sh "$ROOT/tools/clear_bss.sh" "$ELF") || exit 1   # it says why
+       out=$(ocd -c 'reset halt' -c "$CLEAR" -c "load_image $ELF" \
+                 -c 'resume 0x20000000') ;;
+esac || { printf '%s\n%s not loaded and started\n' "$out" "$ELF" >&2; exit 1; }
 sleep "$RUN_SECONDS"
 # shellcheck disable=SC2046  # the words read are the fields wanted
 set -- $(ocd -c "mdw $RESULTS 10" | sed -n 's/^0x[0-9a-f]*: //p')
