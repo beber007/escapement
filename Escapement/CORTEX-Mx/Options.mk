@@ -9,13 +9,14 @@
 # Before it includes this file, a Makefile names in OPTIONS the options it takes, in
 # KERNELS the values of KERNEL it builds besides the hard kernel's (KERNEL unset), in
 # ARCHS those of ARCH besides the Arm cores', and in SWITCHES the switches of its own,
-# or none. An option not taken, and the names of KERNEL, ARCH, SCHEDULER and POWER, are
-# checked on the command line only: a shell may set ARCH, say, for something else. The
-# pair of SCHEDULER and POWER (#96) and the switches (#255), both below, are checked
-# wherever they come from, since a value of the environment would go into the images
-# too; so are the Makefiles' own checks of the options they take, such as LIVE's (#91).
-# An option given empty is not set, as ifdef has it. A name outside ALL_OPTIONS, such as
-# a misspelt one, is not checked.
+# or none. An option not taken, and the names of ARCH, SCHEDULER and POWER, are checked
+# on the command line only: a shell may set ARCH, say, for something else. The name of
+# KERNEL, the counts and what an option needs (#257), the pair of SCHEDULER and POWER
+# (#96) and the switches (#255), all below, are checked wherever they come from, since a
+# value of the environment would go into the images too, or build the hard kernel; so
+# are the Makefiles' own checks of the options they take, such as LIVE's (#91). An
+# option given empty is not set, as ifdef has it. A name outside ALL_OPTIONS, such as a
+# misspelt one, is not checked.
 ALL_OPTIONS = ARCH DEEP DVFS_PHASE_S FAST FLASH KERNEL LIVE MHZ NOHSE PHASES \
               PHASE_PERIODS POWER RUN RUN_VSEL SCHEDULER SLEEP_GATE SLEEP_SPEED SMPS \
               TRACE UNDERVOLT WAKE WCET
@@ -36,8 +37,29 @@ $(foreach o,$(filter $(OPTIONS),$(SWITCHES)),$(if $($(o)), \
    $(if $(call IS_ONE,$($(o))),,$(error $(o)=$($(o)), from the $(origin $(o)), is not a \
    value of this switch: give $(o)=1, or nothing))))
 
-ifeq ($(origin KERNEL),command line)
-   ifneq ($(filter-out $(KERNELS),$(KERNEL))$(word 2,$(KERNEL)),)
+# An option given without the one it depends on, or with one that leaves it unread, is
+# refused too, rather than dropped (#257): after the include, a Makefile calls NEEDS
+# with the option, what is empty where nothing reads it, and what to give for it to be
+# read. make clean alone, which builds nothing, takes them all. An option that a given
+# target alone does not read is still taken: PHASES=30 with SoakU3's image. Those of
+# COUNTS are whole numbers from 1: PHASES=0 divided by zero in the image,
+# PHASE_PERIODS=0 never ended its second phase, and DVFS_PHASE_S=0 ended each at once. C
+# reads a number that begins with 0 in octal.
+CLEAN_ALONE = $(and $(MAKECMDGOALS),$(if $(filter-out clean,$(MAKECMDGOALS)),,1))
+NEEDS = $(if $(CLEAN_ALONE),,$(if $($(1)),$(if $(strip $(2)),, \
+        $(error $(1)=$($(1)) is not read by any image of this build: $(3)))))
+COUNTS = DVFS_PHASE_S PHASE_PERIODS PHASES
+NO_ZERO = $(subst 1,,$(subst 2,,$(subst 3,,$(subst 4,,$(subst 5,,$(subst 6,,$(subst \
+          7,,$(subst 8,,$(subst 9,,$(1))))))))))
+IS_COUNT = $(if $(word 2,$(1))$(subst 0,,$(call NO_ZERO,$(1)))$(filter 0%,$(1)),,$(1))
+$(foreach o,$(filter $(OPTIONS),$(COUNTS)),$(if $(strip $($(o))), \
+   $(if $(call IS_COUNT,$(strip $($(o)))),,$(error $(o)=$($(o)) is not a value of this \
+   option: give a whole number, from 1))))
+
+ifneq ($(origin KERNEL),undefined)
+   # With a space after it, a name passes for one of KERNELS and builds the hard kernel.
+   ifneq ($(filter-out $(KERNELS),$(KERNEL))$(word 2,$(KERNEL))$(if $(KERNEL),$(subst \
+          x$(strip $(KERNEL))x,,x$(KERNEL)x)),)
       $(error KERNEL=$(KERNEL) is not a kernel of this Makefile: give none for the \
               hard kernel, or one of: $(KERNELS))
    endif

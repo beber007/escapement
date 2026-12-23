@@ -120,6 +120,10 @@ OPTIONS = DVFS_PHASE_S FAST FLASH KERNEL MHZ PHASES POWER RUN SCHEDULER SLEEP_SP
 KERNELS = SOFT PA
 SWITCHES =
 include ../../../Options.mk
+$(call NEEDS,RUN,$(PHASES),give PHASES too)
+$(call NEEDS,WAKE,$(PHASES),give PHASES too)
+$(call NEEDS,DVFS_PHASE_S,$(if $(filter PA,$(KERNEL)),,1),give no KERNEL=PA$(comma) \
+        which has no DVFSU3Flash)
 
 # Every rule writes into build/ without ever creating it.
 $(shell mkdir -p $(B))

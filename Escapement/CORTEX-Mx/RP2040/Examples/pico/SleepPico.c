@@ -32,12 +32,13 @@
 ** or the work of each point, 6 the longest lock of PLL_SYS in us, 7 the sum of the locks,
 ** 8 the wrong results of the computation (below).
 **
-** Built with make KERNEL=PA RUN=1, the core computes instead, without a pause, 30 s at
-** each operating point of the port in turn, 125, 50 and 12 MHz, at the voltages of its
-** DVFS driver: 1.10, 1.05 and 1.05 V, or with UNDERVOLT=1 1.10, 0.95 and 0.90 V, below the
-** 1.05 V the datasheet guarantees (2.10). The work is a CRC-32 of a buffer, checked each
-** time against the one computed first at 125 MHz and 1.10 V: a core undervolted too far
-** may compute wrong without a fault, which word 8 counts (docs/power-aware.md).
+** Built with make KERNEL=PA RUN=1 sleep, the core computes instead, without a pause, 30
+** s at each operating point of the port in turn, 125, 50 and 12 MHz, at the voltages of
+** its DVFS driver: 1.10, 1.05 and 1.05 V, or with UNDERVOLT=1 1.10, 0.95 and 0.90 V,
+** below the 1.05 V the datasheet guarantees (2.10). The work is a CRC-32 of a buffer,
+** checked each time against the one computed first at 125 MHz and 1.10 V: a core
+** undervolted too far may compute wrong without a fault, which word 8 counts
+** (docs/power-aware.md).
 ** Platform version: RP2040 (Raspberry Pi Pico).
 */
 

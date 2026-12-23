@@ -57,8 +57,8 @@
 
 /* Power-aware variant only: lower the core voltage beyond the 1.05 V the datasheet
 ** guarantees, down to 0.90 V at 12 MHz, for the measurement bench. The chip may then
-** compute wrong without failing visibly; see docs/power-aware.md. make UNDERVOLT=1 sets
-** it. */
+** compute wrong without failing visibly; see docs/power-aware.md. make KERNEL=PA
+** UNDERVOLT=1 sets it. */
 //#define ESCAPEMENT_RP2040_UNDERVOLT
 
 
