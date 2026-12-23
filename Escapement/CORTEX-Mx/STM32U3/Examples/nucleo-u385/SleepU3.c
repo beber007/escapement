@@ -5,7 +5,7 @@
 /* File SleepU3.c: The idle task in Stop 2 (Escapement_Stop2.c) under one periodic task,
 ** what a PPK2 is to measure on the NUCLEO-U385RG-Q, in place of JP4, the jumper of the
 ** MCU's current (UM3062 rev. 2, as the plan of the port read it): SleepU5.c on the
-** STM32U385. Written before the board came: only Renode has run it.
+** STM32U385. Written before the board came; run on it since.
 **
 ** A task every 100 ms raises D7 for some 100 us of work, and reads TIM2, the kernel's
 ** microsecond, and LPTIM1: between two instances the idle task sleeps in Stop 2, TIM2

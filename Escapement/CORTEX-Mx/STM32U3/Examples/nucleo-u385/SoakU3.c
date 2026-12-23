@@ -33,8 +33,8 @@
 **                 random times: each byte is an interrupt, one that is not the one
 **                 after the last is an error, and so is a byte lost to an overrun. The
 **                 host may send nothing, so the heartbeat does not count it among the
-**                 parts that must move; the script on the host does, as tools/soak.py
-**                 does for the U5 (not yet taught this board). Bytes read within
+**                 parts that must move; the script on the host, tools/soak.py
+**                 nucleo-u3, does, as for the U5. Bytes read within
 **                 5 us of each other, a burst, waited in the FIFO: the longest
 **                 burst is kept with the time the kernel's clock counted since the byte
 **                 before it. A burst of n bytes came over at least n - 1 byte times;
