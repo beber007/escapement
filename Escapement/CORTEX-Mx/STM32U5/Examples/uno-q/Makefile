@@ -121,7 +121,7 @@ FLAGS := $(CC) $(CFLAGS) $(AFLAGS) $(LDFLAGS) $(LINKERFILE) \
          $(shell cksum $(sort $(LINKERFILE) $(wildcard ../../*.ld)))
 # Not under make -n, which only prints: tools/check_order_mutants.sh asks it for the
 # commands of other kernels, which would remove the images of this one.
-ifeq (,$(findstring n,$(firstword -$(MAKEFLAGS))))
+ifeq (,$(DRY_RUN))
 ifneq ($(FLAGS),$(shell cat build/flags 2>/dev/null))
    $(shell rm -f build/*.o build/*.d build/*.elf build/*.bin; \
            echo '$(subst ','\'',$(FLAGS))' > build/flags)
