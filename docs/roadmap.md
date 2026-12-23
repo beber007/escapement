@@ -571,6 +571,15 @@ The items done are kept below, under Done.
 
 ### Issues closed
 
+- **The host tests under another compiler or other options (#256), 2026-12-23.** In a
+  directory already built, `make -C test/host CC= OPT=` compiled nothing, and ran the
+  binaries of the build before; the litmus bench did the same. Each binary now keeps
+  the command that made it beside it, in `<binary>.flags`, and is made again when that
+  changes, its kernel's path (`HARD=`) included; the others are left alone. The
+  examples' own flags now hold `LDFLAGS` too, on the four that have it.
+  `tools/check_options.sh` tries one binary of each rule with a stand-in for the
+  compiler, and fails with the check taken out of any one of them.
+
 - **cppcheck reads the scheduling cost's build on the Hazard3 (#231), 2026-12-22.** With
   a `-D`, cppcheck reads the one configuration the options set, so the RISC-V passes
   left out `ESCAPEMENT_MEASURE_SCHEDULING_COST`'s code, `CYCLES()` through `mcycle`

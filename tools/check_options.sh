@@ -12,14 +12,18 @@
 # EDF passed for missed. Last, each Makefile that takes FLASH=1 removes the images of
 # the other memory from a B= the two builds share (#243), and each Makefile those of the
 # compiler of another CROSS_COMPILE, or of a linker script edited since (#249). Another
-# compiler of the same name, updated or found first in the PATH, is not seen. Nothing is
-# compiled: make -n runs for the options, and for the rest make runs on the file of the
-# flags, which reading the Makefile writes. Under a minute, without a toolchain.
+# compiler of the same name, updated or found first in the PATH, is not seen. The host
+# tests' Makefile and the litmus bench's make a binary again when the command that made
+# it changes (#256). Nothing is compiled: make -n runs for the options, make runs on the
+# file of the flags, which reading an example's Makefile writes, and the rules of the
+# binaries run a stand-in for the compiler. Under a minute, without a toolchain.
 set -u
 cd "$(dirname "$0")/.." || exit 1
 M=Escapement/CORTEX-Mx
-# Every option a Makefile reads, so that one exported for something else changes
-# nothing: the cases below that need one export it.
+# Every option a Makefile reads, those of the host tests and of the litmus bench with
+# them, so that one exported for something else changes nothing: the cases below that
+# need one export it.
+unset CC OPT SANITIZE BUILD SKIP ARGS CROSS_COMPILE RISCV_CROSS_COMPILE
 # shellcheck disable=SC2046
 unset $(sed -n '/^ALL_OPTIONS/,/[^\\]$/p' $M/Options.mk |
         sed 's/ALL_OPTIONS *=//; s/\\//')
@@ -354,6 +358,12 @@ for d in "$P" "$P2" "$U3" "$U5" "$Q"; do
     kept "twice with a CROSS_COMPILE in quotes"
     with "$quoted" KERNEL=SOFT
     gone "with KERNEL=SOFT and a CROSS_COMPILE in quotes"
+    if grep -q '(LDFLAGS)' "$d/Makefile"; then   # the Pico's rules name their options
+        with
+        : > "$copy/build/image.elf"
+        with LDFLAGS=-nostdlib
+        gone "with other LDFLAGS"
+    fi
 done
 # The Pico 2's Hazard3 cores, their compiler and their scripts.
 d=$P2 copy=$B/port/${P2#"$M"/} scripts=RISC-V/RP2350
@@ -370,8 +380,73 @@ for script in "$B/$scripts"/*.ld; do
 done
 with ARCH=riscv B=build RISCV_CROSS_COMPILE=/other/riscv64-elf-
 gone "with another RISCV_CROSS_COMPILE"
+# The binaries of the host tests and of the litmus bench, one of each rule, made by a
+# stand-in for the compiler: made again for any change of the command, and only then
+# (#256).
+cat > "$B/cc one" <<'EOF'
+#!/bin/sh
+echo made >> "$MADE"
+while [ $# -gt 1 ]; do
+    if [ "$1" = -o ]; then echo binary > "$2"; fi
+    shift
+done
+EOF
+chmod +x "$B/cc one"
+cp "$B/cc one" "$B/cc two"
+{ cat "$B/cc one"; echo 'exit 1'; } > "$B/cc cut"   # stops once the binary is written
+chmod +x "$B/cc cut"
+export MADE="$B/made"
+# makes COUNT WHAT OPTIONS...: the times the compiler runs for the binary $bin
+makes() {
+    want=$1 what=$2
+    shift 2
+    echo start > "$MADE"
+    make -s -C "$d" "BUILD=$B/$d" "$B/$d/$bin" "CC='$B/cc one'" "$@" >/dev/null ||
+        failed=1
+    got=$(grep -c made "$MADE")
+    if [ "$got" != "$want" ]; then
+        echo "$d $bin $what: made $got times, should be $want"
+        failed=1
+    fi
+}
+echo 'int x;' > "$B/other.c"
+for case in host/test_scheduler_hard_edf:HARD host/test_ipc_hard:HARD \
+            host/test_ipc_soft:SOFT host/test_ipc_pa:PA host/test_ipc_xh3:XH3EDF \
+            host/test_xh3edf: host/test_xh3kernel_few:XH3EDF litmus/litmus-0: \
+            litmus/slots-0:HARD; do
+    d=test/${case%%/*} bin=${case#*/}
+    kernel=${bin#*:} bin=${bin%:*}
+    makes 1 "first"
+    makes 0 "twice"
+    makes 1 "with another CC" "CC='$B/cc two'"
+    makes 0 "twice with another CC" "CC='$B/cc two'"
+    makes 0 "under make -n" -n
+    makes 1 "with the first CC again"
+    makes 1 "with two spaces in an option" "CC='$B/cc one' '-DX=a  b'"
+    makes 1 "with one space there" "CC='$B/cc one' '-DX=a b'"
+    makes 1 "with the first CC once more"
+    make -s -C "$d" "BUILD=$B/$d" "$B/$d/$bin" "CC='$B/cc cut'" >/dev/null 2>&1
+    makes 1 "with the first CC after a build cut short"
+    flags=CFLAGS
+    [ "$bin" = slots-0 ] && flags=SLOTS_CFLAGS
+    for option in $flags=-O3 ${kernel:+"$kernel=$B/other.c"}; do
+        makes 1 "with $option" "$option"
+        makes 0 "twice with $option" "$option"
+    done
+done
+# The options of one binary, OPT and SANITIZE; the binaries beside it are left alone.
+d=test/host bin=test_ipc_soft
+makes 1 "with the first options again"
+bin=test_scheduler_soft_dm
+makes 1 "first"
+makes 1 "with options of its own" FLAGS_soft_dm=-DX
+makes 1 "with OPT" OPT=-O3
+makes 1 "with SANITIZE" SANITIZE=undefined
+bin=test_ipc_soft
+makes 0 "beside a binary of other options"
 
 [ "$failed" = 0 ] && echo "every Makefile takes its options and refuses the others," \
     "and none keeps an image of another memory, of another CROSS_COMPILE or of a" \
-    "linker script edited since"
+    "linker script edited since; nor do test/host and test/litmus a binary of" \
+    "another compiler or of other options"
 exit "$failed"

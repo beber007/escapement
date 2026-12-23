@@ -304,34 +304,68 @@ refused:
 	     "the kernel on Xh3edf a pool it cannot hold," \
 	     "and the host tests refuse the power-aware kernel without a policy"
 
+# Each binary keeps beside it, in <binary>.flags, the command that made it, and is made
+# again when that changes: a run under another CC, OPT or SANITIZE in a directory
+# already built, or under a HARD older than its binary, ran the binaries of the build
+# before, without a word (#256). MAKE_AGAIN, among a binary's prerequisites, forces it,
+# whatever the dates of the files: macOS's make 3.81 compares them by the second.
+# The file goes before the compiler runs, for a build cut short to be made again.
+# test/litmus/Makefile does the same.
+LAST_COMMAND = $(shell cat $@.flags 2>/dev/null)
+MAKE_AGAIN = $(if $(subst x$(1)x,,x$(LAST_COMMAND)x),FORCE)
+define COMPILE
+@rm -f $@.flags
+$(1) -o $@
+@printf '%s\n' '$(subst ','\'',$(1))' > $@.flags
+endef
+FORCE:
+
+# The command of each binary, but for its -o.
+IPC_CC   = $(CC) $(CFLAGS) $(FLAGS_ipc_$(1)) test_ipc.c host_port.c $(2) $(COREQUEUE)
+FLAGS_ipc_soft = -DHOST_KERNEL_SOFT
+FLAGS_ipc_pa   = -DHOST_KERNEL_PA
+FLAGS_ipc_xh3  = $(FLAGS_xh3_edf)
+IPC_HARD = $(call IPC_CC,hard,$(HARD))
+IPC_SOFT = $(call IPC_CC,soft,$(SOFT))
+IPC_PA   = $(call IPC_CC,pa,$(PA))
+IPC_XH3  = $(call IPC_CC,xh3,xh3edf_model.c $(XH3EDF))
+SCHED    = $(CC) $(CFLAGS) $(FLAGS_$*) test_scheduler.c host_port.c $(KERNEL_$*)
+UNIT_CC  = $(CC) $(CFLAGS) test_xh3edf.c xh3edf_model.c
+XH3_CC   = $(CC) $(CFLAGS) $(FLAGS_xh3_edf) $(FLAGS_$*) test_xh3kernel.c host_port.c \
+           xh3edf_model.c $(XH3EDF)
+
 .SECONDEXPANSION:
-$(BUILD)/test_scheduler_%: test_scheduler.c host_port.c $$(KERNEL_$$*) $(HEADERS)
-	$(CC) $(CFLAGS) $(FLAGS_$*) -o $@ test_scheduler.c host_port.c $(KERNEL_$*)
+$(BUILD)/test_scheduler_%: test_scheduler.c host_port.c $$(KERNEL_$$*) $(HEADERS) \
+                           $$(call MAKE_AGAIN,$$(SCHED))
+	$(call COMPILE,$(SCHED))
 
-$(BUILD)/test_ipc_hard: test_ipc.c host_port.c $(HARD) $(COREQUEUE) $(HEADERS)
-	$(CC) $(CFLAGS) -o $@ test_ipc.c host_port.c $(HARD) $(COREQUEUE)
+$(BUILD)/test_ipc_hard: test_ipc.c host_port.c $(HARD) $(COREQUEUE) $(HEADERS) \
+                        $$(call MAKE_AGAIN,$$(IPC_HARD))
+	$(call COMPILE,$(IPC_HARD))
 
-$(BUILD)/test_ipc_soft: test_ipc.c host_port.c $(SOFT) $(COREQUEUE) $(HEADERS)
-	$(CC) $(CFLAGS) -DHOST_KERNEL_SOFT -o $@ test_ipc.c host_port.c $(SOFT) $(COREQUEUE)
+$(BUILD)/test_ipc_soft: test_ipc.c host_port.c $(SOFT) $(COREQUEUE) $(HEADERS) \
+                        $$(call MAKE_AGAIN,$$(IPC_SOFT))
+	$(call COMPILE,$(IPC_SOFT))
 
-$(BUILD)/test_ipc_pa: test_ipc.c host_port.c $(PA) $(COREQUEUE) $(HEADERS)
-	$(CC) $(CFLAGS) -DHOST_KERNEL_PA -o $@ test_ipc.c host_port.c $(PA) $(COREQUEUE)
+$(BUILD)/test_ipc_pa: test_ipc.c host_port.c $(PA) $(COREQUEUE) $(HEADERS) \
+                      $$(call MAKE_AGAIN,$$(IPC_PA))
+	$(call COMPILE,$(IPC_PA))
 
 $(BUILD)/test_ipc_xh3: test_ipc.c host_port.c xh3edf_model.c xh3edf_model.h $(XH3EDF) \
-                       ../../Escapement/EscapementXh3edf.h $(COREQUEUE) $(HEADERS)
-	$(CC) $(CFLAGS) $(FLAGS_xh3_edf) -o $@ test_ipc.c host_port.c xh3edf_model.c $(XH3EDF) \
-	   $(COREQUEUE)
+                       ../../Escapement/EscapementXh3edf.h $(COREQUEUE) $(HEADERS) \
+                       $$(call MAKE_AGAIN,$$(IPC_XH3))
+	$(call COMPILE,$(IPC_XH3))
 
 $(BUILD)/test_xh3edf: test_xh3edf.c xh3edf_model.c xh3edf_model.h Escapement_Types.h \
-                       watchdog.h
-	$(CC) $(CFLAGS) -o $@ test_xh3edf.c xh3edf_model.c
+                       watchdog.h $$(call MAKE_AGAIN,$$(UNIT_CC))
+	$(call COMPILE,$(UNIT_CC))
 
 $(XH3:%=$(BUILD)/test_%): $(BUILD)/test_%: test_xh3kernel.c host_port.c xh3edf_model.c \
-                          xh3edf_model.h $(XH3EDF) ../../Escapement/EscapementXh3edf.h $(HEADERS)
-	$(CC) $(CFLAGS) $(FLAGS_xh3_edf) $(FLAGS_$*) -o $@ test_xh3kernel.c host_port.c \
-	   xh3edf_model.c $(XH3EDF)
+                          xh3edf_model.h $(XH3EDF) ../../Escapement/EscapementXh3edf.h \
+                          $(HEADERS) $$(call MAKE_AGAIN,$$(XH3_CC))
+	$(call COMPILE,$(XH3_CC))
 
 clean:
 	rm -rf $(BUILD)
 
-.PHONY: run refused clean
+.PHONY: run refused clean FORCE
