@@ -270,7 +270,9 @@ sh tools/check_options.sh            # each example's Makefile refuses an option
                                      # FLASH=1 in a B= already built keeps no image of
                                      # the SRAM, nor the reverse (#243); none is kept
                                      # from another CROSS_COMPILE, nor from a linker
-                                     # script edited since (#249)
+                                     # script edited since (#249), nor a binary of
+                                     # test/host or test/litmus from another CC or
+                                     # other options (#256)
 sh tools/check_prerequisites.sh      # each image, made alone, builds the objects it
                                      # links, as make -j needs (#98)
 python3 tools/check_shared.py        # the kernels' shared FIFO and slot-buffer code, and

@@ -17,7 +17,9 @@ AFL++ ran, under the whole of UndefinedBehaviorSanitizer, which the host test's 
 has only in part: each must fail there too, or be told. An input past the limit of time
 is late, not failed: the machine's load can do that alone (#250). The build is made
 first, from the sources as they are: the same bytes make another set in another version
-of the mode.
+of the mode. Another BUILD, given in the environment, needs there all it was made with,
+CC, OPT and SANITIZE, or its binary is made again without what is left out:
+OPT=-O2 SANITIZE=address,undefined BUILD=build-O2 python3 tools/fuzz.py ...
 
   python3 tools/fuzz.py hard_edf                       what tools/fuzz.sh left
   python3 tools/fuzz.py hard_edf file...               given inputs
@@ -68,6 +70,11 @@ def main():
                              for f in sorted(glob.glob(os.path.join(out, d, "id:*")))]
     if not files:
         sys.exit("no input to replay: run tools/fuzz.sh %s first" % build)
+    if os.environ.get("BUILD", "build") != "build" and \
+            not any(v in os.environ for v in ("CC", "OPT", "SANITIZE")):
+        # The make would make its binary again with the default options (#256).
+        sys.exit("BUILD=%s needs all it was made with, in the environment too: CC, OPT,"
+                 " SANITIZE" % os.environ["BUILD"])
     built = subprocess.run(["make", "-s", "-C", differential.HOST,
                             "BUILD=" + os.environ.get("BUILD", "build"),
                             os.path.join(os.environ.get("BUILD", "build"),

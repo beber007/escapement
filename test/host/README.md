@@ -16,6 +16,10 @@ expects its `#error` (#92). It also compiles the host tests with the power-aware
 and no policy, under each scheduler, and expects their own `#error` (#126). The CI runs
 it as a step of its own, apart from `run`, which `tools/mutants.py` runs on each mutant.
 
+A binary is made again when the command that made it changes (`CC`, `OPT`, `SANITIZE`,
+a kernel's path): that command is kept beside it, in `<binary>.flags` (#256). `BUILD`
+gives another directory, where the binaries of two builds are kept apart.
+
 The kernels are compiled as they ship. Only the target layer is simulated
 (`host_port.c`), and time is a variable. That gives what no board gives:
 
