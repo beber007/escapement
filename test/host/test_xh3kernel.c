@@ -718,6 +718,12 @@ static void TestBudgets(void)
         HostXh3edfRead(XH3EDF_EDFBUD) == 0);
   Check("  a budget of 10 ticks set", OSSetBudget(1, 10) &&
         HostXh3edfRead(XH3EDF_EDFBUD) == CYCLES(10));
+  HostMasked = 1;
+  Check("  called masked, each call leaves the interrupts masked",
+        OSSetBudget(1, 10) && HostMasked != 0 &&
+        OSGetMaxCycles(1) == 0 && HostMasked != 0 &&
+        OSGetTaskCycles(1) == 0 && HostMasked != 0);
+  HostMasked = 0;
   OSSetBudgetHook(BudgetGoOn);
   Check("  the kernel started", Run(300, NULL));
   Check("  the instances past the budget counted, those within it not",
