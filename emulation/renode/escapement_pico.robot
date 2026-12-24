@@ -108,8 +108,8 @@ The three periodic tasks are scheduled
     ${flag2}=                 Create LED Tester  sysbus.gpio.flag2  defaultTimeout=0.25
     ${flag3}=                 Create LED Tester  sysbus.gpio.flag3  defaultTimeout=0.25
 
-    Start Emulation
-
+    # No Start Emulation: the first check does it. Were it running, a LED turning on as
+    # that check begins could leave a pause pending, and the next check would never end.
     Assert LED State          true   testerId=${flag1}  pauseEmulation=true
     Assert LED State          false  testerId=${flag1}  pauseEmulation=true
     Assert LED State          true   testerId=${flag2}  pauseEmulation=true
@@ -193,7 +193,8 @@ Scheduling survives the 2^30 wrap of the kernel clock
     ${flag3}=                 Create LED Tester  sysbus.gpio.flag3  defaultTimeout=1
     ${probe}=                 Create LED Tester  sysbus.gpio.probe
 
-    Start Emulation
+    # No Start Emulation: the first check does it. Were it running, a LED turning on as
+    # that check begins could leave a pause pending, and the next check would never end.
 
     # Before the boundary: the three tasks are running normally.
     Assert LED State          true   testerId=${flag1}  pauseEmulation=true
