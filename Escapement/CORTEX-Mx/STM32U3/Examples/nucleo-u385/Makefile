@@ -92,16 +92,16 @@ endif
 # make PHASES=30 WAKE=2200: the second phase in Stop 2 too, woken 2,200 us before each
 # event rather than OS_STOP2_WAKE_US (SleepU3.c).
 ifdef WAKE
-   CFLAGS += -DSLEEP_WAKE_B=$(WAKE)u
+   CFLAGS += -DSLEEP_WAKE_B=$(strip $(WAKE))u
 endif
 # make DVFS_PHASE_S=n: DVFSU3Flash n seconds at each point rather than 20 (DVFSU3.c).
 ifdef DVFS_PHASE_S
-   CFLAGS += -DDVFS_PHASE_S=$(DVFS_PHASE_S)u
+   CFLAGS += -DDVFS_PHASE_S=$(strip $(DVFS_PHASE_S))u
 endif
 # make PHASES=30 RUN=80000: the second phase computes for 80,000 us of each instance, the
 # current of the core running (SleepU3.c).
 ifdef RUN
-   CFLAGS += -DSLEEP_RUN_B=$(RUN)u
+   CFLAGS += -DSLEEP_RUN_B=$(strip $(RUN))u
 endif
 # make FAST=1: the MSI's PLL mode kept through Stop 2 (MSIPLL0FAST), the chip waking
 # locked, at the cost of the MSI's current in Stop 2 (Escapement_Processor.c).
@@ -298,9 +298,12 @@ $(B)/SleepFastU3.elf : $(filter-out $(B)/Escapement_Processor.o,$(COMMON)) \
 # SleepU3 with its times a thousand times longer, for the wrap under Renode (SleepU3.c),
 # the margins of the idle task in Stop 2 with them; the part kept for the raise is 1.2 ms
 # there, the sleep before it held under 60,000 ticks of LPTIM1, and the wait for the
-# lock, in ticks of an LPTIM1 a thousand times faster, near its 16 bits.
+# lock, in ticks of an LPTIM1 a thousand times faster, near its 16 bits. Without the
+# phases of PHASES, WAKE and RUN: from PHASES=3 a phase, scaled, overflowed an int, and
+# WAKE and RUN were not scaled (#272).
 SCALED = -DTIME_SCALE=1000 -DOS_STOP2_WAKE_US=3000000u -DOS_STOP2_MIN_US=5000000u \
-         -DOS_STOP2_RAISE_US=1200000u -DOS_STOP2_LOCK_TICKS=60000u
+         -DOS_STOP2_RAISE_US=1200000u -DOS_STOP2_LOCK_TICKS=60000u -USLEEP_PHASES \
+         -USLEEP_WAKE_B -USLEEP_RUN_B
 $(B)/SleepWrapU3.o : SleepU3.c
 	$(CC) $(CFLAGS) $(SCALED) $(INCLUDE_ESCAPEMENT) -o $@ $<
 $(B)/Escapement_Stop2Wrap.o : ../../Escapement_Stop2.c

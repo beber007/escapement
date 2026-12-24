@@ -102,7 +102,8 @@ are chosen on the command line (`architecture.md`):
 On the command line, a `SCHEDULER` or a `POWER` given by another name is refused (#92).
 A switch, an option given as `=1` above, is refused with any other value (#255). So is an
 option given without the one it depends on, such as `UNDERVOLT=1` without `KERNEL=PA`
-(#257).
+(#257), and a `PHASES`, `RUN`, `WAKE`, `DVFS_PHASE_S` or `PHASE_PERIODS` past the
+largest that `Options.mk` gives (#272).
 Each Makefile lists all it takes in `OPTIONS` and comments the others, for the bench
 alone (`NOHSE`, `WAKE`, `RUN`, `DEEP` and more). The Pico's and the Pico 2's take
 `SLEEP_GATE`, for the bench too; the CI builds it for the Pico 2 alone, to run

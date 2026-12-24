@@ -657,6 +657,25 @@ jobs:
                ../emulation/renode/escapement_u3.robot)
           done
 
+      - name: The scaled SleepU3 and SleepU5 are the same images under PHASES
+        # They are built without phases: scaled, a phase's length overflowed an int, and
+        # GCC only warned of it and of the division by zero that followed (#272).
+        if: strategy.job-index == 0
+        run: |
+          D=Escapement/CORTEX-Mx
+          for e in STM32U3/Examples/nucleo-u385:SleepWrapU3 \
+                   STM32U5/Examples/uno-q:SleepWrapU5; do
+            d=$D/${e%:*} i=build/${e#*:}.elf
+            make -s -C "$d" clean
+            make -s -C "$d" "$i"
+            cp "$d/$i" scaled.elf
+            for v in WAKE=4999 RUN=90000; do
+              make -s -C "$d" clean
+              make -s -C "$d" PHASES=30 "$v" "$i"
+              cmp "$d/$i" scaled.elf
+            done
+          done
+
       - name: Every frequency and kernel builds without a warning
         if: strategy.job-index == 0
         run: |

@@ -267,8 +267,8 @@ sh tools/check_options.sh            # each example's Makefile refuses an option
                                      # a switch such as FLASH other than 1, a LIVE
                                      # other than 4 on the Pico and the Pico 2, an
                                      # option without the one it depends on, a count of
-                                     # 0 (CORTEX-Mx/Options.mk, #86, #92, #96, #255,
-                                     # #91, #257), and
+                                     # 0 or past its MOST_ (CORTEX-Mx/Options.mk,
+                                     # #86, #92, #96, #255, #91, #257, #272), and
                                      # FLASH=1 in a B= already built keeps no image of
                                      # the SRAM, nor the reverse (#243); none is kept
                                      # from another CROSS_COMPILE, nor from a linker

@@ -255,7 +255,7 @@ ifdef RUN_VSEL
 endif
 # make PHASE_PERIODS=20: SleepPico2's phases 2 s long rather than 30, to check them.
 ifdef PHASE_PERIODS
-   CFLAGS += -DPHASE_PERIODS=$(PHASE_PERIODS)u
+   CFLAGS += -DPHASE_PERIODS=$(strip $(PHASE_PERIODS))u
 endif
 
 # The options taken here; any other is refused (CORTEX-Mx/Options.mk, #86).
