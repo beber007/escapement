@@ -5,19 +5,21 @@
 # Each example's Makefile refuses an option it does not take
 # (Escapement/CORTEX-Mx/Options.mk, #86). It refuses a KERNEL and an ARCH it does not
 # build, a SCHEDULER or a POWER the code does not name (#92), a SCHEDULER the power
-# policy would replace (#96), a switch other than 1 (#255), an option given without the
-# one it depends on, a count of 0 (#257), and on the Pico and the Pico 2 a LIVE other
-# than 4 (#91). It still takes the options the CI and the tools pass it. A Makefile that
-# dropped an option built another image without a word: in #84, a mutant of the DM code
-# built under EDF passed for missed. Last, each Makefile that takes FLASH=1 removes the
-# images of the other memory from a B= the two builds share (#243), and each Makefile
-# those of the compiler of another CROSS_COMPILE, or of a linker script edited since
-# (#249), but none under make -n (#267). Another compiler of the same name, updated or
-# found first in the PATH, is not seen. The host tests' Makefile and the litmus bench's
-# make a binary again when the command that made it changes (#256). Nothing is compiled:
-# make -n runs for the options, make runs on the file of the flags, which reading an
-# example's Makefile writes, and the rules of the binaries run a stand-in for the
-# compiler. Under a minute, without a toolchain.
+# policy would replace (#96), a switch other than 1 (#255), an option given without
+# the one it depends on, a count of 0 (#257) or past its MOST_ (#272), and on the
+# Pico and the Pico 2 a LIVE other than 4 (#91). It still takes the options the CI and
+# the tools pass it. A Makefile that dropped an option built another image without a
+# word: in #84, a mutant of the DM code built under EDF passed for missed. Last, each
+# Makefile that takes FLASH=1 removes the images of the other memory from a B= the two
+# builds share (#243), and each Makefile those of the compiler of another
+# CROSS_COMPILE, or of a linker script edited since (#249), but none under make -n
+# (#267). Another compiler of the same name, updated or found first in the PATH, is
+# not seen. The host tests' Makefile and the litmus bench's make a binary again when
+# the command that made it changes (#256). Nothing is compiled: make -n runs for the
+# options, make runs on the file of the flags, which reading an example's Makefile
+# writes, and the rules of the binaries run a stand-in for the compiler. No toolchain is
+# needed. On an M1 Mac, 26 s, and 3 min 4 s in the background, under taskpolicy -b
+# (2026-12-24).
 set -u
 cd "$(dirname "$0")/.." || exit 1
 M=Escapement/CORTEX-Mx
@@ -180,9 +182,28 @@ for v in 0 00 010 -1 2s "1 2"; do
     check refused "$U3" "DVFS_PHASE_S=$v"
     for d in "$U3" "$U5" "$Q"; do
         check refused "$d" "PHASES=$v"
+        check refused "$d" PHASES=30 "WAKE=$v"
+        check refused "$d" PHASES=30 "RUN=$v"
     done
 done
+# The largest of each (MOST_ in Options.mk, #272).
+for d in "$U3" "$U5" "$Q"; do
+    check taken "$d" PHASES=2147 WAKE=4999
+    check taken "$d" PHASES=30 RUN=90000
+    for o in WAKE=5000 RUN=90001 RUN=99999999999999999999; do
+        check refused "$d" PHASES=30 "$o"
+    done
+    check refused "$d" PHASES=2148
+done
+check taken "$P" KERNEL=PA PHASE_PERIODS=1000000 sleep
+check refused "$P" KERNEL=PA PHASE_PERIODS=1000001 sleep
+check taken "$P2" PHASE_PERIODS=1000000
+check refused "$P2" PHASE_PERIODS=1000001
+# With a space after it, riscv built the Arm images (#274).
+check refused "$P2" "ARCH=riscv "
 check taken "$U3" DVFS_PHASE_S=2
+check taken "$U3" DVFS_PHASE_S=100000
+check refused "$U3" DVFS_PHASE_S=100001
 check taken "$U5" PHASES=10
 # A KERNEL that is none of the names, from the environment, built the hard kernel
 # (#257).

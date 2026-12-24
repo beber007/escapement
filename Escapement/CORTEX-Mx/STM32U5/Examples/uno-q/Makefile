@@ -77,12 +77,12 @@ endif
 # make PHASES=30 WAKE=2200: the second phase in Stop 2 too, woken 2,200 us before each
 # event rather than OS_STOP2_WAKE_US (SleepU5.c).
 ifdef WAKE
-   CFLAGS += -DSLEEP_WAKE_B=$(WAKE)u
+   CFLAGS += -DSLEEP_WAKE_B=$(strip $(WAKE))u
 endif
 # make PHASES=30 RUN=80000: the second phase computes for 80,000 us of each instance, the
 # current of the core running (SleepU5.c).
 ifdef RUN
-   CFLAGS += -DSLEEP_RUN_B=$(RUN)u
+   CFLAGS += -DSLEEP_RUN_B=$(strip $(RUN))u
 endif
 # make MHZ=80: the system clock at 80 MHz rather than 160; 40 and 16 too, each in the
 # lowest voltage range that runs it (Escapement_Processor.c).
@@ -215,8 +215,10 @@ build/SleepNoHSEU5.elf : $(filter-out build/Escapement_Processor.o,$(COMMON)) \
 # SleepU5 with its times a thousand times longer, for the wrap under Renode (SleepU5.c),
 # the margins of the idle task in Stop 2 with them; the part kept to raise the clock is
 # 1.2 ms there, the sleep on the MSIS before it held under 60,000 ticks of LPTIM1.
+# Without the phases of PHASES, WAKE and RUN: from PHASES=3 a phase, scaled, overflowed
+# an int, and WAKE and RUN were not scaled (#272).
 SCALED = -DTIME_SCALE=1000 -DOS_STOP2_WAKE_US=3000000u -DOS_STOP2_MIN_US=5000000u \
-         -DOS_STOP2_RAISE_US=1200000u
+         -DOS_STOP2_RAISE_US=1200000u -USLEEP_PHASES -USLEEP_WAKE_B -USLEEP_RUN_B
 build/SleepWrapU5.o : SleepU5.c
 	$(CC) $(CFLAGS) $(SCALED) $(INCLUDE_ESCAPEMENT) -o $@ $<
 build/Escapement_Stop2Wrap.o : ../../Escapement_Stop2.c

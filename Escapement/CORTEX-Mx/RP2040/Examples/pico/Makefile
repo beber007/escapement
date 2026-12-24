@@ -129,7 +129,7 @@ ifdef RUN
    CFLAGS += -DSLEEP_RUN
 endif
 ifdef PHASE_PERIODS
-   CFLAGS += -DPHASE_PERIODS=$(PHASE_PERIODS)u
+   CFLAGS += -DPHASE_PERIODS=$(strip $(PHASE_PERIODS))u
 endif
 
 # The options taken here; any other is refused (CORTEX-Mx/Options.mk, #86).

@@ -41,21 +41,36 @@ $(foreach o,$(filter $(OPTIONS),$(SWITCHES)),$(if $($(o)), \
 # An option given without the one it depends on, or with one that leaves it unread, is
 # refused too, rather than dropped (#257): after the include, a Makefile calls NEEDS
 # with the option, what is empty where nothing reads it, and what to give for it to be
-# read. make clean alone, which builds nothing, takes them all. An option that a given
-# target alone does not read is still taken: PHASES=30 with SoakU3's image. Those of
-# COUNTS are whole numbers from 1: PHASES=0 divided by zero in the image,
+# read. make clean alone, which builds nothing, is not asked for it. An option that a
+# given target alone does not read is still taken: PHASES=30 with SoakU3's image. Those
+# of COUNTS are whole numbers from 1: PHASES=0 divided by zero in the image,
 # PHASE_PERIODS=0 never ended its second phase, and DVFS_PHASE_S=0 ended each at once. C
 # reads a number that begins with 0 in octal.
 CLEAN_ALONE = $(and $(MAKECMDGOALS),$(if $(filter-out clean,$(MAKECMDGOALS)),,1))
 NEEDS = $(if $(CLEAN_ALONE),,$(if $($(1)),$(if $(strip $(2)),, \
         $(error $(1)=$($(1)) is not read by any image of this build: $(3)))))
-COUNTS = DVFS_PHASE_S PHASE_PERIODS PHASES
+# RUN and WAKE, times on the STM32s, are counts too (#272, #274), and MOST_ gives the
+# largest taken. OSSetStop2Wake brought WAKE from 5000 on (OS_STOP2_MIN_US) back to
+# 4,999 us without a word. DVFS_PHASE_S from 131072 on overflowed in LPTIM1's ticks, and
+# PHASES from 2148 on, in microseconds, an int. The other bounds are chosen, short of
+# where the images fail: 90,000 us of RUN in the period of 100,000, and 100,000 s of a
+# phase for DVFS_PHASE_S and PHASE_PERIODS, over a day.
+COUNTS = DVFS_PHASE_S PHASE_PERIODS PHASES WAKE $(filter-out $(SWITCHES),RUN)
+MOST_DVFS_PHASE_S = 100000
+MOST_PHASE_PERIODS = 1000000
+MOST_PHASES = 2147
+MOST_RUN = 90000
+MOST_WAKE = 4999
 NO_ZERO = $(subst 1,,$(subst 2,,$(subst 3,,$(subst 4,,$(subst 5,,$(subst 6,,$(subst \
           7,,$(subst 8,,$(subst 9,,$(1))))))))))
 IS_COUNT = $(if $(word 2,$(1))$(subst 0,,$(call NO_ZERO,$(1)))$(filter 0%,$(1)),,$(1))
 $(foreach o,$(filter $(OPTIONS),$(COUNTS)),$(if $(strip $($(o))), \
    $(if $(call IS_COUNT,$(strip $($(o)))),,$(error $(o)=$($(o)) is not a value of this \
-   option: give a whole number, from 1))))
+   option: give a whole number, from 1$(if $(MOST_$(o)), to $(MOST_$(o)))))))
+$(foreach o,$(filter $(OPTIONS),$(COUNTS)),$(if $(and $(MOST_$(o)),$(strip $($(o)))), \
+   $(if $(shell [ $(strip $($(o))) -le $(MOST_$(o)) ] 2>/dev/null && echo 1),,$(error \
+   $(o)=$($(o)) is not a value of this option: give a whole number, from 1 to \
+   $(MOST_$(o))))))
 
 ifneq ($(origin KERNEL),undefined)
    # With a space after it, a name passes for one of KERNELS and builds the hard kernel.
@@ -66,7 +81,9 @@ ifneq ($(origin KERNEL),undefined)
    endif
 endif
 ifeq ($(origin ARCH),command line)
-   ifneq ($(filter-out $(ARCHS),$(ARCH))$(word 2,$(ARCH)),)
+   # With a space after it, riscv passed the check and built the Arm images (#274).
+   ifneq ($(filter-out $(ARCHS),$(ARCH))$(word 2,$(ARCH))$(if $(ARCH),$(subst \
+          x$(strip $(ARCH))x,,x$(ARCH)x)),)
       $(error ARCH=$(ARCH) is not an architecture of this Makefile: give none for \
               the Arm cores$(if $(ARCHS),$(comma) or one of: $(ARCHS)))
    endif

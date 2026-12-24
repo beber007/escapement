@@ -571,6 +571,17 @@ The items done are kept below, under Done.
 
 ### Issues closed
 
+- **Bounds for the values of options (#272, #274), 2026-12-24.** On the STM32s, `RUN`
+  and `WAKE` are now whole numbers from 1: `RUN=010000` was read in octal, and `RUN=0`
+  built a phase that computes nothing. `PHASES`, `RUN`, `WAKE`, `DVFS_PHASE_S` and
+  `PHASE_PERIODS` have a largest value, given in `Options.mk`: `WAKE=5000` was brought
+  back to 4,999, and `PHASES=2148` overflowed. Some bounds are below what failed. A
+  space after `ARCH=riscv` on the command line is refused, where it built the Arm
+  images. `tools/check_options.sh` tries these. `SleepWrapU3` and `SleepWrapU5`, whose
+  times are scaled, divided by zero under `PHASES=30`: they are now built without
+  phases, whatever the options, and the CI compares the images. The other images do not
+  change.
+
 - **Tasks in user mode for the kernel on Xh3edf (#238, its third part), 2026-12-24.**
   Under `make ARCH=riscv KERNEL=XH3EDF BUDGET=1 UMODE=1`, a periodic task can run in the
   core's user mode, where the PMP lets it write one region alone. A fault, or its budget
