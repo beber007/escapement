@@ -24,17 +24,17 @@ accesses. Its port was begun on 2026-09-24, for the cores. By the currents measu
 2026-10-03, a DVFS driver would save some 10 % with a tenth of the processor busy, and
 19 % with a quarter, at 37.5 MHz, a point the driver written since does not have. This
 counts the idle task in SLEEP and PLL_SYS running, and is less than sleeping deeper
-saves (items 3 and 5, issues #23 and #6). The RP2350 also has two
-Hazard3 RISC-V cores. Their port was begun on 2026-11-05, to compare the two
-architectures on one chip (#77, `riscv.md`). It was merged on 2026-11-07 (#79), with the
-hard and the soft kernel. The power-aware kernel is part of that comparison, so #23 was
-reopened on 2026-11-05. A kernel target for escapement-core, a Hazard3 core whose unit
-Xh3edf schedules earliest deadline first, was begun on 2026-12-17 (#207), with a model
-of that unit on the host; its kernel, periodic tasks first, has run on that model since
-2026-12-18, and on escapement-core's simulated SoC since 2026-12-19, then with
-event-driven tasks, queues and buffers, and with live tasks since 2026-12-20 (Done,
-below). It is experimental, out of a release's 8 hours of endurance while no ULX3S is on
-the bench (`CLAUDE.md`, "Before a release").
+saves (items 3 and 5, issues #23 and #6). The RP2350 also has two Hazard3 RISC-V cores.
+Their port was begun on 2026-11-05, to compare the two architectures on one chip (#77,
+`riscv.md`). It was merged on 2026-11-07 (#79), with the hard and the soft kernel. The
+power-aware kernel is part of that comparison, so #23 was reopened on 2026-11-05. A
+kernel target for escapement-core, a Hazard3 core whose unit Xh3edf schedules earliest
+deadline first, was begun on 2026-12-17 (#207), with a model of that unit on the host;
+its kernel, periodic tasks first, has run on that model since 2026-12-18, and on
+escapement-core's simulated SoC since 2026-12-19, then with event-driven tasks, queues
+and buffers, and with live tasks since 2026-12-20 (Done, below), and on a ULX3S since
+the night of 2026-12-24. It is experimental, out of a release's 8 hours of endurance
+while no ULX3S is on the bench (`CLAUDE.md`, "Before a release").
 
 Among the STM32, the **STM32U5** is the one kept. Its port was begun on 2026-09-25, for
 the STM32U585 of the Arduino UNO Q (`stm32u5.md`). It was written anew in the manner of
@@ -540,6 +540,33 @@ the fault of `tools/response_times.py` it found (#186); the release's files sign
    the tag, the user turning the rule off for the push, then on again: the rule on
    `main` and `release/*` wants a linear history, which `main`'s, with ZottaOS's 15
    merge commits of 2012 and 2013, does not have, and the check `build` on the commit.
+
+## Release 0.3
+
+Prepared from 2026-12-26. The steps are those of `CLAUDE.md`, "Before a release".
+
+**Scope.** As 0.2, plus the power-aware kernel on the RP2350's Arm cores (#23, its first
+half), tasks created while the hard kernel runs on the Hazard3 cores, and the kernel on
+escapement-core's Xh3edf (#207, #238), experimental. Out of it: the power-aware kernel
+on the Hazard3 cores (#23), a deeper sleep on the RP2350 (#6), the early release on
+Xh3edf (#285).
+
+The code of the hard, the soft and the power-aware kernels is 0.2's: from `v0.2.0` to
+04654b8e, `EscapementHard.c` and `EscapementSoft.c` have not changed, and
+`EscapementHardPA.c` by a comment alone. What is new lies in the ports, the kernel on
+Xh3edf, the examples' Makefiles, the tests and the tools.
+
+**The endurance.** Thirteen images: 0.2's twelve, and the power-aware kernel on the Pico
+2's Arm cores. On 2026-12-26 they were built on home from 04654b8e with `Escapement.h`
+numbered 0.3.0, with the same compilers as 0.2's (GCC 16.2). The twelve are byte for
+byte those that ran their 8 hours from 2026-12-11 to 2026-12-13 (`objcopy -O binary`,
+against the files kept on home and on the UNO Q, which ran them).
+
+The user decided two exceptions for 0.3 on that day (`CLAUDE.md`, "Before a release",
+item 3). The twelve are not run again, as long as the candidate's are still the same
+bytes: the thirteenth alone runs its 8 hours, on the UNO Q's Pico 2, home's still
+failing (#179). And the kernel on Xh3edf stays experimental, held to no endurance: the
+ULX3S that ran it is driven by hand, and is not on the bench.
 
 ## Open work
 
