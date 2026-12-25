@@ -82,6 +82,11 @@ kilobytes of RAM.**
   [#154](https://github.com/beber007/escapement/issues/154). From the alarm to the task,
   the RISC-V cores take 103 cycles more: they save their registers in software
   (2026-11-06, [`docs/riscv.md`](docs/riscv.md)).
+- An experimental kernel that leaves the scheduling to the processor, on
+  [escapement-core](https://github.com/beber007/escapement-core), a Hazard3 with a
+  scheduling unit, Xh3edf. On a ULX3S, from the arrival to the task, it takes 68 cycles
+  where the kernel that schedules in software takes 460 (2026-12-25,
+  [`docs/riscv.md`](docs/riscv.md#the-kernel-on-xh3edf)).
 - Four boards, checked at each new head of `main` and of each pull request from a branch
   of this repository: a Pico, a Pico 2, an STM32U5 and an STM32U3. A change to Markdown
   files alone keeps the checks of its base, if all four passed. A board held by an
@@ -101,14 +106,14 @@ kilobytes of RAM.**
 | **+28 ppm** | on the periods, read by an external frequency counter (2026-09-20). A Pico 2 reads the same (2026-09-29), so the error comes from the counter's reference, not from the boards ([`docs/rp2040.md`](docs/rp2040.md)) |
 | **108,000** | task activations in three hours on an STM32U5, none off its period by a microsecond (2026-09-27). In between, the idle task entered Stop 2 454,487 times, with the kernel's clock stopped each time ([`docs/stm32u5.md`](docs/stm32u5.md)) |
 
-The measurements on this page made on a board come before the candidate of release 0.2,
-`v0.2.0-rc1` of 2026-12-11: each by its date or by the change it names, and the badge of
-the Pico's endurance by the tag of its run, `soak-pico`, on `v0.1.0`. They were made on
-an older version of the code, and not again on 0.2. The board checks that passed on the
-candidate hold it to some of their bounds: a mean of 300 to 529 cycles a scheduling
-round of the hard kernel on the Pico, no record of the four-slot buffer torn between its
-cores, and the clocks of the STM32U5 and the STM32U3 within 300 ppm. The sizes of the
-code were read again on the candidate: the same.
+The measurements on this page made on a board, but for the ULX3S's, come before the
+candidate of release 0.2, `v0.2.0-rc1` of 2026-12-11: each by its date or by the change
+it names, and the badge of the Pico's endurance by the tag of its run, `soak-pico`, on
+`v0.1.0`. They were made on an older version of the code, and not again since. The board
+checks hold each new head of `main` to some of their bounds: a mean of 300 to 529 cycles
+a scheduling round of the hard kernel on the Pico, no record of the four-slot buffer
+torn between its cores, and the clocks of the STM32U5 and the STM32U3 within 300 ppm.
+The sizes of the code were read again on 2026-12-25: the same.
 
 ## How it schedules
 
@@ -242,7 +247,7 @@ flowchart LR
 | Level | What it establishes |
 |---|---|
 | Compilation | every Arm example of the four ports built by two versions of GCC, except the NUCLEO-U575ZI-Q's, and the RISC-V images by one, at each push to `main` and each pull request; the kernels and the ports compiled by clang too |
-| The scheduler alone | every kernel and algorithm run on the host under AddressSanitizer; every line run or excluded with its reason, 93.03 % of the branches taken (2026-12-11); random task sets, and every small pair of the power-aware kernel's, checked against the algorithms |
+| The scheduler alone | every kernel and algorithm run on the host under AddressSanitizer; every line run or excluded with its reason, 93.55 % of the branches taken (2026-12-25); random task sets, and every small pair of the power-aware kernel's, checked against the algorithms |
 | Every interleaving | the lock-free buffers and queues explored exhaustively, weak memory included |
 | Replayable execution | the four ports under Renode, as regression tests |
 | Internal state on hardware | the scheduling traced on a running board, and four boards checked on `main` and each pull request |

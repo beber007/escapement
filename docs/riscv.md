@@ -322,9 +322,9 @@ memory: its `_OSStackGuard` is at 0x20000c00, that of the code with them at 0x20
 which leaves the latter a stack 1 KiB shorter. On escapement-core's `sim/rp2350`
 `tb-edf`, one core on the RP2350's bus, its wait states and the contention of the core's
 two ports, `LatencyPico2` linked for the RP2350 measured 70.8 cycles, 70 to 72, on
-2026-12-19, on the code before the event-driven tasks. `TaskWrapPico2` was not run: the
-kernel's time, the unit's read modulo 2^30, crosses 2^30 after 2^30 ticks, 2.4 h of the
-SoC.
+2026-12-19, on the code before the event-driven tasks. `TaskWrapPico2` was not run in
+simulation: the kernel's time, the unit's read modulo 2^30, crosses 2^30 after 2^30
+ticks, 2.4 h of the SoC. It ran on the board (below).
 
 The examples of the event-driven tasks, the queues and the buffers ran on the SoC on
 2026-12-19 and 20, their images byte for byte those of the code before #217, with no
@@ -367,14 +367,34 @@ the tree the run's was built from and the image of the code just before #217 are
 same, byte for byte (`objcopy -O binary`, 2026-12-20): only comments, a message of
 `#error` and the Makefile's guards changed then.
 
-#217 changed `_OSXh3edfOverrun` since, which now clears the high half of `EDFOVR` too:
-every image of `KERNEL=XH3EDF` differs from those of 2026-12-20. Of these,
-`LatencyPico2` alone was run on the SoC again, on 2026-12-24: 68.0 cycles, as before.
-The runs with `BUDGET=1` are of the code after it. The function runs only when a bit of
-`EDFOVR` is set; but the code after it moves, and placement alone moves a latency:
-escapement-core's own `LatencyEDF` went from 40.0 to 43.0 cycles on the SoC when its
-overrun handler moved the code, on 2026-12-13 (its `docs/history.md`), and measured 43.0
-again on 2026-12-15 (its `docs/results.md`, "On the SoC").
+The images first ran on a board in the night of 2026-12-24: a ULX3S, escapement-core's
+SoC at 18.75 MHz. The table gives the runs of 2026-12-25, on a bitstream made from
+escapement-core's d71cc6f, with images built from this repository's 47c28b05.
+escapement-core's `docs/results.md`, "Escapement's kernel on Xh3edf, and the rest
+again", has the whole of it:
+
+| Image | On the ULX3S |
+|---|---|
+| `LatencyPico2` | 68.0 cycles, 68 to 69; 39.0, 38 to 41, with `WINDOWS=1`; 80.0, 79 to 80, with `BUDGET=1 UMODE=1`, and 49.0, 49 to 51, with the windows too |
+| `LatencyPico2`, the soft timer's port, hard kernel | 460.0 cycles |
+| `SuspendPico2` | 252 cycles at every instance; 221 with `WINDOWS=1` |
+| `BudgetPico2`, `UserPico2`, `WindowsPico2` | pass |
+| `IPCPico2`, `FIFOCoresPico2`, `StackGuardPico2` | pass |
+| `LiveTasksPico2`, an hour, `WINDOWS=1` | 140,627 tasks created and 140,625 deleted, 1,293,756 instances of them, none late nor due after its deletion, no wrong answer |
+| `TaskWrapPico2` | past 2^30 ticks, at 2 h 23 min: the probe toggled at each of its 400 s, 21 times before and 4 after. On an earlier bitstream, whose unit lacked a bit of `EDFCFG` that this kernel does not write |
+
+`SoakPico2` was not judged there, for the watchdog told above: the kernel has had no
+endurance run on a board longer than those.
+
+#217, merged on 2026-12-22, changed `_OSXh3edfOverrun`, which now clears the high half
+of `EDFOVR` too: every image of `KERNEL=XH3EDF` differs from those of the runs on the
+simulated SoC of 2026-12-20. There, `LatencyPico2` alone was run again, on 2026-12-24:
+68.0 cycles, as before. The runs with `BUDGET=1` are of the code after it. The function
+runs only when a bit of `EDFOVR` is set; but the code after it moves, and placement
+alone moves a latency: escapement-core's own `LatencyEDF` went from 40.0 to 43.0 cycles
+on the SoC when its overrun handler moved the code, on 2026-12-13 (its
+`docs/history.md`), and measured 43.0 again on 2026-12-15 (its `docs/results.md`, "On
+the SoC").
 
 ## Measurements
 

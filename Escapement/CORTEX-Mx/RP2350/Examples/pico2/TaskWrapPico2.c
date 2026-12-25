@@ -33,8 +33,9 @@
 ** below are scaled by the same factor, leaving the kernel with the load it would have on
 ** the board. On a board this image runs a thousand times slower than intended.
 ** Under KERNEL=XH3EDF the kernel's time is the unit's, read modulo 2^30
-** (Escapement_Xh3edf_Timer.c), and no alarm marks the boundary; the image was not run
-** there (docs/riscv.md).
+** (Escapement_Xh3edf_Timer.c), and no alarm marks the boundary; on
+** escapement-core's SoC, whose tick is 8 us, it comes after 2 h 23 min, and the image
+** ran past it on a ULX3S on 2026-12-25 (docs/riscv.md).
 **
 ** The outputs are those of TaskLEDPico: GPIO 25, 2 and 3 for three tasks of 100, 200 and
 ** 600 ms, and GPIO 4 for a probe toggled every 50 ms, whose period is timed after the

@@ -40,7 +40,7 @@ There are five example directories. The CI builds four, `pico`, `pico2`, `uno-q`
 `STM32U5/Examples/nucleo-u575`, is built by its job for the board's images
 (`tools/board_images.sh`) and, for three images, by its Renode job of the STM32U5. The
 sizes below are with GCC 16.2 at commit a174639, on 2026-12-08, read in the CI's log of
-that commit:
+that commit, and the same in the log of 04654b8e, on 2026-12-25:
 
 | Example | Core | MCU | Tasks | `text` / `data` / `bss` |
 |---|---|---|---|---|
