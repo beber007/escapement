@@ -17,7 +17,8 @@ Set by the user; no session reopens them.
   checked on the code it ships. Every endurance run and measurement it cites was made on
   that code, or is marked as made on an older version (allowed by the user on
   2026-12-23). An older run does not stand in for the 8 hours of "Before a release",
-  item 3. There is no deadline to trade that against.
+  item 3, but for the exception for 0.3 written there. There is no deadline to trade
+  that against.
 - **`main` takes changes through pull requests only** (decided by the user on
   2026-10-11, in force since release 0.1). A rule of GitHub on it: a pull request, the
   CI's `build` passed, a linear history, neither a force push nor a deletion, and no
@@ -329,7 +330,11 @@ them as below. `docs/roadmap.md`, "Release 0.1", applies this list to the first 
    (`KERNEL=XH3EDF`, #207) is experimental while no ULX3S is on the bench. It is not
    held to the 8 hours; the release's notes call it experimental, and its images are
    left out of the release's files. The exception ends when a ULX3S joins the bench:
-   from then on the target takes its 8 hours as any other.
+   from then on the target takes its 8 hours as any other. The user's ULX3S, driven by
+   hand on home since 2026-12-24, is not on the bench for 0.3 (decided by the user on
+   2026-12-26). A second exception, for 0.3 alone, decided by the user the same day: an
+   endurance image byte for byte the same as one that ran its 8 hours for 0.2 is not run
+   again; the notes say which, and when they ran.
 4. **Each measurement and endurance run the release cites was made on the code it
    ships**, or is taken out, or marked as made on an older version.
 5. **Each claim of `README.md` checked** on the candidate (`docs/method.md`, "What the
