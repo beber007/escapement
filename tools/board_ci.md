@@ -217,7 +217,7 @@ of the hard kernel without a fault, then the soft kernel's, under way when this 
 written. Its probe's Debugprobe was updated to 2.0.0 too, by the user, on 2026-12-12
 during that run; its log misses no reading. The Pico 2's endurance runs on the UNO Q's
 Pico 2 (probe3) until the cause is known. The board CI posts no `board/pico2` while it
-runs, some 32 hours for its four kernels, and no pull request merges meanwhile, unless
+runs, some 40 hours for its five builds, and no pull request merges meanwhile, unless
 it changes Markdown files alone.
 
 Which board is a Pico W was recorded the wrong way round until 2026-10-10. On that day
