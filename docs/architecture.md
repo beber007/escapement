@@ -1,10 +1,11 @@
 # Architecture and targets
 
 Escapement has three kernels, and a fourth on escapement-core's Hazard3 (#207, its
-images run in escapement-core's simulations, `riscv.md`), two scheduling algorithms and
-a few lock-free mechanisms to pass data. This page says how they fit together. It lists
-the chips they run on, how far each port is checked, and where the sources live. How to
-use the kernels is in `api.md`. How to build them is in `build.md`.
+images run on escapement-core's SoC, simulated or on a ULX3S, `riscv.md`), two
+scheduling algorithms and a few lock-free mechanisms to pass data. This page says how
+they fit together. It lists the chips they run on, how far each port is checked, and
+where the sources live. How to use the kernels is in `api.md`. How to build them is in
+`build.md`.
 
 ## Kernel variants
 

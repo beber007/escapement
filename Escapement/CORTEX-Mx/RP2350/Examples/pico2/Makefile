@@ -115,8 +115,8 @@ ifeq ($(KERNEL),PA)
 endif
 # make ARCH=riscv KERNEL=XH3EDF builds for escapement-core's Hazard3, whose unit Xh3edf
 # schedules the tasks by EDF (EscapementHardXh3edf.c, #207): in escapement-core's
-# simulations of that core and of its SoC, not on a Pico 2, whose cores have no such
-# unit.
+# simulations of that core and of its SoC, or on a ULX3S, not on a Pico 2, whose cores
+# have no such unit.
 ifeq ($(KERNEL),XH3EDF)
    ifneq ($(ARCH),riscv)
       $(error KERNEL=XH3EDF is not a kernel of the Arm cores but of escapement-core's \
