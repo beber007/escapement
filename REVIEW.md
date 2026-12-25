@@ -9,7 +9,9 @@ three are for the plugin.
 
 ## What Important means here
 
-Important means a wrong behaviour, or a false statement. Here, that is above all:
+Important means a wrong behaviour, or a false statement that would make a user act
+wrongly: a command, an option, a limit, the contract of an API, a safety or security
+claim, a licence, or a published measurement. Here, that is above all:
 
 - A comment, or an option off by default, changes the firmware image it should leave
   the same, byte for byte.
@@ -18,9 +20,11 @@ Important means a wrong behaviour, or a false statement. Here, that is above all
 - The compiler moves or merges a store that an interrupt, or the other core of a
   dual-core chip, relies on (`CLAUDE.md`, "Pitfalls met here").
 - A fix is made to one kernel or one port, and not to those that share its code.
-- A text lies: a figure not checked against the code, a measurement without its date,
-  a claim the code does not keep.
 - A tool or a CI job now refuses, or skips without a word, what it ran before.
+
+Any other false statement is a Nit: a comment, the roadmap, a commit message, an
+incomplete list. Prefer deleting it to rewording it. A Nit alone never calls for
+another full review.
 
 Style, naming and rewording are Nit at most.
 
