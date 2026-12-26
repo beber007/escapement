@@ -54,8 +54,12 @@ gh attestation verify escapement-0.3.0-source.tar.gz --repo beber007/escapement 
 sha256sum -c SHA256SUMS
 ```
 
-The check says which workflow, on which commit and tag, built the file. `v0.1.0` has no
-file attached and no signature: it was tagged before the workflow.
+The check of the provenance says which workflow, on which tag, built the file; with
+`--format json`, on which commit too (`sourceRepositoryDigest`). `v0.1.0` has no file
+attached and no signature: it was tagged before the workflow.
+
+`SHA256SUMS` lists both archives: with one alone, `sha256sum` fails, the other not
+found; the one there is good if its line says `OK`.
 
 ## Scope
 
