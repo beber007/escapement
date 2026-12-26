@@ -22,7 +22,8 @@ release, then to `main`.
 
 | Version | Fixes |
 | ------- | ----- |
-| 0.2.x (`release/0.2`) | yes |
+| 0.3.x (`release/0.3`) | yes |
+| 0.2.x (`release/0.2`) | no, since 0.3.0 |
 | 0.1.x (`release/0.1`) | no, since 0.2.0 |
 | `main` | yes |
 
@@ -47,9 +48,9 @@ With the GitHub CLI, a file is checked against the provenance GitHub keeps, or a
 the one attached:
 
 ```sh
-gh attestation verify escapement-0.2.0-source.tar.gz --repo beber007/escapement
-gh attestation verify escapement-0.2.0-source.tar.gz --repo beber007/escapement \
-    --bundle escapement-0.2.0.sigstore.json
+gh attestation verify escapement-0.3.0-source.tar.gz --repo beber007/escapement
+gh attestation verify escapement-0.3.0-source.tar.gz --repo beber007/escapement \
+    --bundle escapement-0.3.0.sigstore.json
 sha256sum -c SHA256SUMS
 ```
 
