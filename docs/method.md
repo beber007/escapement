@@ -72,21 +72,27 @@ given again.
 `tools/mutants.py` leaves some lines out: those that no host build compiles, such as the code of a
 variant the host does not build. A mutant there changes nothing that the host runs.
 
-The last full run was on e94b33b, `v0.2.0-rc1`, the candidate for release 0.2, on
-2026-12-11. It used 300 task sets per build. Of those that compile:
+The last full run was on 04654b8e, before release 0.3, on 2026-12-26. It used 300 task
+sets per build. Of the mutants that compile, those past the limit of time left out:
 
 | Kernel | Mutants killed | Of those not marked as equivalent |
 |---|---:|---:|
-| Hard | 90.3 % (574 of 636) | 97.6 % of 588 |
-| Soft | 86.0 % (683 of 794) | 97.3 % of 702 |
-| Power-aware | 85.7 % (710 of 828) | 97.1 % of 731 |
+| Hard | 90.6 % (576 of 636) | 97.6 % of 590 |
+| Soft | 86.2 % (683 of 792) | 97.3 % of 702 |
+| Power-aware | 85.8 % (709 of 826) | 97.1 % of 730 |
+| On Xh3edf | 92.7 % (485 of 523) | 98.0 % of 495 |
 
-The run before, on c0ff963, the candidate for release 0.1, on 2026-10-11, gave 87.6,
-84.0 and 83.0 % of the mutants, and 97.0, 96.7 and 96.2 % of those not marked as
-equivalent. What the candidate of 0.2 changed is told at the end of this page
-(2026-12-11 and 12).
+Two mutants of the soft kernel and two of the power-aware kernel went past the limit
+(2026-12-26, at the end of this page).
 
-Every survivor was read. Each one then had one of four outcomes:
+The run before, on e94b33b, the candidate for release 0.2, on 2026-12-11, gave 90.3,
+86.0 and 85.7 % of the mutants of the first three, and 97.6, 97.3 and 97.1 % of those
+not marked as equivalent (2026-12-11 and 12). The one on c0ff963, the candidate for
+release 0.1, on 2026-10-11, gave 87.6, 84.0 and 83.0 %, and 97.0, 96.7 and 96.2 %.
+
+Every survivor of the runs before 0.3 was read. The run for 0.3 leaves as many unmarked
+as 0.2's on the three kernels, whose code is the same, and on Xh3edf those told on
+2026-12-19. Each one read had one of four outcomes:
 
 - killed by a test;
 - marked as equivalent, with its reason, in `test/host/equivalent-mutants.jsonl`;
@@ -193,6 +199,16 @@ test, `tools/differential.py`, `tools/exhaustive.py`, `tools/coverage.py`,
 board checks, whose bounds the README cites. The claims read by a dated measurement
 alone are as above: the README now says those measurements were made on an older version
 of the code. The sizes of the code, in that CI run, are those `docs/build.md` gives.
+
+On 2026-12-26, before release 0.3, the README's claims were checked on 04654b8e, the
+head of `main` it is prepared from. The CI passed on it, and so did the four board
+checks. `tools/host_figures.py --check` and `tools/coverage.py` passed on home, on the
+release's branch, the latter with the CI's count of branches. The README gained one
+claim:
+
+| Claim | What reads it | Found |
+|---|---|---|
+| From the arrival to the task, 68 cycles for the kernel on Xh3edf, 460 for the one that schedules in software | a measurement of 2026-12-25 on a ULX3S (`docs/riscv.md`); no check reads it again, the board not being on the bench | holds, on that day |
 
 ## Hypotheses that were wrong
 
@@ -2031,9 +2047,11 @@ unchanged.
 ### 2026-12-11 and 12: the candidate of release 0.2
 
 The mutants of `v0.2.0-rc1` (e94b33b) ran on home on 2026-12-11, 300 task sets a build,
-every line of the three kernels that the host compiles: the table at the top of this
-page. Every survivor was read on 2026-12-12. Two outcomes changed, and the reading left
-one question open.
+every line of the three kernels that the host compiles. They killed 90.3 % of the hard
+kernel's (574 of 636), 86.0 % of the soft kernel's (683 of 794) and 85.7 % of the
+power-aware kernel's (710 of 828): 97.6, 97.3 and 97.1 % of the 588, 702 and 731 not
+marked as equivalent. Every survivor was read on 2026-12-12. Two outcomes changed, and
+the reading left one question open.
 
 Power-aware 78, `>=` in place of `>` in `GetTaskPriority` for periodic tasks, declared
 equivalent as a tie in one total order (2026-12-06, above), was killed:
@@ -2119,3 +2137,36 @@ count left alive: its mutant, `= 1`, marked slot 0, outside the pool of the host
 (`ESCAPEMENT_LIVE_TASKS=4`, slots 4 to 7), which no creation of the pool reads. That
 value was removed, the variable left to `.bss`. A fourth run, the same day, on that code
 and over the same lines, planted 82, and the host test killed each.
+
+### 2026-12-26: the code of release 0.3
+
+The mutants of 04654b8e ran on home on 2026-12-26, 300 task sets a build, every line of
+the four kernels that the host compiles: the table at the top of this page. The code of
+the hard, the soft and the power-aware kernels is 0.2's, but for a comment. As many of
+their mutants survive without being marked as equivalent as on 0.2's candidate: 14, 19
+and 21. The ties of #194, marked as equivalent then, are now killed. On Xh3edf, the 10
+that survive so are those told on 2026-12-19, above. No mark was added.
+
+At first 272 mutants went past the limit of 600 s. The load was suspected; for most it
+was not the cause. The tests of the six then running slept, using no processor. Two were
+run by hand. Each had crashed, and hung in AddressSanitizer's report unless it was told
+not to name the functions, which it asks of `atos`: with
+`ASAN_OPTIONS=detect_leaks=0:symbolize=0` it stopped within a second. The Mac had gone
+to macOS 27.3 on 2026-12-20, then to 27.3.1; whether that is the cause was not tested.
+The late mutants, and those not yet run, were then run so, by `MAKEFLAGS=e`, which has
+make take the variable from the environment, and with `ASAN_SYMBOLIZER_PATH` empty, for
+`tools/differential.py`. The 141 on Xh3edf and the 114 of the hard kernel were all
+killed. Of the power-aware kernel's 17, 15 were killed and two survive, 89 and 91,
+compiler barriers left out: they do not crash, and why they were late is not known.
+
+Four still go past it: soft 521 and 522, power-aware 385 and 386, the same line changed,
+`etcb->NextArrivalTimeLow = currentTime + etcb->PeriodLow;`. 522 and 386 were run by
+hand under DM. The test `wrapevents` does not return: 522 was still running after 4
+minutes, half of them in system calls, and 386 after 50 s. The test's watchdog should
+have ended it after 20 s of user time. It counts that time since #235 (2026-12-22); on
+0.2 it counted the time gone by. On this macOS its timer, `ITIMER_VIRTUAL`, set to 5 s,
+ends a bare loop on time, and has not fired after 21 s of user time in a loop that calls
+`getppid` every 200 turns. That may be what keeps it from ending `wrapevents`; it was
+not shown there. In the campaign the watchdog did end the hard kernel's mutants of the
+same line, 369 and 370; run by hand, `wrapevents` on 370 was not ended after 25 s of
+user time. The four stay out of the scores.
