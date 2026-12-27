@@ -48,9 +48,9 @@ With the GitHub CLI, a file is checked against the provenance GitHub keeps, or a
 the one attached:
 
 ```sh
-gh attestation verify escapement-0.3.0-source.tar.gz --repo beber007/escapement
-gh attestation verify escapement-0.3.0-source.tar.gz --repo beber007/escapement \
-    --bundle escapement-0.3.0.sigstore.json
+gh attestation verify escapement-0.3.1-source.tar.gz --repo beber007/escapement
+gh attestation verify escapement-0.3.1-source.tar.gz --repo beber007/escapement \
+    --bundle escapement-0.3.1.sigstore.json
 sha256sum -c SHA256SUMS
 ```
 

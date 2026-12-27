@@ -36,8 +36,8 @@
 ** of the headers are ZottaOS's. RELEASE rather than VERSION, which names the kernel. */
 #define ESCAPEMENT_RELEASE_MAJOR 0
 #define ESCAPEMENT_RELEASE_MINOR 3
-#define ESCAPEMENT_RELEASE_PATCH 0
-#define ESCAPEMENT_RELEASE       "0.3.0"
+#define ESCAPEMENT_RELEASE_PATCH 1
+#define ESCAPEMENT_RELEASE       "0.3.1"
 
 /* DEBUGGING HELP -------------------------------------------------------------------- */
 /* There are 3 error sources that are not trivial to locate when developing an applica-
