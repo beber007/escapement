@@ -3204,26 +3204,26 @@ static void TestTrace(FILE *in, FILE *out, INT32 duration, INT32 phase)
      fprintf(out, "T %d\n", duration);
 }
 
-/* TestFuzz: The mode fuzz, for a fuzzer guided by coverage (tools/fuzz.sh, #184). Reads
-** up to FUZZ_BYTES bytes from the standard input, whatever they are, and makes of them a
-** task set the build's algorithm schedules, drawn as tools/differential.py draws its own:
-** one to six periodic tasks of period 10 to 600, deadline from half the period to all of
-** it and WCET up to a quarter of the deadline, each instance taking 1 tick to its WCET;
-** up to two event-driven tasks of workload 20 to 400, signalled at least twice the sum of
-** the workloads apart; half the sets started short of the 2^30 wrap, which they cross.
-** Tasks are taken off the end until the set passes the test of its algorithm: the density
-** at most 1 under EDF, the response times within the deadlines under deadline-monotonic
-** scheduling (differential.py's response_times_hold). The set is run for FUZZ_DURATION
-** ticks through TestTrace, as differential.py runs one, then held to what the binary
-** itself can tell: the run reached its end; no instance of a periodic task ended past
-** its deadline, counted from the start of the run (Misses) and from the deadline the
-** kernel gave it (LateEnds), across the wrap too; the checks of the host test on the
-** way, CheckQueues's among them, the counts RunTimedUntil keeps, and those main makes
-** at its end. A failure aborts, which the fuzzer keeps as a crash: an exit on the way is
-** turned into one. The kernel's stop on an overrun is a loop, which it keeps as a hang. The deadlines of event-driven
-** tasks, who runs and when are left to tools/fuzz.py: "fuzz dump" prints the set in
-** TestTrace's lines and its phase instead, which it holds to every check of
-** differential.py. */
+/* FuzzRun: What the mode fuzz does with an input, for a fuzzer guided by coverage
+** (tools/fuzz.sh, #184). Takes up to FUZZ_BYTES bytes, whatever they are, and makes of
+** them a task set the build's algorithm schedules, drawn as tools/differential.py draws
+** its own: one to six periodic tasks of period 10 to 600, deadline from half the period
+** to all of it and WCET up to a quarter of the deadline, each instance taking 1 tick to
+** its WCET; up to two event-driven tasks of workload 20 to 400, signalled at least
+** twice the sum of the workloads apart; half the sets started short of the 2^30 wrap,
+** which they cross. Tasks are taken off the end until the set passes the test of its
+** algorithm: the density at most 1 under EDF, the response times within the deadlines
+** under deadline-monotonic scheduling (differential.py's response_times_hold). The set
+** is run for FUZZ_DURATION ticks through TestTrace, as differential.py runs one, then
+** held to what the binary itself can tell: the run reached its end; no instance of a
+** periodic task ended past its deadline, counted from the start of the run (Misses) and
+** from the deadline the kernel gave it (LateEnds), across the wrap too; the checks of
+** the host test on the way, CheckQueues's among them, the counts RunTimedUntil keeps,
+** and those main makes at its end. A failure aborts, which the fuzzer keeps as a crash:
+** an exit on the way is turned into one. The kernel's stop on an overrun is a loop,
+** which it keeps as a hang. The deadlines of event-driven tasks, who runs and when are
+** left to tools/fuzz.py: "fuzz dump" prints the set in TestTrace's lines and its phase
+** instead, which it holds to every check of differential.py. */
 #define FUZZ_BYTES 512
 #define FUZZ_DURATION 6000
 #define FUZZ_PERIODIC 6
@@ -3247,7 +3247,7 @@ static long FuzzDraw(FuzzInput *f, long n)
 
 typedef struct { long WCET, Period, Deadline, Takes; } FuzzTask;
 
-/* FuzzExit: An exit before TestFuzz ends, a check of the host test that failed, made an
+/* FuzzExit: An exit before FuzzRun ends, a check of the host test that failed, made an
 ** abort, the failure AFL++ sees. */
 static BOOL Fuzzing = FALSE;
 static void FuzzExit(void)
@@ -3288,9 +3288,8 @@ static BOOL FuzzSchedulable(const FuzzTask *t, int n)
   #endif
 }
 
-static void TestFuzz(BOOL dump)
+static void FuzzRun(const unsigned char *bytes, size_t length, BOOL dump)
 {
-  static unsigned char bytes[FUZZ_BYTES];
   FuzzInput f;
   FuzzTask tasks[FUZZ_PERIODIC + FUZZ_EVENTS];
   int periodic, events, n, i;
@@ -3301,7 +3300,7 @@ static void TestFuzz(BOOL dump)
   unsigned misses = 0, lateEnds = 0;
 
   f.At = bytes;
-  f.Left = fread(bytes, 1, sizeof bytes, stdin);
+  f.Left = length < FUZZ_BYTES ? length : FUZZ_BYTES;
   phase = FuzzDraw(&f, 2) ? 0x40000000 - 1 - FuzzDraw(&f, FUZZ_DURATION) : 0;
   periodic = 1 + (int)FuzzDraw(&f, FUZZ_PERIODIC);
   events = (int)FuzzDraw(&f, FUZZ_EVENTS + 1);
@@ -3405,6 +3404,33 @@ static void TestFuzz(BOOL dump)
      }
   }
   Fuzzing = FALSE;
+}
+
+/* LLVMFuzzerTestOneInput: The entry of libFuzzer, whose name and arguments other fuzzers
+** take too: an input run as FuzzRun has it. The kernel's state is in globals nothing
+** resets, so that a process runs one input: a second call aborts, rather than run a
+** kernel the first left behind. A driver that calls it again and again in one process,
+** libFuzzer's or AFL++'s own by default, does not do. */
+int LLVMFuzzerTestOneInput(const unsigned char *data, size_t size);
+int LLVMFuzzerTestOneInput(const unsigned char *data, size_t size)
+{
+  static BOOL called = FALSE;
+  if (called)
+     abort();
+  called = TRUE;
+  FuzzRun(data, size, FALSE);
+  return 0;
+}
+
+/* TestFuzz: The modes fuzz and fuzz dump, on the bytes of the standard input. */
+static void TestFuzz(BOOL dump)
+{
+  static unsigned char bytes[FUZZ_BYTES];
+  size_t length = fread(bytes, 1, sizeof bytes, stdin);
+  if (dump)
+     FuzzRun(bytes, length, TRUE);
+  else
+     (void)LLVMFuzzerTestOneInput(bytes, length);
 }
 
 /* TestEventAgain: The mode eventagain, busyagain for an event-driven task: a task of WCET
