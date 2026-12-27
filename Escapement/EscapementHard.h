@@ -238,8 +238,8 @@ void OSEndTask(void);
    ** deleted once. On the kernel on Xh3edf, a task created as it runs is released by
    ** the time its creation returns, and its block comes back once its instance has
    ** ended and an overrun read for it is counted, an overrun after the deletion not
-   ** counted, but a budget run past then is, which the block waits for too
-   ** (docs/api.md, "On escapement-core's Hazard3").
+   ** counted, nor its cycles until the slot's next arrival, for its budget (#292;
+   ** docs/api.md, "On escapement-core's Hazard3").
    ** Returned value: TRUE, or FALSE for a task not from the pool, one not yet released,
    **   or one whose deletion is already asked for. */
    BOOL OSDeleteTaskLive(void *task);

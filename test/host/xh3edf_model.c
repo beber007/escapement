@@ -225,12 +225,25 @@ BOOL HostXh3edfOverrun(void)
   return FALSE;
 }
 
+/* StartTop: When the task on top came, as the unit has it: a periodic slot's arrival,
+** any other's last or next. A slot whose EDFCFG is cleared under its instance is no
+** longer periodic, and its arrival is the next one, still to come. */
+static UINT32 StartTop(void)
+{
+  UINT32 top = Stack[Depth - 1];
+  return Periodic[top] ? AbsDeadline[top] - RelDeadline[top] : Arrival[top];
+}
+
+/* The unit counts nothing for a task that has not come: neither the wait of an early
+** release nor, once its slot is cleared, the rest of its instance (#292). */
 void HostXh3edfCharge(UINT32 cycles)
 {
   UINT32 top;
   if (HOST_XH3EDF_BUDGET_BITS == 0 || Depth == 0)
      return;
   top = Stack[Depth - 1];
+  if (Before(Now, StartTop()))
+     return;
   Used[top] = cycles > COUNT_MOST - Used[top] ? COUNT_MOST : Used[top] + cycles;
   if (cycles <= Left[top])
      Left[top] -= cycles;
@@ -306,8 +319,7 @@ UINT32 HostXh3edfRead(UINT32 csr)
      case XH3EDF_EDFSTART:
         if (Depth == 0)
            return 0;
-        s = Stack[Depth - 1];
-        return Periodic[s] ? AbsDeadline[s] - RelDeadline[s] : Arrival[s];
+        return StartTop();
      case XH3EDF_EDFBUD:
         return SelOk ? Budget[Sel] : 0;
      case XH3EDF_EDFUSED:

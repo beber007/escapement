@@ -33,6 +33,9 @@
 **                                  and its period, its slot given to another
 **   test_xh3kernel budgetboth      the same build: two budgets run past at once, one of
 **                                  a task of the pool deleted
+**   test_xh3kernel budgetgone      the same build: a task of the pool past its budget
+**                                  once deleted, which nothing counts; and, as
+**                                  budgetgonelong, past its next arrival too
 **   test_xh3kernel user            built with ESCAPEMENT_UMODE too
 **                                  (test_xh3kernel_user): a user task ended by its
 **                                  budget, there and as another task runs; a fault
@@ -162,17 +165,15 @@ static void Segment(INT32 end)
 }
 
 /* Spend: The task running takes the tick from Now, whose cycles the unit counts for it.
-** BudgetsRaised: the ticks that left a budget's overrun set. LeadWait: in the handler's
-** wait for an early release's arrival, whose cycles the unit counts for no task. */
+** BudgetsRaised: the ticks that left a budget's overrun set. */
 static UINT32 BudgetsRaised = 0;
-static BOOL LeadWait = FALSE;
 static void Spend(void)
 {
   if (Current != SegmentTask) {
      Segment(Now);
      SegmentTask = Current;
   }
-  if (Current >= 0 && !LeadWait) {
+  if (Current >= 0) {
      HostXh3edfCharge(XH3EDF_TICK_CYCLES);
      BudgetsRaised += HostXh3edfRead(XH3EDF_EDFOVR) >> 16 != 0;
   }
@@ -257,9 +258,7 @@ static void External(void)
               if (start - HostXh3edfRead(XH3EDF_EDFTIME) - 1 >= ESCAPEMENT_LEAD)
                  break;
               LeadWaited += 1;
-              LeadWait = TRUE;
               Spend();
-              LeadWait = FALSE;
            }
         #endif
         #ifdef ESCAPEMENT_UMODE
@@ -977,8 +976,8 @@ static void BothPoolTask(void *argument)
   }
   else {
      _OSDisableInterrupts();
-     PoolDeleted = OSDeleteTaskLive(BothHandle[0]);
      TakeTicks(3);
+     PoolDeleted = OSDeleteTaskLive(BothHandle[0]);
   }
   OSEndTask();
 }
@@ -1009,6 +1008,49 @@ static void TestBudgetBoth(void)
         BothArguments[1] == &BothPool);
   Check("  the task the hook created kept off the slot left to tell",
         BothHandle[1] != NULL && BothHandle[1] != BothHandle[0]);
+}
+
+/* TestBudgetGone: A task of the pool that deletes itself, then runs past its budget:
+** the unit takes the slot's next arrival for its start, and counts nothing until then
+** (#292). In the mode budgetgonelong, the instance goes past that arrival. */
+static UINT32 BudgetGoneRuns = 0, BudgetGoneCycles = 1;
+static INT32 BudgetGoneTicks;
+static void *BudgetGoneHandle;
+
+static void BudgetGoneTask(void *argument)
+{
+  (void)argument;
+  if (BudgetGoneRuns++ == 0)
+     PoolSet = OSSetBudget(OS_THIS_TASK, 5);
+  else {
+     PoolDeleted = OSDeleteTaskLive(BudgetGoneHandle);
+     TakeTicks(BudgetGoneTicks);
+     BudgetGoneCycles = OSGetTaskCycles(OS_THIS_TASK);
+  }
+  OSEndTask();
+}
+
+static UINT32 BudgetGoneCalls = 0;
+static UINT8 BudgetGoneHook(void *argument)
+{
+  BudgetGoneCalls += argument == &BudgetGoneCalls;
+  return OS_OVERRUN_CONTINUE;
+}
+
+static void TestBudgetGone(INT32 ticks)
+{
+  printf("a task of the pool past its budget once deleted, %d ticks\n\n", (int)ticks);
+  BudgetGoneTicks = ticks;
+  OSSetBudgetHook(BudgetGoneHook);
+  BudgetGoneHandle = OSCreateTaskLive(BudgetGoneTask, 0, 30, 30, &BudgetGoneCalls);
+  Check("  a task of the pool created", BudgetGoneHandle != NULL);
+  Check("  the kernel started", Run(200, NULL));
+  Check("  it set its budget of 5, then deleted itself", PoolSet && PoolDeleted &&
+        BudgetGoneRuns == 2);
+  Check("  its cycles counted from its next arrival on",
+        BudgetGoneCycles == (ticks > 30 ? CYCLES(ticks - 30) : 0));
+  Check("  its budget run past only then, and told", BudgetGoneCalls == (ticks > 35) &&
+        OSGetBudgetOverruns() == BudgetGoneCalls);
 }
 #endif
 
@@ -2425,6 +2467,10 @@ int main(int argc, char *argv[])
         TestBudgetLive();
      else if (argc > 1 && strcmp(argv[1], "budgetboth") == 0)
         TestBudgetBoth();
+     else if (argc > 1 && strcmp(argv[1], "budgetgone") == 0)
+        TestBudgetGone(20);
+     else if (argc > 1 && strcmp(argv[1], "budgetgonelong") == 0)
+        TestBudgetGone(50);
   #endif
   else if (argc > 1 && strcmp(argv[1], "slots") == 0)
      TestSlots();

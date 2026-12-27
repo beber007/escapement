@@ -800,10 +800,11 @@ Where it schedules otherwise than `EscapementHard.c`:
   pool once that instance has ended and an overrun the handler read for the slot is
   counted, which the next `OSCreateTaskLive` reads, not at the next release. Since the
   unit counts an overrun at an arrival, an instance that overruns after the deletion is
-  not counted; one that runs past its budget then still is, and told to the hook, before
-  the slot goes back. Like the signals, the calls are core 0's: under `DEBUG_MODE` a
-  call made on core 1, once its arguments are checked, loops there before it changes
-  anything.
+  not counted. Nor are its cycles, until what would have been the slot's next arrival: a
+  budget run past before then is not told (#292). One run past before the deletion is,
+  before the slot goes back. Like the signals, the calls are core 0's: under
+  `DEBUG_MODE` a call made on core 1, once its arguments are checked, loops there before
+  it changes anything.
 
 ## On the Arduino UNO Q
 
