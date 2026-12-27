@@ -149,8 +149,8 @@ endif
 endif
 
 EXAMPLES = TaskLEDU3 UARTEchoU3 TestTimerEventU3 TaskWrapU3 IPCU3 SoakU3 StackGuardU3 \
-           TestLPTimerU3 SleepU3 SleepFastU3 SleepWrapU3 Stop2EventWrapU3 SoakStop2U3 ClockU3 \
-           SleepU3Flash DVFSU3Flash DVFSU3Short
+           TestLPTimerU3 SleepU3 SleepFastU3 SleepWrapU3 Stop2EventWrapU3 \
+           Stop2MarginU3 SoakStop2U3 ClockU3 SleepU3Flash DVFSU3Flash DVFSU3Short
 
 # The soft kernel adds SoakFirmU3, SoakU3 with an (m,k)-firm task whose optional instances
 # the kernel drops under load (SoakU3.c).
@@ -162,8 +162,8 @@ endif
 # that set a clock of their own (ClockU3, DVFSU3*) or another build of the MSI (SleepFastU3).
 ifeq ($(KERNEL),PA)
    EXAMPLES = TaskLEDU3 UARTEchoU3 TestTimerEventU3 TaskWrapU3 IPCU3 SoakU3 StackGuardU3 \
-              TestLPTimerU3 SleepU3 SleepWrapU3 Stop2EventWrapU3 SoakStop2U3 BenchDVFSU3 \
-              BenchDVFSU3Short
+              TestLPTimerU3 SleepU3 SleepWrapU3 Stop2EventWrapU3 Stop2MarginU3 \
+              SoakStop2U3 BenchDVFSU3 BenchDVFSU3Short
 endif
 
 all: $(EXAMPLES:%=$(B)/%.elf)
@@ -318,6 +318,10 @@ $(B)/Stop2EventWrapU3.o : Stop2EventWrapU3.c
 	$(CC) $(CFLAGS) $(SCALED) $(INCLUDE_ESCAPEMENT) -o $@ $<
 $(B)/Stop2EventWrapU3.elf : $(COMMON) $(B)/Escapement_LPTimer.o $(B)/Escapement_Stop2Wrap.o \
                              $(B)/Escapement_TimerEvent.o $(B)/Stop2EventWrapU3.o
+	$(CC) $(LDFLAGS) -o $@ $^ -T$(LINKERFILE) -lgcc
+# The idle task in Stop 2 with the largest margin (Stop2MarginU3.c).
+$(B)/Stop2MarginU3.elf : $(COMMON) $(B)/Escapement_LPTimer.o $(B)/Escapement_Stop2.o \
+                          $(B)/Escapement_TimerEvent.o $(B)/Stop2MarginU3.o
 	$(CC) $(LDFLAGS) -o $@ $^ -T$(LINKERFILE) -lgcc
 
 # The .d files produced by -MMD list the headers of each object: without them, a change
