@@ -598,6 +598,12 @@ The items done are kept below, under Done.
 
 ### Issues closed
 
+- **A task deleted as it runs no longer held to its budget (#292), 2026-12-27.** The
+  texts said that the kernel on Xh3edf still counted it. The unit counts nothing for a
+  slot disarmed until its next arrival: on escapement-core's simulated SoC, 75 cycles of
+  some 3,000, and the hook not called. `docs/api.md` and `EscapementHard.h` say so now,
+  and the host's model of the unit, which counted them, does as the unit.
+
 - **The early release of the kernel on Xh3edf's periodic tasks (#285), 2026-12-27.**
   Under `make ARCH=riscv KERNEL=XH3EDF LEAD=1`, the unit releases each a tick before its
   arrival, and the handler waits for the arrival once its entry is over: a steadier

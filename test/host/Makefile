@@ -267,13 +267,13 @@ run: $(BUILDS:%=$(BUILD)/test_scheduler_%) $(IPC:%=$(BUILD)/test_ipc_%) \
 	      ./$(BUILD)/test_xh3kernel_live $$m || exit 1; done;; \
 	esac
 	@case " $(XH3) " in *" xh3kernel_budget "*) echo; echo "=== xh3kernel_budget"; \
-	   for m in budgets budgetstop budgetcore budgetlive budgetboth overrun live \
-	            livehook liveovr; do \
+	   for m in budgets budgetstop budgetcore budgetlive budgetboth budgetgone \
+	            budgetgonelong overrun live livehook liveovr; do \
 	      ./$(BUILD)/test_xh3kernel_budget $$m || exit 1; done;; \
 	esac
 	@case " $(XH3) " in *" xh3kernel_user "*) echo; echo "=== xh3kernel_user"; \
 	   for m in user userover userquiet budgets budgetstop budgetcore budgetlive \
-	            budgetboth overrun live; do \
+	            budgetboth budgetgone budgetgonelong overrun live; do \
 	      ./$(BUILD)/test_xh3kernel_user $$m || exit 1; done;; \
 	esac
 	@case " $(XH3) " in *" xh3kernel_lead "*) echo; echo "=== xh3kernel_lead"; \

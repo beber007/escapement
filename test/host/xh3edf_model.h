@@ -78,8 +78,8 @@ int HostXh3edfRequest(void);
 /* Whether the unit raises the core's timer interrupt (mip.MTIP): a bit of EDFOVR set. */
 BOOL HostXh3edfOverrun(void);
 /* The task on top of the stack runs that many cycles, which the unit counts for it: the
-** first past its budget sets EDFOVR[16 + slot], once an instance. The model knows
-** neither the traps nor the wait of an early release, whose cycles the unit does not
+** first past its budget sets EDFOVR[16 + slot], once an instance. None counts before
+** the task's arrival. The model does not know the traps, whose cycles the unit does not
 ** count: a test calls this for the cycles of the task's own code alone. */
 void HostXh3edfCharge(UINT32 cycles);
 

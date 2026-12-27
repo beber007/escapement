@@ -310,8 +310,8 @@ The model holds:
 - the stack of running tasks, the claim (`EDFNEXT`) and the end (`EDFDONE`).
 
 The budgets (`EDFBUD`, `EDFUSED`, `EDFMAX`, `EDFRUN`) count cycles, which the model does
-not see pass: a test says how many the task on top runs (`HostXh3edfCharge`). Which
-cycles the unit counts, the traps' left out, is thus not checked here. Built with
+not see pass: a test says how many the task on top runs (`HostXh3edfCharge`). That the
+unit leaves out the traps' cycles is thus not checked here. Built with
 `HOST_XH3EDF_BUDGET_BITS=0`, the model is a unit without budgets.
 
 It leaves out `EDFPHASE`; the register windows (`MWINDOWS`); the debugger's halt and
@@ -420,6 +420,7 @@ deadline preempts the task before it runs.
 | `budgetcore` | the same build: a budget given from core 1, in a child process: `DEBUG_MODE` stops there, the budget left as it was |
 | `budgetlive` | the same build: a task of the pool that sets its own budget, runs masked past it and past its period, deletes itself and ends; the budget told first, the task its hook creates kept off the slot whose overrun is still to count; the slot then given to a task with no budget nor longest instance |
 | `budgetboth` | the same build: two budgets run past before the handler reads either, one of a task of the pool deleted: each told with its own argument, the task the hook creates kept off the slot left to tell |
+| `budgetgone`, `budgetgonelong` | the same build: a task of the pool that deletes itself, then runs past its budget: no cycle counted and no hook called, as on the unit (#292); in the second mode, the instance goes past its slot's next arrival, from which its cycles count again, and the hook is told |
 | `user` | `test_xh3kernel_user`, built with `ESCAPEMENT_UMODE` too: a user task refused to an event and to the pool; one past its budget ended at the first tick past it, or, its budget told as another task or a device's handler runs, once back to it, whatever the hook answers; a fault recorded and told with its slot, -1 for none. The traps and the memory protection are `UserPico2`'s to check, on escapement-core's SoC |
 | `userover` | the same, the task that runs as the budget is told in user mode too: it goes on to its end |
 | `userquiet` | the user task past its budget without a hook: counted, and ended all the same |
