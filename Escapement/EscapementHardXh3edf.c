@@ -76,6 +76,19 @@
 #endif
 
 
+/* The early release (EDFLEAD, 16 bits): a period no longer than it would have a task
+** released as it ends, and the processor wait for its next arrival at its deadline. */
+#ifdef ESCAPEMENT_LEAD
+   #if ESCAPEMENT_LEAD < 1 || ESCAPEMENT_LEAD > 65535
+      #error "ESCAPEMENT_LEAD is not an early release of this kernel, 1 to 65535 ticks"
+   #endif
+   #define OrWithinLead(periodCycles,periodOffset) \
+           || ((periodCycles) == 0 && (periodOffset) <= ESCAPEMENT_LEAD)
+#else
+   #define OrWithinLead(periodCycles,periodOffset)
+#endif
+
+
 /* CompilerBarrier: Keeps the compiler from moving memory accesses across it, where an
 ** interrupt on this core may come in between and must find them in program order.
 ** _OSMemoryBarrier orders them for the other core too. */
@@ -109,7 +122,8 @@ void *_OSStackBasePointer;
 #define BadTiming(periodCycles,periodOffset,deadline) \
         ((periodCycles) > 1 || (periodOffset) < 0 || (periodOffset) >= 0x40000000 || \
          (deadline) <= 0 || (deadline) >= 0x40000000 || \
-         ((periodCycles) == 0 && (deadline) > (periodOffset)))
+         ((periodCycles) == 0 && (deadline) > (periodOffset)) \
+         OrWithinLead(periodCycles,periodOffset))
 
 
 #ifdef ESCAPEMENT_BUDGET
@@ -707,13 +721,14 @@ static BOOL SlotsMatch(void)
 ** so do an event-driven release it left waiting or kept and a deadline it left to come,
 ** which no write clears either: a first EDFREL would wait for that deadline, up to 2^31
 ** ticks with the time restarted at 0, or a release come with no signal run a task its
-** queue still holds. That, and the rest of the unit, its stack of tasks claimed and
-** EDFLEAD, is taken as its reset leaves it. So are the budgets, and _OSXh3edfOverrun
-** clears the overruns of one left; under ESCAPEMENT_BUDGET the creations have cleared
-** those of the tasks' slots, f may give others, and it counts their overruns and tells
-** them to the hook. Returns FALSE when the unit's slots are not the kernel's, when the
-** core has no windows of registers under ESCAPEMENT_WINDOWS or when the memory runs out
-** for the events' queues; never returns otherwise. */
+** queue still holds. That, and the rest of the unit, its stack of tasks claimed and,
+** without ESCAPEMENT_LEAD, EDFLEAD, is taken as its reset leaves it. So are the
+** budgets, and _OSXh3edfOverrun clears the overruns of one left; under
+** ESCAPEMENT_BUDGET the creations have cleared those of the tasks' slots, f may give
+** others, and it counts their overruns and tells them to the hook. Returns FALSE when
+** the unit's slots are not the kernel's, when the core has no windows of registers
+** under ESCAPEMENT_WINDOWS or when the memory runs out for the events' queues; never
+** returns otherwise. */
 BOOL OSStartMultitasking(void (*f)(void *), void *arg)
 {
   UINT32 slot;
@@ -734,6 +749,9 @@ BOOL OSStartMultitasking(void (*f)(void *), void *arg)
   }
   _OSXh3edfWrite(XH3EDF_EDFTIME, 0);
   _OSXh3edfWrite(XH3EDF_EDFOVR, 0xFFFFFFFFu);
+  #ifdef ESCAPEMENT_LEAD
+     _OSXh3edfWrite(XH3EDF_EDFLEAD, ESCAPEMENT_LEAD);
+  #endif
   /* The event-driven slots' deadlines before f, which may signal an event: EDFREL
   ** releases a slot with the time stopped, its line waiting for the interrupts to be
   ** unmasked. */

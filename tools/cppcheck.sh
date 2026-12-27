@@ -21,9 +21,10 @@
 # LiveTasksPico2, the scheduling cost's build (#231), and the kernel on Xh3edf, make
 # ARCH=riscv KERNEL=XH3EDF's (#207), then with its budgets, BUDGET=1's, and BudgetPico2,
 # with its windows of registers besides, WINDOWS=1's, and WindowsPico2, with its user
-# mode too, UMODE=1's, and UserPico2, and with its pool, KERNEL=XH3EDF LIVE=4's, and
-# LiveTasksPico2. SoakFirmPico2's SOAK_FIRM is read on Arm alone, a defect planted in it
-# found there (2026-12-21). The kernel on Xh3edf is checked with the host test too, on
+# mode too, UMODE=1's, and UserPico2, with its early release, LEAD=1's, and
+# LatencyTickPico2, and with its pool, KERNEL=XH3EDF LIVE=4's, and LiveTasksPico2.
+# SoakFirmPico2's SOAK_FIRM is read on Arm alone, a defect planted in it found there
+# (2026-12-21). The kernel on Xh3edf is checked with the host test too, on
 # its model of the unit.
 #
 # The level is warning, portability and performance: what may be a defect. At the style
@@ -48,7 +49,7 @@ arm() {   # arm LABEL OPTIONS PORT_DIR EXAMPLE_DIR SOURCES...
     # shellcheck disable=SC2086  # the options, one word each
     cppcheck --quiet --error-exitcode=1 --inline-suppr --std=c99 -U__riscv \
         -UESCAPEMENT_VERSION_HARD_XH3EDF -UESCAPEMENT_BUDGET \
-        -UESCAPEMENT_WINDOWS -UESCAPEMENT_UMODE $options \
+        -UESCAPEMENT_WINDOWS -UESCAPEMENT_UMODE -UESCAPEMENT_LEAD $options \
         --enable=warning,portability,performance --platform=arm32-wchar_t4 \
         -I "$example" -I "$port" -I "$M" -I "$K" "$@"
 }
@@ -58,7 +59,7 @@ check() {   # check PORT_DIR EXAMPLE_DIR
     examples=""
     for e in "$example"/*.c; do
         case $e in
-            */BudgetPico2*|*/WindowsPico2*|*/UserPico2*) ;;
+            */BudgetPico2*|*/WindowsPico2*|*/UserPico2*|*/LatencyTickPico2*) ;;
             *) examples="$examples $e" ;;
         esac
     done
@@ -80,7 +81,7 @@ dm() {   # dm PORT_DIR EXAMPLE_DIR KERNELS...: under deadline-monotonic scheduli
         for e in "$example"/*.c; do
             case $e in
                 */BenchAdmission*|*/LiveTasks*|*/BudgetPico2*|*/WindowsPico2*|\
-                */UserPico2*) ;;
+                */UserPico2*|*/LatencyTickPico2*) ;;
                 *) examples="$examples $e" ;;
             esac
         done
@@ -179,6 +180,13 @@ cppcheck --quiet --error-exitcode=1 --inline-suppr --std=c99 -D__riscv \
     --enable=warning,portability,performance \
     --platform=unix32 -I "$P2/Examples/pico2" -I "$P2" -I "$R" -I "$M" -I "$K" \
     "$K/EscapementHardXh3edf.c" "$P2/Examples/pico2/BudgetPico2.c"
+# Its early release (#285), which the kernel alone reads, and the example that times it.
+echo "== $P2, RISC-V, KERNEL=XH3EDF LEAD=1"
+cppcheck --quiet --error-exitcode=1 --inline-suppr --std=c99 -D__riscv \
+    -DESCAPEMENT_VERSION_HARD_XH3EDF -DESCAPEMENT_LEAD=1 \
+    --enable=warning,portability,performance \
+    --platform=unix32 -I "$P2/Examples/pico2" -I "$P2" -I "$R" -I "$M" -I "$K" \
+    "$K/EscapementHardXh3edf.c" "$P2/Examples/pico2/LatencyTickPico2.c"
 # Its budgets, its windows of registers and its user mode (#238), and the examples built
 # for them.
 echo "== $P2, RISC-V, KERNEL=XH3EDF BUDGET=1 WINDOWS=1 UMODE=1"
@@ -210,11 +218,13 @@ cppcheck --quiet --error-exitcode=1 --inline-suppr --std=c99 \
     -I test/host -I "$K" test/host/*.c "$K/EscapementHard.c" \
     "$M/RP2350/Escapement_CoreQueue.c"
 # The kernel on Xh3edf on the model of the unit, with its test (#207), without its pool
-# and with it, as test_xh3kernel_live, with its budgets too, as
-# test_xh3kernel_budget, and with its user mode too, as test_xh3kernel_user.
+# and with it, as test_xh3kernel_live, with its budgets too, as test_xh3kernel_budget,
+# and with its user mode or its early release besides, as test_xh3kernel_user and
+# test_xh3kernel_lead.
 for options in "" -DESCAPEMENT_LIVE_TASKS=4 \
                "-DESCAPEMENT_LIVE_TASKS=4 -DESCAPEMENT_BUDGET" \
-               "-DESCAPEMENT_LIVE_TASKS=4 -DESCAPEMENT_BUDGET -DESCAPEMENT_UMODE"; do
+               "-DESCAPEMENT_LIVE_TASKS=4 -DESCAPEMENT_BUDGET -DESCAPEMENT_UMODE" \
+               "-DESCAPEMENT_LIVE_TASKS=4 -DESCAPEMENT_BUDGET -DESCAPEMENT_LEAD=2"; do
     echo "== host test, the kernel on Xh3edf${options:+ $options}"
     # shellcheck disable=SC2086  # its options, or none
     cppcheck --quiet --error-exitcode=1 --inline-suppr --std=c99 -DHOST_KERNEL_XH3EDF \

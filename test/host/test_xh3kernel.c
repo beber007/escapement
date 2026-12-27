@@ -38,6 +38,13 @@
 **                                  budget, there and as another task runs; a fault
 **   test_xh3kernel userover        the same, the other task of user mode too
 **   test_xh3kernel userquiet       the user task past its budget, without a hook
+**   test_xh3kernel lead            built with ESCAPEMENT_LEAD (test_xh3kernel_lead):
+**                                  periodic tasks released early, each started at its
+**                                  arrival, never before
+**   test_xh3kernel leadshort       the same build: the shortest period taken
+**   test_xh3kernel leaddeleted     the same build: a task of the pool deleted once
+**                                  released, before its claim
+**   test_xh3kernel leadwait        the same, in the handler's wait for its arrival
 **   test_xh3kernel slots           built with a unit of fewer slots or more than the
 **                                  kernel's (test_xh3kernel_few, _more): the start refuses
 **   test_xh3kernel events          event-driven tasks beside periodic ones over 30,000
@@ -155,15 +162,17 @@ static void Segment(INT32 end)
 }
 
 /* Spend: The task running takes the tick from Now, whose cycles the unit counts for it.
-** BudgetsRaised: the ticks that left a budget's overrun set. */
+** BudgetsRaised: the ticks that left a budget's overrun set. LeadWait: in the handler's
+** wait for an early release's arrival, whose cycles the unit counts for no task. */
 static UINT32 BudgetsRaised = 0;
+static BOOL LeadWait = FALSE;
 static void Spend(void)
 {
   if (Current != SegmentTask) {
      Segment(Now);
      SegmentTask = Current;
   }
-  if (Current >= 0) {
+  if (Current >= 0 && !LeadWait) {
      HostXh3edfCharge(XH3EDF_TICK_CYCLES);
      BudgetsRaised += HostXh3edfRead(XH3EDF_EDFOVR) >> 16 != 0;
   }
@@ -215,6 +224,9 @@ static void Catch(void)
 ** MretCycles: what the unit counts for the task interrupted, from the mret to the
 ** interrupt that waits for it, taken there at once; 0 but in the mode budgetboth. */
 static jmp_buf *Frame = NULL;
+#ifdef ESCAPEMENT_LEAD
+   static UINT32 LeadWaited = 0;      /* the ticks spent in the handler's wait */
+#endif
 static UINT32 MretCycles = 0;
 
 static void External(void)
@@ -230,11 +242,26 @@ static void External(void)
         Preemptions += 1;
      Frame = &frame;
      if (setjmp(frame) == 0) {
+        #ifdef ESCAPEMENT_LEAD
+           UINT32 start = HostXh3edfRead(XH3EDF_EDFSTART);
+        #endif
         Current = (int)slot;
         /* Unmasked, the core takes at once a line the claim left raised: a slot of the
         ** same deadline, ties on, preempts the task before its first instruction. */
         HostMasked = 0;
         Interrupts();
+        #ifdef ESCAPEMENT_LEAD
+           /* The wait of the port's handler for the arrival, at most the lead. */
+           for (;;) {
+              Catch();
+              if (start - HostXh3edfRead(XH3EDF_EDFTIME) - 1 >= ESCAPEMENT_LEAD)
+                 break;
+              LeadWaited += 1;
+              LeadWait = TRUE;
+              Spend();
+              LeadWait = FALSE;
+           }
+        #endif
         #ifdef ESCAPEMENT_UMODE
            if (InUser()) {
               ((void (*)(void *))((UINTPTR)_OSXh3edfTasks[slot].Entry & ~(UINTPTR)1))
@@ -1112,6 +1139,131 @@ static void TestUserQuiet(void)
 }
 #endif
 #endif /* ESCAPEMENT_BUDGET */
+
+#ifdef ESCAPEMENT_LEAD
+/* TestLead: Three periodic tasks and an event-driven one that the first signals, each
+** periodic one released ESCAPEMENT_LEAD ticks early. An instance starts at its arrival,
+** never before, a task of an earlier deadline preempts the wait, and the event-driven
+** task waits for nothing. */
+static UINT32 LeadRuns[4], LeadEarly = 0, LeadLate = 0, LeadSignalled = 0;
+static UINT32 LeadEventLate = 0;
+static void *LeadEvent;
+
+static void LeadTask(void *argument)
+{
+  UINT32 i = (UINT32)((UINT32 *)argument - LeadRuns);
+  UINT32 start = HostXh3edfRead(XH3EDF_EDFSTART);
+  if (start != LeadRuns[i] * Tasks[i].Period || (INT32)(Now - start) < 0)
+     LeadEarly += 1;
+  if (i == 0 && Now != (INT32)start)      /* the earliest deadline: at its arrival */
+     LeadLate += 1;
+  LeadRuns[i] += 1;
+  TakeTicks(Tasks[i].Takes);
+  if (i == 0) {
+     LeadSignalled = Now;
+     OSScheduleSuspendedTask(LeadEvent);
+  }
+  OSEndTask();
+}
+
+static void LeadEventTask(void *argument)
+{
+  (void)argument;
+  LeadRuns[3] += 1;
+  if (Now != (INT32)LeadSignalled)
+     LeadEventLate += 1;
+  TakeTicks(1);
+  OSSuspendSynchronousTask();
+}
+
+static void TestLead(void)
+{
+  static const UINT32 period[3] = {40, 70, 201}, deadline[3] = {10, 60, 200};
+  static const INT32 takes[3] = {4, 9, 30};
+  UINT32 i;
+  BOOL created = TRUE;
+  printf("periodic tasks released %d ticks early\n\n", ESCAPEMENT_LEAD);
+  LeaveBudgets();
+  Check("  a period of the lead refused",
+        !OSCreateTask(LeadTask, 0, ESCAPEMENT_LEAD, ESCAPEMENT_LEAD, &LeadRuns[0]) &&
+        OSCreateTaskLive(LeadTask, 0, ESCAPEMENT_LEAD, 1, &LeadRuns[0]) == NULL);
+  for (i = 0; i < 3; i++) {
+     Tasks[i].Period = period[i];
+     Tasks[i].Takes = takes[i];
+     created = created && OSCreateTask(LeadTask, 0, (INT32)period[i],
+                                       (INT32)deadline[i], &LeadRuns[i]);
+  }
+  LeadEvent = OSCreateEventDescriptor();
+  Check("  the tasks created", created && LeadEvent != NULL &&
+        OSCreateSynchronousTask(LeadEventTask, 2, LeadEvent, NULL));
+  Check("  a budget of its own ticks", OSSetBudget(0, takes[0]));
+  Check("  the kernel started", Run(20000, NULL));
+  Check("  the unit given the lead", HostXh3edfRead(XH3EDF_EDFLEAD) == ESCAPEMENT_LEAD);
+  Check("  each released as often as its period calls for", LeadRuns[0] == 500 &&
+        LeadRuns[1] >= 285 && LeadRuns[2] >= 99);
+  Check("  none started before its arrival", LeadEarly == 0);
+  Check("  the earliest deadline started at its arrival", LeadLate == 0);
+  Check("  the handler waited", LeadWaited > 0);
+  Check("  the event-driven task at its signal", LeadRuns[3] == 500 &&
+        LeadEventLate == 0);
+  Check("  the wait in no task's budget", OSGetBudgetOverruns() == 0 &&
+        OSGetMaxCycles(0) == 4 * XH3EDF_TICK_CYCLES);
+  Check("  no overrun", OSGetOverruns() == 0);
+} /* end of TestLead */
+
+
+/* TestLeadShort: The least period taken, one tick more than the lead. */
+static void TestLeadShort(void)
+{
+  Check("  a period a tick longer than the lead taken",
+        OSCreateTask(LeadTask, 0, ESCAPEMENT_LEAD + 1, ESCAPEMENT_LEAD + 1,
+                     &LeadRuns[0]));
+  Check("  and one of 2^30 ticks and more", OSCreateTask(LeadTask, 1, 0, 100, NULL));
+}
+
+
+/* TestLeadLive: A task of the pool deleted by another of an earlier deadline, once
+** ready and not yet claimed, then in its wait. The unit gives as its start, from then
+** on, its next arrival: the handler must not wait for it. */
+static UINT32 GoneRuns = 0, KillerRuns = 0, DeleteAt = 0;
+static INT32 GoneAt[4];
+static void *GoneHandle;
+
+static void Gone(void *argument)
+{
+  (void)argument;
+  if (GoneRuns < 4)
+     GoneAt[GoneRuns] = Now;
+  GoneRuns += 1;
+  TakeTicks(1);
+  OSEndTask();
+}
+
+static void Killer(void *argument)
+{
+  (void)argument;
+  TakeTicks(3);
+  if (KillerRuns++ == DeleteAt)
+     Check("  the task deleted", OSDeleteTaskLive(GoneHandle));
+  OSEndTask();
+}
+
+static void TestLeadLive(UINT32 at)
+{
+  printf("a task deleted %s\n\n", at == 0 ? "once released, before its claim" :
+         "while the handler waits for its arrival");
+  LeaveBudgets();
+  DeleteAt = at;
+  GoneHandle = OSCreateTaskLive(Gone, 0, 60, 60, NULL);
+  Check("  the tasks created", GoneHandle != NULL &&
+        OSCreateTask(Killer, 0, 60 + ESCAPEMENT_LEAD - 1, 10, NULL));
+  Check("  the kernel started", Run(200, NULL));
+  Check("  its last instance ran", GoneRuns == at + 1);
+  Check("  as soon as the task that deleted it ended",
+        GoneAt[at] == (at == 0 ? 3 : 60 + ESCAPEMENT_LEAD - 1 + 3));
+} /* end of TestLeadLive */
+#endif /* ESCAPEMENT_LEAD */
+
 
 /* TestSlots: Built with a unit whose slots are not the kernel's. */
 static void TestSlots(void)
@@ -2257,6 +2409,16 @@ int main(int argc, char *argv[])
         TestUser(TRUE);
      else if (argc > 1 && strcmp(argv[1], "userquiet") == 0)
         TestUserQuiet();
+  #endif
+  #ifdef ESCAPEMENT_LEAD
+     else if (argc > 1 && strcmp(argv[1], "lead") == 0)
+        TestLead();
+     else if (argc > 1 && strcmp(argv[1], "leadshort") == 0)
+        TestLeadShort();
+     else if (argc > 1 && strcmp(argv[1], "leaddeleted") == 0)
+        TestLeadLive(0);
+     else if (argc > 1 && strcmp(argv[1], "leadwait") == 0)
+        TestLeadLive(1);
   #endif
   #if defined(ESCAPEMENT_BUDGET) && defined(ESCAPEMENT_LIVE_TASKS)
      else if (argc > 1 && strcmp(argv[1], "budgetlive") == 0)

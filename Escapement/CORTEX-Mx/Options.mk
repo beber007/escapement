@@ -17,9 +17,9 @@
 # are the Makefiles' own checks of the options they take, such as LIVE's (#91). An
 # option given empty is not set, as ifdef has it. A name outside ALL_OPTIONS, such as a
 # misspelt one, is not checked.
-ALL_OPTIONS = ARCH BUDGET DEEP DVFS_PHASE_S FAST FLASH KERNEL LIVE MHZ NOHSE PHASES \
-              PHASE_PERIODS POWER RUN RUN_VSEL SCHEDULER SLEEP_GATE SLEEP_SPEED SMPS \
-              TRACE UMODE UNDERVOLT WAKE WCET WINDOWS
+ALL_OPTIONS = ARCH BUDGET DEEP DVFS_PHASE_S FAST FLASH KERNEL LEAD LIVE MHZ NOHSE \
+              PHASES PHASE_PERIODS POWER RUN RUN_VSEL SCHEDULER SLEEP_GATE SLEEP_SPEED \
+              SMPS TRACE UMODE UNDERVOLT WAKE WCET WINDOWS
 comma := ,
 
 NOT_TAKEN = $(filter-out $(OPTIONS),$(ALL_OPTIONS))
@@ -52,11 +52,13 @@ NEEDS = $(if $(CLEAN_ALONE),,$(if $($(1)),$(if $(strip $(2)),, \
 # RUN and WAKE, times on the STM32s, are counts too (#272, #274), and MOST_ gives the
 # largest taken. OSSetStop2Wake brought WAKE from 5000 on (OS_STOP2_MIN_US) back to
 # 4,999 us without a word. DVFS_PHASE_S from 131072 on overflowed in LPTIM1's ticks, and
-# PHASES from 2148 on, in microseconds, an int. The other bounds are chosen, short of
-# where the images fail: 90,000 us of RUN in the period of 100,000, and 100,000 s of a
-# phase for DVFS_PHASE_S and PHASE_PERIODS, over a day.
-COUNTS = DVFS_PHASE_S PHASE_PERIODS PHASES WAKE $(filter-out $(SWITCHES),RUN)
+# PHASES from 2148 on, in microseconds, an int. LEAD's is that of the unit's register,
+# 16 bits. The other bounds are chosen, short of where the images fail: 90,000 us of RUN
+# in the period of 100,000, and 100,000 s of a phase for DVFS_PHASE_S and PHASE_PERIODS,
+# over a day.
+COUNTS = DVFS_PHASE_S LEAD PHASE_PERIODS PHASES WAKE $(filter-out $(SWITCHES),RUN)
 MOST_DVFS_PHASE_S = 100000
+MOST_LEAD = 65535
 MOST_PHASE_PERIODS = 1000000
 MOST_PHASES = 2147
 MOST_RUN = 90000

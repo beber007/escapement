@@ -130,6 +130,9 @@
 #ifdef ESCAPEMENT_WINDOWS
    #error "ESCAPEMENT_WINDOWS is not an option of this kernel"
 #endif
+#ifdef ESCAPEMENT_LEAD
+   #error "ESCAPEMENT_LEAD is not an option of this kernel"
+#endif
 #ifdef ESCAPEMENT_UMODE
    #error "ESCAPEMENT_UMODE is not an option of this kernel"
 #endif

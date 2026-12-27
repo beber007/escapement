@@ -284,6 +284,10 @@ UINT32 OSGetTaskOverruns(void);
 #if defined(ESCAPEMENT_WINDOWS) && !defined(ESCAPEMENT_VERSION_HARD_XH3EDF)
    #error "ESCAPEMENT_WINDOWS is not an option of this kernel"
 #endif
+/* So is the early release of its periodic tasks. */
+#if defined(ESCAPEMENT_LEAD) && !defined(ESCAPEMENT_VERSION_HARD_XH3EDF)
+   #error "ESCAPEMENT_LEAD is not an option of this kernel"
+#endif
 
 /* BUDGETS -------------------------------------------------------------------------- */
 /* Built with ESCAPEMENT_BUDGET (make ARCH=riscv KERNEL=XH3EDF BUDGET=1), the kernel on

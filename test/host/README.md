@@ -423,6 +423,9 @@ deadline preempts the task before it runs.
 | `user` | `test_xh3kernel_user`, built with `ESCAPEMENT_UMODE` too: a user task refused to an event and to the pool; one past its budget ended at the first tick past it, or, its budget told as another task or a device's handler runs, once back to it, whatever the hook answers; a fault recorded and told with its slot, -1 for none. The traps and the memory protection are `UserPico2`'s to check, on escapement-core's SoC |
 | `userover` | the same, the task that runs as the budget is told in user mode too: it goes on to its end |
 | `userquiet` | the user task past its budget without a hook: counted, and ended all the same |
+| `lead` | `test_xh3kernel_lead`, built with the budgets and `ESCAPEMENT_LEAD` at 2: a period of the lead refused; three periodic tasks and an event-driven one over 20,000 ticks: none starts before its arrival, that of the earliest deadline starts at it, the event-driven one at its signal, no overrun, the wait in no task's budget. The test's handler waits as the port's does: that of the port is `LatencyTickPico2`'s to check, on escapement-core's SoC |
+| `leadshort` | the same build: a period a tick longer than the lead taken, and one of 2^30 ticks |
+| `leaddeleted`, `leadwait` | the same build: a task of the pool deleted once released, before its claim, and in the handler's wait: its last instance runs as soon as the task that deleted it ends, and does not wait for the next arrival, which `EDFSTART` gives from then on |
 | `slots` | `test_xh3kernel_few` and `_more`, the unit given 4 slots under a kernel of 8, and 8 under one of 4: the start refuses, and runs no task |
 | `events` | event-driven tasks beside periodic ones over 30,000 ticks: one woken by a periodic task, one by the start's `f` then by itself, two that share an event, one by a slot buffer filling up; each deadline the server's, the later of the release and the last deadline given, plus the workload |
 | `signals` | a few signals at chosen instants, from `f`, from a task and from an interrupt: each release and its deadline as the unit holds them (`EDFCFG`, `EDFABS`, `EDFSTART`); a signal no task waits for kept once in its event's queue, the next lost; the task that suspends on it releases itself, once; two tasks on one event in turn; what `f` may still create |
@@ -455,17 +458,18 @@ unit before `f` and clearing the overruns, 93: 92 killed, and one declared equiv
 unit's, a write the unit and the model ignore. The start clears the overruns an image
 before left, which `test_xh3kernel start` leaves set. It takes the rest of the unit as
 its reset leaves it: an instance that image released and did not end, the stack of tasks
-claimed, `EDFLEAD`: no test leaves those set. As for the budgets, `test_xh3kernel
-budget` leaves one, whose overrun the handler clears (#217), and `budgets` and
-`budgetlive`, built with `ESCAPEMENT_BUDGET`, leave one and a longest instance in each
-slot, which the creations clear. On 2026-12-19, with the event-driven tasks, the queues
-and the buffers, 382: 344 killed, and 28 declared equivalent, the loop above and 27 of
-the code copied from `EscapementHard.c`, each on the hard kernel's reason where it holds
-on this build: its compiler barriers read again in the objects built for the Hazard3.
-The other 10 survive on the hard kernel too, none declared there: four memory barriers
-of the buffers' readers, which `tools/check_order_mutants.sh` catches on the Hazard3
-build, two entries of the 3-slot buffer's table, which the models and the litmus tests
-catch, and four `des->Done = TRUE` of the queue's helpers, which `test/model/fifo.py`
-explores (`docs/method.md`, "2026-12-19: the kernel on Xh3edf"). On 2026-12-20, the 82
-mutants of the lines that the pool of tasks created as it runs changed were each killed
-(`docs/method.md`, "2026-12-20: the kernel on Xh3edf, its pool").
+claimed, `EDFLEAD` without `ESCAPEMENT_LEAD`: no test leaves those set. As for the
+budgets, `test_xh3kernel budget` leaves one, whose overrun the handler clears (#217),
+and `budgets` and `budgetlive`, built with `ESCAPEMENT_BUDGET`, leave one and a longest
+instance in each slot, which the creations clear. On 2026-12-19, with the event-driven
+tasks, the queues and the buffers, 382: 344 killed, and 28 declared equivalent, the loop
+above and 27 of the code copied from `EscapementHard.c`, each on the hard kernel's
+reason where it holds on this build: its compiler barriers read again in the objects
+built for the Hazard3. The other 10 survive on the hard kernel too, none declared there:
+four memory barriers of the buffers' readers, which `tools/check_order_mutants.sh`
+catches on the Hazard3 build, two entries of the 3-slot buffer's table, which the models
+and the litmus tests catch, and four `des->Done = TRUE` of the queue's helpers, which
+`test/model/fifo.py` explores (`docs/method.md`, "2026-12-19: the kernel on Xh3edf"). On
+2026-12-20, the 82 mutants of the lines that the pool of tasks created as it runs
+changed were each killed (`docs/method.md`, "2026-12-20: the kernel on Xh3edf, its
+pool").
