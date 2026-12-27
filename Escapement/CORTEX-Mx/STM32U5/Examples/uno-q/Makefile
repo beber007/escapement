@@ -129,7 +129,7 @@ endif
 endif
 
 EXAMPLES = TaskLEDU5 UARTEchoU5 TestTimerEventU5 TaskWrapU5 IPCU5 SoakU5 TestLPTimerU5 SleepU5 \
-           SleepWrapU5 Stop2EventWrapU5 SleepNoHSEU5 StackGuardU5
+           SleepWrapU5 Stop2EventWrapU5 Stop2MarginU5 SleepNoHSEU5 StackGuardU5
 
 # The soft kernel adds SoakFirmU5, SoakU5 with an (m,k)-firm task whose optional instances
 # the kernel drops under load (SoakU5.c).
@@ -233,6 +233,11 @@ build/Stop2EventWrapU5.o : Stop2EventWrapU5.c
 	$(CC) $(CFLAGS) $(SCALED) $(INCLUDE_ESCAPEMENT) -o $@ $<
 build/Stop2EventWrapU5.elf : $(COMMON) build/Escapement_LPTimer.o build/Escapement_Stop2Wrap.o \
                              build/Escapement_TimerEvent.o build/Stop2EventWrapU5.o
+	$(CC) $(LDFLAGS) -o $@ $^ -T$(LINKERFILE) -lgcc
+# The idle task in Stop 2 with the largest margin (Stop2MarginU5.c).
+build/Stop2MarginU5.elf : $(COMMON) build/Escapement_LPTimer.o \
+                          build/Escapement_Stop2.o build/Escapement_TimerEvent.o \
+                          build/Stop2MarginU5.o
 	$(CC) $(LDFLAGS) -o $@ $^ -T$(LINKERFILE) -lgcc
 build/SoakU5.elf : $(COMMON) build/Escapement_TimerEvent.o build/Escapement_UARTLink.o \
                    build/SoakU5.o

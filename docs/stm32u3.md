@@ -79,7 +79,8 @@ The examples are those of the U5:
 
 - `TaskLEDU3`, `UARTEchoU3`, `TestTimerEventU3`, `TaskWrapU3`, `IPCU3`, `StackGuardU3`
   and `SoakU3`;
-- with Stop 2, `TestLPTimerU3`, `SleepU3`, `SleepWrapU3` and `Stop2EventWrapU3`.
+- with Stop 2, `TestLPTimerU3`, `SleepU3`, `SleepWrapU3`, `Stop2EventWrapU3` and
+  `Stop2MarginU3`.
 
 Two more serve the Renode suite. `SleepFastU3` is `SleepU3` built with `FAST=1`, and
 `SoakStop2U3` is `SoakU3` with the idle task of Stop 2 installed. `ClockU3` times the
@@ -108,7 +109,8 @@ Left out for now:
 2") at the addresses of this chip. The idle task arms LPTIM1 3 ms short of the next
 event of the kernel when three conditions hold:
 
-- the event is 5 ms off or more;
+- the event is 5 ms off or more, and 245 µs past the margin when `OSSetStop2Wake` made
+  it larger;
 - no UART sends;
 - USART1 does not receive.
 
@@ -319,6 +321,10 @@ count at 96 MHz exactly, not at the 96.010 MHz of the lock.
 - whether the crystal starts at the chosen drive;
 - the frequency the MSI actually reaches;
 - the current the chip draws, in Stop 2 or out of it.
+
+On 2026-12-27, a test of the largest margin of the wake-up was added: the chip does not
+sleep past an event (`Stop2MarginU3`, #283; `stm32u5.md`, "The NUCLEO's MCU measured
+with a PPK2").
 
 ## Where the plan was corrected by the manual
 
