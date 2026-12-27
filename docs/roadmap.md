@@ -568,6 +568,17 @@ bytes: the thirteenth alone runs its 8 hours, on the UNO Q's Pico 2, home's stil
 failing (#179). And the kernel on Xh3edf stays experimental, held to no endurance: the
 ULX3S that ran it is driven by hand, and is not on the bench.
 
+**0.3.0 — published on 2026-12-27.** The tag `v0.3.0` on d4921dc5: the candidate
+`v0.3.0-rc1` (673a89a6) and `SECURITY.md` supporting 0.3 in place of 0.2. The thirteenth
+image ran its 8 hours on the candidate without an error.
+
+**0.3.1 — published on 2026-12-27.** The tag `v0.3.1` on ffbb1d4e, the commit of its
+candidate `v0.3.1-rc1`: the fix of #283 and `SECURITY.md`'s corrections on how a release
+is verified, both from `main` (PR #295). Of the 43 images of the release, 32 are byte
+for byte 0.3.0's (`objcopy -O binary`); the eleven others are the `Sleep*`, which sleep
+in Stop 2. The user decided that day that it goes out without a new endurance run: no
+kernel is touched, and the thirteen images are 0.3.0's.
+
 ## Open work
 
 Since 2026-10-12, the open work is in the repository's issues, in order on its project
