@@ -5,7 +5,7 @@ The reviews of this repository follow the plugin
 `.claude/settings.json` pins by its commit: how many runs of `/code-review`, how each
 finding is checked and tagged, when the reviews stop. `CLAUDE.md` brings this file in,
 so that `/code-review` reads it. The first four sections are for each review. The last
-three are for the plugin.
+four are for the plugin.
 
 ## What Important means here
 
@@ -92,3 +92,8 @@ A review runs no tool that reaches the bench: a run of endurance may hold its pr
 - Every check of `CLAUDE.md`, "Before a commit", and `sh tools/check_options.sh`. For
   a change meant to leave an image alone, that list includes the comparison of its
   images with those of `main`.
+
+## Other reviewers
+
+- `mistral`: `python3 ~/atelier/outils/relire.py --commits RANGE`. It is on the
+  maintainer's machines only: elsewhere, go on without it.
