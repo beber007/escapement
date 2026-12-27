@@ -74,6 +74,7 @@ make ARCH=riscv KERNEL=XH3EDF           # the kernel on escapement-core's Xh3edf
 make ARCH=riscv KERNEL=XH3EDF LIVE=4    # its pool of live tasks: LiveTasksPico2 alone
 make ARCH=riscv KERNEL=XH3EDF BUDGET=1  # its budgets of cycles, and BudgetPico2
 make ARCH=riscv KERNEL=XH3EDF WINDOWS=1 # its windows of registers, and WindowsPico2
+make ARCH=riscv KERNEL=XH3EDF LEAD=1    # its periodic tasks released a tick early
 make ARCH=riscv KERNEL=XH3EDF BUDGET=1 UMODE=1   # its tasks in user mode, and UserPico2
 make ARCH=riscv RISCV_CROSS_COMPILE=riscv64-unknown-elf-   # Ubuntu's toolchain
 ```
@@ -97,18 +98,19 @@ has no such unit: its images run on escapement-core's SoC, not on the Pico 2. Th
 is experimental: while no ULX3S, the FPGA board that carries that SoC, is on the bench,
 a release does not hold it to the 8 hours of endurance, and ships none of its images
 (`CLAUDE.md`, "Before a release", item 3). This kernel takes only EDF, and builds the
-fourteen examples the hard kernel builds there, `BudgetPico2` with `BUDGET=1`,
-`WindowsPico2` with `WINDOWS=1` and `UserPico2` with `BUDGET=1 UMODE=1`. With `LIVE=4`
-it builds `LiveTasksPico2` alone, and refuses another image even named: the pool takes
-four of the unit's eight slots, and `SoakPico2`, whose eight tasks fill them, does not
-check its creations. It takes `LIVE` from the command line only: from the environment, a
-`LIVE=4` left there would build that image alone without a word.
+fourteen examples the hard kernel builds there, `LatencyTickPico2` besides,
+`BudgetPico2` with `BUDGET=1`, `WindowsPico2` with `WINDOWS=1` and `UserPico2` with
+`BUDGET=1 UMODE=1`. With `LIVE=4` it builds `LiveTasksPico2` alone, and refuses another
+image even named: the pool takes four of the unit's eight slots, and `SoakPico2`, whose
+eight tasks fill them, does not check its creations. It takes `LIVE` from the command
+line only: from the environment, a `LIVE=4` left there would build that image alone
+without a word.
 
 The CI builds the four variants of the hard and soft kernels under EDF and DM, `LIVE=4`,
 `KERNEL=XH3EDF` and `KERNEL=XH3EDF LIVE=4`, these two with `BUDGET=1`, with `WINDOWS=1`,
-with both, and with `BUDGET=1 UMODE=1` without `WINDOWS=1` and with it, with Ubuntu's
-GCC 14.2, and checks that a rebuild gives the same bytes (job `riscv`). Homebrew
-publishes no `riscv64-elf-gcc` for Linux.
+with both, and with `BUDGET=1 UMODE=1` without `WINDOWS=1` and with it, and four with
+`LEAD=1`, with Ubuntu's GCC 14.2, and checks that a rebuild gives the same bytes (job
+`riscv`). Homebrew publishes no `riscv64-elf-gcc` for Linux.
 
 ## On the board
 
@@ -181,8 +183,8 @@ each RISC-V instruction into the Arm one it already reads. `fence rw,rw` is the 
 A call is an `auipc` and a `jalr`. A variable is named by its relocations. The CI runs
 it on the four variants of the hard and soft kernels under EDF and DM, `LIVE=4`,
 `KERNEL=XH3EDF` and `KERNEL=XH3EDF LIVE=4`, these two with `BUDGET=1`, with
-`WINDOWS=1`, with both, and with `BUDGET=1 UMODE=1` without `WINDOWS=1` and with it,
-built with GCC 14.2.
+`WINDOWS=1`, with both, and with `BUDGET=1 UMODE=1` without `WINDOWS=1` and with it, and
+four with `LEAD=1`, built with GCC 14.2.
 `tools/check_order_mutants.sh` with `ARCH=riscv` removes each barrier in turn. It also
 moves or removes the stores of a task that the timer interrupt relies on. On 2026-11-07,
 with GCC 16.2, the check caught the 9 barriers of the slot buffers, the 7 of the queue,
@@ -302,6 +304,25 @@ level, `Deepest` stayed at 0. `BudgetPico2`, built with `BUDGET=1 WINDOWS=1`, pa
 same day without those 16 cycles allowed: the count of a task holds 45 cycles besides
 its own, or 39 when it starts at the end of another.
 
+With the periodic tasks released a tick early, `LEAD=1` (`api.md`), `LatencyTickPico2`
+counted there on 2026-12-27, from the tick of the arrival to the task, over 18
+instances, none before its arrival:
+
+| `LatencyTickPico2` | Without | `LEAD=1` |
+|---|---|---|
+| `KERNEL=XH3EDF` | 68.5 cycles, 68 to 69 | 10.3, 10 to 11 |
+| `WINDOWS=1` | 38.0 | 9.1, 9 to 10 |
+| `BUDGET=1 UMODE=1` | 79.0 | 13.0 |
+| `BUDGET=1 UMODE=1 WINDOWS=1` | 49.0 | 14.0 |
+
+Its period was cut from 1,000 ticks to 100, for the length of the simulation.
+`UserPico2` and `WindowsPico2` passed with `LEAD=1` too. The first instance of
+`BudgetPico2`'s task 1, at 0, cannot be released early and counts the whole handler, 60
+cycles besides its own, where the 39 others count 33 or 34: `tools/check_budget.py`
+passes it with `--chained 20`. With `UMODE=1` the first counts 66, the others 39 or 40,
+and the tool, whose limit is 60, fails; with the windows too, 55, then 37 or 38, it
+passes.
+
 With the tasks in user mode, `BUDGET=1 UMODE=1` (`api.md`), `UserPico2` found no error
 there on 2026-12-24, without the windows and with them, in runs of 320,000 cycles: 14
 faults ended the instances they came in and nothing else, a 15th started the idle code
@@ -385,6 +406,17 @@ again", has the whole of it:
 
 `SoakPico2` was not judged there, for the watchdog told above: the kernel has had no
 endurance run on a board longer than those.
+
+The early release ran there on 2026-12-27, on a bitstream of escapement-core 0.2.0.
+`LatencyTickPico2`, at its period of 1,000 ticks, gave the figures of the simulation
+over some 1,250 instances a build, none before its arrival: 68.5 cycles without the
+option and 10.3 with it, 38.0 and 9.0 with `WINDOWS=1`, 79.0 and 13.0 with `BUDGET=1
+UMODE=1`, 49.0 and 14.0 with the windows too. `BudgetPico2`'s task 1 counted besides its
+own cycles 33 to 60 with `LEAD=1`, 37 to 55 with `UMODE=1 WINDOWS=1` too, and 39 to 66
+with `UMODE=1` alone, where the tool passes it with its limit raised to 66. `UserPico2`
+and `WindowsPico2` passed. `LiveTasksPico2` ran 20 s with `LEAD=1`, with the windows and
+without, 784 tasks created and 782 deleted each time: no instance late, early or due
+after its task's deletion.
 
 #217, merged on 2026-12-22, changed `_OSXh3edfOverrun`, which now clears the high half
 of `EDFOVR` too: every image of `KERNEL=XH3EDF` differs from those of the runs on the

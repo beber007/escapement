@@ -613,6 +613,8 @@ release does not hold it to the 8 hours of endurance, and ships none of its imag
   below.
 - The core's windows of registers, `make ARCH=riscv KERNEL=XH3EDF WINDOWS=1`
   (`ESCAPEMENT_WINDOWS`), below.
+- The early release of the periodic tasks, `make ARCH=riscv KERNEL=XH3EDF LEAD=1`
+  (`ESCAPEMENT_LEAD`), below.
 - Tasks in user mode, `make ARCH=riscv KERNEL=XH3EDF BUDGET=1 UMODE=1`
   (`ESCAPEMENT_UMODE`), below.
 - EDF only. Deadline-monotonic scheduling, the execution times and the trace stop its
@@ -675,6 +677,27 @@ another takes 16 bytes of stack for it rather than 144, 32 with `UMODE=1`. What 
 - `OSStartMultitasking` returns `FALSE` on a core without windows. Core 1, whose faults
   go through the same handlers, turns its own on as `OSLaunchCore1` starts it, and stops
   there if it has none. A core built with fewer than 16 is not told apart.
+
+**Early release.** Under `LEAD=1`, the unit releases a periodic task one tick before its
+arrival. The handler starts then, claims the task, and waits for the arrival with the
+interrupts on: the task starts on its tick, the cost of its entry already paid. `LEAD`
+takes from 1 to 65535 ticks; one is enough where the entry is shorter than a tick. The
+work does not shrink, the start is steadier. What to know:
+
+- The processor waits, up to `LEAD` ticks a release, 8 us each on escapement-core's SoC.
+  A task of a later deadline loses them: count them in the execution time of each
+  periodic task.
+- A task of an earlier deadline, or a device's handler, preempts the wait. If it lasts
+  past the arrival, the task starts late, as it would without the option.
+- The deadline and the overruns still count from the arrival, and the wait is not in the
+  task's budget.
+- `OSCreateTask` and `OSCreateTaskLive` refuse a period of `LEAD` ticks or less: the
+  task would be released again as it ends, and hold the processor until its next
+  arrival.
+- A task of the pool deleted up to `LEAD` ticks before an arrival may still run that
+  instance. An instance released when its task is deleted may start up to `LEAD` ticks
+  before its arrival.
+- The event-driven tasks do not wait: their releases have no arrival known in advance.
 
 **User mode.** Under `BUDGET=1 UMODE=1` (`ESCAPEMENT_UMODE`), a task can run in the
 core's user mode, where the core's memory protection lets it write one region alone,

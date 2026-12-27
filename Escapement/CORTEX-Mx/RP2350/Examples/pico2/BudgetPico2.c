@@ -16,7 +16,8 @@
 ** - task 1, of period 70, is preempted by none: its count must be the cycles from its
 **   first instruction to its last, and the handler's few before it, 16 fewer when it
 **   starts at the end of another task, the registers pushed already (--chained 16);
-**   with WINDOWS=1, which pushes 4 alone, 6 fewer;
+**   with WINDOWS=1, which pushes 4 alone, 6 fewer; with LEAD=1, 27 fewer once
+**   released early, as all are but the first (--chained 20; docs/riscv.md);
 ** - task 2, of period 1000 and budget 100 ticks, runs 250 at its third instance. Its
 **   fourth sets the budget to 20 as it runs 50: only the fifth, of 50 too, goes past,
 **   and sets it back to 100;
@@ -32,7 +33,7 @@
 #define HOOKS 4
 #define SLOT(n) ((void *)(UINTPTR)(n))   /* the argument of the task of slot n */
 
-/* The tick in 31:16, and in 7:0 the early release, which this kernel does not use. */
+/* The tick in 31:16, and in 7:0 the early release (ESCAPEMENT_LEAD), 255 at most. */
 volatile UINT32 CheckConfig;
 volatile UINT32 Used0[N0], Preempted0[N0], Instances0;
 volatile UINT32 Used1[N1], Elapsed1[N1], Instances1;
@@ -56,6 +57,9 @@ int main(void)
 {
   OSInitializeSystemClocks();
   CheckConfig = (UINT32)XH3EDF_TICK_CYCLES << 16;   /* or the link drops it, unread */
+  #ifdef ESCAPEMENT_LEAD
+     CheckConfig |= ESCAPEMENT_LEAD < 255 ? ESCAPEMENT_LEAD : 255;
+  #endif
   Event = OSCreateEventDescriptor();
   OSCreateTask(Task0,0,2000,2000,SLOT(0));
   OSCreateTask(Task1,0,70,70,SLOT(1));

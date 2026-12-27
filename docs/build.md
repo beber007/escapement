@@ -92,6 +92,7 @@ are chosen on the command line (`architecture.md`):
 | `MHZ=` | `nucleo-u575`, `uno-q`, `nucleo-u385` | another system clock (80, 40 or 16 MHz on the first two rather than 160, 48, 24 or 12 on the U385 rather than 96), not with `KERNEL=PA` |
 | `BUDGET=1` | `pico2`, with `ARCH=riscv KERNEL=XH3EDF` | the budgets of cycles of the kernel on Xh3edf, and, without `LIVE=4`, `BudgetPico2`, which checks them (`api.md`, "On escapement-core's Hazard3") |
 | `WINDOWS=1` | `pico2`, with `ARCH=riscv KERNEL=XH3EDF` | the registers of what an interrupt stops kept in the core's windows rather than on the stack, and, without `LIVE=4`, `WindowsPico2`, which checks them (`api.md`, "On escapement-core's Hazard3") |
+| `LEAD=1` | `pico2`, with `ARCH=riscv KERNEL=XH3EDF` | the periodic tasks released that many ticks early, 1 to 65535, for a steadier start; an example's task whose period is no longer is refused, which most examples do not check (`api.md`, "On escapement-core's Hazard3") |
 | `UMODE=1` | `pico2`, with `ARCH=riscv KERNEL=XH3EDF BUDGET=1` | tasks in the core's user mode, and, without `LIVE=4`, `UserPico2`, which checks them (`api.md`, "On escapement-core's Hazard3") |
 | `FLASH=1` | all but `uno-q`, not with `ARCH=riscv` | the images linked into the flash, in `build-flash/` |
 | `TRACE=1` | `pico`, `pico2`, `uno-q`, `nucleo-u385`, not with `ARCH=riscv` | a scheduling trace in RAM; the CI builds it for the Pico alone, `TestTimerEventPico` under the three kernels |
@@ -102,8 +103,8 @@ are chosen on the command line (`architecture.md`):
 On the command line, a `SCHEDULER` or a `POWER` given by another name is refused (#92).
 A switch, an option given as `=1` above, is refused with any other value (#255). So is an
 option given without the one it depends on, such as `UNDERVOLT=1` without `KERNEL=PA`
-(#257), and a `PHASES`, `RUN`, `WAKE`, `DVFS_PHASE_S` or `PHASE_PERIODS` past the
-largest that `Options.mk` gives (#272).
+(#257), and a `PHASES`, `RUN`, `WAKE`, `DVFS_PHASE_S`, `PHASE_PERIODS` or `LEAD` past
+the largest that `Options.mk` gives (#272).
 Each Makefile lists all it takes in `OPTIONS` and comments the others, for the bench
 alone (`NOHSE`, `WAKE`, `RUN`, `DEEP` and more). The Pico's and the Pico 2's take
 `SLEEP_GATE`, for the bench too; the CI builds it for the Pico 2 alone, to run

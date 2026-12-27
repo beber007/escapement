@@ -26,7 +26,9 @@
 ** and a deleted slot goes back to the pool once its last instance has ended and its
 ** overrun, if any, is counted, which the next creation reads, not at its next release
 ** (docs/api.md, "On escapement-core's Hazard3"); neither tool above runs that image,
-** escapement-core's soc_sim does, with --no-stop (docs/riscv.md).
+** escapement-core's soc_sim does, with --no-stop (docs/riscv.md). With LEAD=1 besides,
+** a worker deleted in the tick before an arrival may run that instance, early: Late and
+** Ghosts may then count it.
 ** Platform version: RP2350 (Raspberry Pi Pico 2).
 */
 

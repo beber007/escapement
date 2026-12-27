@@ -32,6 +32,9 @@
 #define XH3EDF_EDFDONE 0xbca   /* written: ends the task on top; read: the depth */
 #define XH3EDF_EDFREL  0xbcb   /* written: releases an event-driven slot, its number */
 
+#define XH3EDF_EDFLEAD 0xbcd   /* ticks by which a periodic release comes early */
+#define XH3EDF_EDFSTART 0xbcf  /* read: the arrival or the release of the task on top */
+
 #define XH3EDF_MWINDOWS 0xbcc  /* the windows of registers, a trap each (bit 0) */
 #define XH3EDF_MWINDOWS_KEEP 2        /* the next mret is no trap's exit */
 #define XH3EDF_MWINDOWS_OVERFLOW 4u   /* set when traps nested past the last window */

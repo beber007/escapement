@@ -89,6 +89,17 @@ check refused "$P2" ARCH=riscv WINDOWS=1
 for d in "$P" "$P2" "$U3" "$U5" "$Q"; do
     check refused "$d" WINDOWS=1
 done
+# LEAD is the kernel on Xh3edf's too, a count of ticks (#285).
+check taken "$P2" ARCH=riscv KERNEL=XH3EDF LEAD=1
+check taken "$P2" ARCH=riscv KERNEL=XH3EDF LEAD=65535
+check taken "$P2" ARCH=riscv KERNEL=XH3EDF LIVE=4 BUDGET=1 WINDOWS=1 UMODE=1 LEAD=2
+for v in 0 01 65536 1x; do
+    check refused "$P2" ARCH=riscv KERNEL=XH3EDF "LEAD=$v"
+done
+check refused "$P2" ARCH=riscv LEAD=1
+for d in "$P" "$P2" "$U3" "$U5" "$Q"; do
+    check refused "$d" LEAD=1
+done
 # UMODE needs the budgets too: a user task that loops must be cut (#238).
 check taken "$P2" ARCH=riscv KERNEL=XH3EDF BUDGET=1 UMODE=1
 check taken "$P2" ARCH=riscv KERNEL=XH3EDF LIVE=4 BUDGET=1 WINDOWS=1 UMODE=1
@@ -324,9 +335,9 @@ done
 check refused "$P2" ARCH=riscv B=build-riscv KERNEL=PA
 check taken "$P2" ARCH=riscv B=build-riscv KERNEL=SOFT
 # Under ARCH=riscv, the images are built in SRAM, KERNEL, SCHEDULER, LIVE, BUDGET,
-# WINDOWS and UMODE their only options so far (#77): LIVE since LiveTasksPico2 passed on
-# the Pico 2's Hazard3 cores (2026-12-17). Only SleepPico2 reads DEEP, RUN, RUN_VSEL and
-# PHASE_PERIODS, and ARCH=riscv does not build it (#90).
+# WINDOWS, LEAD and UMODE their only options so far (#77): LIVE since LiveTasksPico2
+# passed on the Pico 2's Hazard3 cores (2026-12-17). Only SleepPico2 reads DEEP, RUN,
+# RUN_VSEL and PHASE_PERIODS, and ARCH=riscv does not build it (#90).
 for o in FLASH=1 TRACE=1 WCET=1 SLEEP_GATE=1 DEEP=1 RUN=1 RUN_VSEL=9 \
          PHASE_PERIODS=20; do
     check refused "$P2" ARCH=riscv B=build-riscv "$o"
@@ -349,7 +360,7 @@ check taken "$P2" ARCH=riscv B=build-riscv KERNEL=XH3EDF LIVE=4 build-riscv/Live
 check refused "$P2" ARCH=riscv B=build-riscv KERNEL=XH3EDF LIVE=4 build-riscv/SoakPico2.elf
 check refused "$P2" ARCH=riscv B=build-riscv KERNEL=XH3EDF LIVE=4 build-riscv/SoakPico2.bin
 # LIVE=4 from the environment: KERNEL=XH3EDF would build LiveTasksPico2 alone in place
-# of its fourteen images, without a word; it must be given on the command line. The
+# of its other images, without a word; it must be given on the command line. The
 # hard kernel takes it from there as from the command line (#91).
 CHECK_ENV=LIVE=4
 check refused "$P2" ARCH=riscv B=build-riscv KERNEL=XH3EDF

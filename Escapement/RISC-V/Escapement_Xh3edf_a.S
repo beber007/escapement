@@ -50,6 +50,9 @@
 ** in s3, and pushed with the other three, 32 bytes: 16 s3. What a claim pushes also
 ** keeps where the user stack was before a user task's launch (K_USER).
 **
+** Under ESCAPEMENT_LEAD (make LEAD=1), the handler waits for the arrival of the
+** periodic task it claimed, released that many ticks early (ExternalRun).
+**
 ** The handler is derived from escapement-core's sw/edf/edf_a.S, under the Apache License
 ** 2.0 there, which its author, Escapement's, puts under Escapement's terms here (NOTICE).
 ** Its loop over the external interrupts is Escapement_RISCV_a.S's, in turn derived from
@@ -274,6 +277,29 @@ ExternalRun:
     add  t0, t0, a1
     lw   t1, 0(t0)
     lw   a0, 4(t0)
+#ifdef ESCAPEMENT_LEAD
+    /* A periodic task is released ESCAPEMENT_LEAD ticks early: its entry is over, and
+    ** it waits here for its arrival, interrupts on, so that a task of an earlier
+    ** deadline preempts the wait. EDFSTART is read before that: a task that preempts
+    ** may delete this one, whose EDFSTART is then its next arrival. One deleted before
+    ** its claim gives that arrival already: no wait is longer than the lead. */
+    csrr t2, XH3EDF_EDFSTART
+    li   t3, ESCAPEMENT_LEAD
+    la   ra, _OSTaskReturned
+    csrsi mstatus, 8
+1:  csrr t0, XH3EDF_EDFTIME
+    sub  t0, t2, t0
+    addi t0, t0, -1                  /* 0 to the lead less one while it is to come */
+    bltu t0, t3, 1b
+  #ifdef ESCAPEMENT_UMODE
+    andi t2, t1, 1
+    beqz t2, 1f
+    csrci mstatus, 8
+    j    UserLaunch
+1:
+  #endif
+    jr   t1
+#else
 #ifdef ESCAPEMENT_UMODE
     andi t2, t1, 1                   /* OS_USER_TASK's mark */
     bnez t2, UserLaunch
@@ -281,6 +307,7 @@ ExternalRun:
     la   ra, _OSTaskReturned
     csrsi mstatus, 8
     jr   t1
+#endif /* ESCAPEMENT_LEAD */
 
 /* _OSXh3edfEndTask: Called by OSEndTask or OSSuspendSynchronousTask interrupts off, from
 ** the task on top: the stack taken back to where the handler pushed the registers kept,

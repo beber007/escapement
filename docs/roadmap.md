@@ -598,6 +598,13 @@ The items done are kept below, under Done.
 
 ### Issues closed
 
+- **The early release of the kernel on Xh3edf's periodic tasks (#285), 2026-12-27.**
+  Under `make ARCH=riscv KERNEL=XH3EDF LEAD=1`, the unit releases each a tick before its
+  arrival, and the handler waits for the arrival once its entry is over: a steadier
+  start, for up to a tick of processor time a release (`docs/api.md`, "On
+  escapement-core's Hazard3"). `LatencyTickPico2` times it, and four modes of
+  `test_xh3kernel` check the rest on the model of the unit.
+
 - **A wake-up from Stop 2 missed under a large margin (#283), 2026-12-27.** On the
   STM32U5 and the STM32U3, `OSSetStop2Wake` given a margin near 5 ms could leave
   LPTIM1's alarm met before the sleep: the chip slept 2 s, which the kernel's clock lost
