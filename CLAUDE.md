@@ -220,7 +220,7 @@ python3 tools/exhaustive.py          # every pair of a periodic and an event-dri
                                      # --mutants, the two faults it is there for caught
 tools/fuzz.sh hard_edf 600           # AFL++ on one build for 600 s, a task set made of
                                      # each input, aborted on a deadline missed (#184);
-                                     # brew install afl++, not in the CI's image
+                                     # brew install afl++; by hand, not in the CI
 python3 tools/fuzz.py hard_edf       # the inputs AFL++ kept, run again through
                                      # differential.py's checks
 python3 tools/host_figures.py        # the README's figures of how it schedules, from

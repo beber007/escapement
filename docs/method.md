@@ -44,7 +44,8 @@ the fifth still goes through a debugger, and that turned out to matter: see the
 - since 2026-12-10, every small task set within bounds, checked the same way
   (`tools/exhaustive.py`, "Every small task set" below).
 - since 2026-12-11, task sets steered by a fuzzer towards the code the others have not
-  run (`tools/fuzz.sh`, "Task sets a fuzzer draws" below). Not in the CI yet.
+  run (`tools/fuzz.sh`, "Task sets a fuzzer draws" below). By hand, not in
+  the CI.
 
 Kernels made wrong on purpose fail the differential test within the first few task sets
 of each build. They are: an order reversed (EDF's or DM's), arrivals sorted the wrong
@@ -1031,8 +1032,47 @@ the 6,300 sets `differential.py` drew by default, 300 a build, none loaded the p
 to exactly 1; none of the 300 of `xh3_model`, drawn since 2026-12-17, does either.
 
 The sets leave out (m,k)-firm tasks, the overruns, and the timer interrupt taken at the
-kernel's barriers. `differential.py` still draws all three. AFL++ is not in the CI's
-image yet.
+kernel's barriers. `differential.py` still draws all three.
+
+The mode runs an input through `LLVMFuzzerTestOneInput` since 2026-12-27, libFuzzer's
+entry. It aborts at a second input in one process, the kernel's state being that of the
+first. So the drivers that call it again and again in one process do not do as they are,
+libFuzzer's nor AFL++'s own; the latter needs `AFL_FUZZER_LOOPCOUNT=1`. `tools/fuzz.sh`
+uses neither: it starts the mode anew for each input.
+
+**Why it is not in the CI.** A minute a build at each pull request was drafted, then
+measured first, on 2026-12-27, on home. AFL++ had a minute each time, 65 s for the first
+line below, from its four seeds, at low priority, the runs of the table two at a time:
+110 to 180 runs a second, against some 450 on 2026-12-11.
+
+Each of the two faults of `exhaustive.py --mutants` was put back in the power-aware
+kernel. The runs of `fuzz.sh`, their inputs replayed by `fuzz.py`, were set against the
+300 sets a build `differential.py` draws, with those it keeps:
+
+| fault | build | `fuzz.sh`, then `fuzz.py` | `differential.py` |
+|---|---|---|---|
+| EDF*'s release times at the wraparound | `pa_dra` | missed, 10,939 runs | caught, by a set it keeps |
+| the same | `pa_drote` | missed, 8,722 runs | missed |
+| DRA's excess lost at a signal (#116) | `pa_dra` | caught by `fuzz.py`, 6,751 runs | caught |
+| the same | `pa_drote` | missed, 9,758 runs | caught |
+
+`exhaustive.py --mutants`, in the CI, catches both on both builds.
+
+On `hard_edf`, 300 inputs drawn at random reach 384 edges, 10,598 reach 385, and AFL++
+392 in as many runs, the count its 10 min reached on 2026-12-11. The lines and the
+branches of `EscapementHard.c` run are the same for the 300 and for AFL++'s: 53.97 % and
+35.59 %.
+
+Of the three `differential.py` caught, two were by its 300 sets, and one by a set kept
+for that very fault. `exhaustive.py`'s bounds were set on both. So the table does not
+say which finds an unknown fault better. It says that a minute of AFL++ missed three
+known ones of four. One trial each, but the first line, tried twice: a longer run may
+find more.
+
+A minute from the same four seeds, at each pull request, would keep nothing from one run
+to the next. A failure drawn at random could also hold a pull request that has nothing
+to do with it. The fuzzer stays a tool to run by hand. The overruns, the (m,k)-firm
+tasks and the barriers, once in the mode, would be a reason to measure again.
 
 ## The mutant campaigns, by date
 

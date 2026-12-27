@@ -138,8 +138,8 @@ KERNEL_pa_dmslack_u3 = $(PA)
 $(shell mkdir -p $(BUILD))
 
 # The modes fuzz and fuzz dump run on one input of their own, as tools/fuzz.sh and
-# tools/fuzz.py run them (#184): AFL++ is not in the CI's image, and a change of TestTrace
-# or of the lines fuzz.py reads would break them without a word.
+# tools/fuzz.py run them (#184): the CI does not fuzz, and a change of TestTrace or of
+# the lines fuzz.py reads would break them without a word.
 # endagain and suspendedagain are left out of the builds that measure times (_wcet),
 # in run below, where the case of *_wcet runs wcet instead: the 3 ticks they add after
 # an end count in the time of the instance ended until the switch, as on the target,

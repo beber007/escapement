@@ -5,14 +5,16 @@
 # Fuzzes a build of test/host with AFL++ (#184): test_scheduler's mode "fuzz" turns the
 # bytes AFL++ hands it into a task set the build's algorithm can schedule, runs it, and
 # aborts if the run stopped short, an instance of a periodic task ended past its
-# deadline, or a check of the host test failed (test_scheduler.c, TestFuzz). AFL++ starts a fresh process for each input: the kernel's
-# state is in globals nothing resets, which a fuzzer in the process (libFuzzer) would
-# carry from one input to the next. A hang is the kernel stopped in its loop of an
-# overrun with no hook. The build is test/host's, compiled by afl-clang-fast into
-# build-afl under the whole of UndefinedBehaviorSanitizer, without AddressSanitizer: on
-# home, an Apple M1, one AFL++ alone ran some 19 inputs a second with it, 52 ms an
-# input of which the run itself took 14, and 932 without (2026-12-11). tools/fuzz.py
-# runs the inputs AFL++ kept again on test/host's own build, AddressSanitizer included.
+# deadline, or a check of the host test failed (test_scheduler.c, FuzzRun). The mode
+# calls libFuzzer's entry, LLVMFuzzerTestOneInput, once: AFL++ starts a fresh process
+# for each input, since the kernel's state is in globals nothing resets, which a fuzzer
+# in the process (libFuzzer) would carry from one input to the next. A hang is the
+# kernel stopped in its loop of an overrun with no hook. The build is test/host's,
+# compiled by afl-clang-fast into build-afl under the whole of
+# UndefinedBehaviorSanitizer, without AddressSanitizer: on home, an Apple M1, one AFL++
+# alone ran some 19 inputs a second with it, 52 ms an input of which the run itself took
+# 14, and 932 without (2026-12-11). tools/fuzz.py runs the inputs AFL++ kept again on
+# test/host's own build, AddressSanitizer included.
 #
 #   tools/fuzz.sh                    hard_edf, 10 minutes
 #   tools/fuzz.sh hard_dm 3600       a build, a time in seconds

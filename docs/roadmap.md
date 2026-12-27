@@ -598,6 +598,18 @@ The items done are kept below, under Done.
 
 ### Issues closed
 
+- **The fuzzer stays by hand (#184), 2026-12-27.** `tools/fuzz.sh` and `tools/fuzz.py`,
+  there since 2026-12-11, were to run in the CI, AFL++ in its image. Measured first,
+  with two faults put back in two builds each, a minute a build found one case of four,
+  where `tools/differential.py` found three, one of them by a set kept for it. On
+  `hard_edf` it reached no more lines of the kernel than 300 inputs at random
+  (`docs/method.md`, "Task sets a fuzzer draws"). The CI is left as it is. Also left out
+  of the issue's plan: the (m,k)-firm tasks, and seeds from `differential.py`'s sets.
+  The order of priorities is checked by `fuzz.py`, not in the binary, and
+  `tools/fuzz.sh` stands for a target of the Makefile. The host test's mode `fuzz` goes
+  through `LLVMFuzzerTestOneInput`, libFuzzer's entry, by which OpenSSF Scorecard also
+  knows a project in C that is fuzzed: it does not see AFL++ run by hand.
+
 - **Bounds for the values of options (#272, #274), 2026-12-24.** On the STM32s, `RUN`
   and `WAKE` are now whole numbers from 1: `RUN=010000` was read in octal, and `RUN=0`
   built a phase that computes nothing. `PHASES`, `RUN`, `WAKE`, `DVFS_PHASE_S` and
