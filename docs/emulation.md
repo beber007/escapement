@@ -369,7 +369,8 @@ since cover:
 - the wake-up from Stop 2 with and without the HSE;
 - LPUART1 through Stop 2;
 - `SleepU5` run from the NUCLEO's flash;
-- the erratum of the MSI PLL.
+- the erratum of the MSI PLL;
+- the largest margin of the wake-up from Stop 2 (`Stop2MarginU5`, #283).
 
 On 2026-10-05, the suite had 23 tests. The platform does not model MSPLIM, so
 `StackGuardU5` runs on the board only.

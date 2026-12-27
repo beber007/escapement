@@ -45,7 +45,7 @@ The examples in `Examples/uno-q` are those of the Pico 2, transposed:
 
 - `TaskLEDU5`, `UARTEchoU5`, `TestTimerEventU5`, `TaskWrapU5`, `IPCU5` and `SoakU5`, the
   endurance test;
-- `TestLPTimerU5`, `SleepU5` and `Stop2EventWrapU5`, for Stop 2;
+- `TestLPTimerU5`, `SleepU5`, `Stop2EventWrapU5` and `Stop2MarginU5`, for Stop 2;
 - `StackGuardU5`, a stack that overflows on purpose (roadmap, "A stack that faults");
 - `SoakFirmU5`, built for the soft kernel only, which is `SoakU5` with an (m,k)-firm
   task.
@@ -368,7 +368,8 @@ within what either crystal gives. No compare was missed in 120 instances.
 The idle task enters Stop 2 once the application has called `OSInitStop2`
 (`Escapement_Stop2.c`), provided three conditions hold:
 
-- the next event is 5 ms off or more;
+- the next event is 5 ms off or more, and 245 µs past the margin when
+  `OSSetStop2Wake` made it larger (#283);
 - no UART is sending;
 - USART1 is not receiving.
 
@@ -724,6 +725,16 @@ phases of each gave 588 µA at 3 ms and 500 µA at 2.2 ms. That is some 110 µA 
 millisecond of margin, at twenty wake-ups a second. No wake-up was late over 2,720
 instances. The longest took 62 ticks of LPTIM1, 1.89 ms, with its HSE starting. The
 default stays 3 ms. The UNO Q's wake-up, 19 ticks, 0.58 ms, would need far less.
+
+A margin close to the shortest wait slept in Stop 2, 5 ms, could leave LPTIM1's alarm a
+tick away or none. The idle task cleared it before it slept, and the chip slept until
+LPTIM1 came round, 2 s later. LPTIM1 then read the same count: the kernel's clock lost
+the 2 s, and nothing was counted late (#283, 2026-12-27). The default margin leaves 2 ms
+and was not concerned; one above some 4.9 ms was under Renode, and perhaps a little less
+on the chip, whose compare takes longer to be written. The idle task now waits in Sleep
+for an event whose alarm would be less than 8 ticks away, 245 µs. `Stop2MarginU5` shows
+it under Renode, with events 4,950 to 5,350 µs off: 11 came in 3.5 s before the fix, 174
+since. No board has run it.
 
 ### Slower clocks, measured (2026-10-03)
 

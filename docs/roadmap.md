@@ -598,6 +598,13 @@ The items done are kept below, under Done.
 
 ### Issues closed
 
+- **A wake-up from Stop 2 missed under a large margin (#283), 2026-12-27.** On the
+  STM32U5 and the STM32U3, `OSSetStop2Wake` given a margin near 5 ms could leave
+  LPTIM1's alarm met before the sleep: the chip slept 2 s, which the kernel's clock lost
+  without a word. The idle task waits in Sleep for an event that near. The default, 3
+  ms, was not concerned. No test ran another margin than the default: `Stop2MarginU3`
+  and `Stop2MarginU5` show it under Renode (`docs/stm32u5.md`).
+
 - **Bounds for the values of options (#272, #274), 2026-12-24.** On the STM32s, `RUN`
   and `WAKE` are now whole numbers from 1: `RUN=010000` was read in octal, and `RUN=0`
   built a phase that computes nothing. `PHASES`, `RUN`, `WAKE`, `DVFS_PHASE_S` and

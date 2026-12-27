@@ -801,7 +801,8 @@ leaves the idle task in Sleep, if the 32.768 kHz crystal does not run.
 
 From then on, whenever the next arrival or timer event is 5 ms away or more
 (`OS_STOP2_MIN_US`), the idle task sleeps in Stop 2 and has LPTIM1 wake the chip 3 ms
-before it (`OS_STOP2_WAKE_US`). The kernel's time is then advanced by what LPTIM1
+before it (`OS_STOP2_WAKE_US`). `OSSetStop2Wake` changes these 3 ms: the event must also
+be 245 µs further off than them. The kernel's time is then advanced by what LPTIM1
 counted. This asks the following of an application:
 
 - In Stop 2 every clock stops except the 32.768 kHz crystal's, LPTIM1's and, when
