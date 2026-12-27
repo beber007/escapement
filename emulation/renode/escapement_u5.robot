@@ -430,6 +430,33 @@ The idle task sleeps across the 2^30 wrap of the kernel clock
     Should Be True            ${events} >= ${instances}
     Should Be True            ${eventoff} <= 20000
 
+The largest margin does not sleep past an event just past the shortest wait
+    [Documentation]           Stop2MarginU5: the idle task's margin in Stop 2 at the largest
+    ...                       OSSetStop2Wake takes, and a timer event 4,950 to 5,350 us off, by
+    ...                       steps of 5 us: every event within 50 us of its time, none counted
+    ...                       late, and Stop 2 entered more often than there are events: up to
+    ...                       the next period each time, and before the event when it is far
+    ...                       enough past the margin. LPTIM1's alarm a tick away was met before
+    ...                       the sleep and cleared: the chip slept 2 s, which the kernel's
+    ...                       clock lost, and 11 events came in place of 174 (#283).
+    Load Escapement           Stop2MarginU5  escapement_u5_stop2.repl
+    Execute Command           emulation RunFor "3.5"
+    ${results}=               Execute Command  sysbus GetSymbolAddress "Results"
+    ${results}=               Convert To Integer  ${results.strip()}
+    ${marker}=                Read Word  ${results}
+    ${events}=                Read Word  ${results + 4}
+    ${off}=                   Read Word  ${results + 8}
+    ${entries}=               Read Word  ${results + 12}
+    ${late}=                  Read Word  ${results + 16}
+    ${nolse}=                 Read Word  ${results + 20}
+    Log To Console            ${events} events, off by ${off} us at most, ${entries} into Stop 2, ${late} past their event
+    Should Be Equal As Integers  ${marker}  0x534D5247
+    Should Be Equal As Integers  ${nolse}  0
+    Should Be True            ${events} >= 160
+    Should Be True            ${entries} > ${events}
+    Should Be Equal As Integers  ${late}  0
+    Should Be True            ${off} <= 50
+
 The idle task sleeps up to the wrap when an arrival lies beyond it
     [Documentation]           Stop2EventWrapU5: an event-driven task of 300 ms, signalled 10 ms
     ...                       after each start, waits for the rest of its period in the arrival

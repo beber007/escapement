@@ -95,6 +95,14 @@
 /* The longest sleep, in ticks, short of the 2^16 of the counter of LPTIM1: 1.83 s. */
 #define MAX_TICKS            60000u
 
+/* The least time from now to LPTIM1's alarm for Stop 2, in us: 8 of its ticks, rounded
+** up. The write of the compare takes some two, the wait for a tick another, and the
+** compare's flag is cleared after both: an alarm met by then is lost. The chip slept
+** until LPTIM1 came round, and the kernel's clock lost these 2 s, the count read being
+** the same (#283). The rest of the 8 is a reserve no test holds: Renode writes the
+** compare at once. */
+#define ALARM_MIN_US         ((8u * 15625u + 511u) / 512u)
+
 /* The window in ticks of LPTIM1, under half its counter to tell a window open from one
 ** long closed; and the ticks it must still have to be armed. The compare reaches the clock
 ** domain of LPTIM1 some time after its write, which RM0487 does not bound (42.4.11,
@@ -323,7 +331,8 @@ static void Stop2Idle(void)
   target = limit;
   if (_OSTimerEventNext(&event) && event < target - now)
      target = now + event;               // the kernel's time of the event, near enough
-  if (!Allowed || target - now < OS_STOP2_MIN_US || !_OSUARTIdle()) {
+  if (!Allowed || target - now < OS_STOP2_MIN_US ||
+      target - now < WakeUs + ALARM_MIN_US || !_OSUARTIdle()) {
      __asm volatile ("WFI" ::: "memory");
      _OSEnableInterrupts();
      return;

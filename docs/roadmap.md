@@ -598,6 +598,13 @@ The items done are kept below, under Done.
 
 ### Issues closed
 
+- **A wake-up from Stop 2 missed under a large margin (#283), 2026-12-27.** On the
+  STM32U5 and the STM32U3, `OSSetStop2Wake` given a margin near 5 ms could leave
+  LPTIM1's alarm met before the sleep: the chip slept 2 s, which the kernel's clock lost
+  without a word. The idle task waits in Sleep for an event that near. The default, 3
+  ms, was not concerned. No test ran another margin than the default: `Stop2MarginU3`
+  and `Stop2MarginU5` show it under Renode (`docs/stm32u5.md`).
+
 - **The fuzzer stays by hand (#184), 2026-12-27.** `tools/fuzz.sh` and `tools/fuzz.py`,
   there since 2026-12-11, were to run in the CI, AFL++ in its image. Measured first,
   with two faults put back in two builds each, a minute a build found one case of four,
