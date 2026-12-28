@@ -38,7 +38,8 @@ choose EDF; an application that does not choose gets DM.
 The timer is set for the next release of a task, with no periodic tick. When nothing is
 left to run, the processor sleeps until then.
 
-There are three kernels to choose from:
+There are three kernels to choose from, and an experimental fourth for the RISC-V core
+[escapement-core](docs/riscv.md#the-kernel-on-xh3edf):
 
 - **Hard**: every deadline is to be met. With four periodic tasks, it takes [5,108
   bytes](docs/build.md#examples-and-footprint) of code on a Cortex-M0+.
@@ -50,8 +51,8 @@ There are three kernels to choose from:
   Whether it saves energy depends on the chip ([measured on
   four](docs/scheduling.md#energy-management-driven-by-the-scheduler)).
 
-With the last two, each task also declares its longest execution time, and the kernel
-relies on it.
+To drop runs or to slow down, the kernel relies on the longest execution time that each
+task declares.
 
 ## Where it runs
 
