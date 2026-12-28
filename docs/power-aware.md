@@ -265,8 +265,8 @@ reads of the counter included; both runs gave the same means, and a first run on
 
 The two reads took 0.25 µs at 12 MHz, 0.04 at 75 and 0.02 at 150. The RP2040 took 3.9 to
 8.7 µs (2026-09-24). The board check `board/pico2` runs the bench at each new head of
-`main` and of each pull request, with the exceptions the README gives, and with bounds a
-quarter above these means, rounded up to the microsecond, 3 to 6 µs
+`main` and of each pull request, with the exceptions `results.md` gives, and with bounds
+a quarter above these means, rounded up to the microsecond, 3 to 6 µs
 (`tools/pico2_check.py`).
 
 ## Targets weighed

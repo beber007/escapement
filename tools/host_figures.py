@@ -5,8 +5,9 @@
 
 Each figure is a run of test/host's mode "trace" (test_scheduler.c, TestTrace): the
 kernel as it ships schedules the tasks, and the trace says who ran from when and for how
-long. Nothing is drawn by hand, and the script checks what the README says of each run
-before drawing it, so that a kernel that schedules otherwise fails here:
+long. Nothing is drawn by hand, and the script checks what docs/scheduling.md, the page
+that shows them, says of each run before drawing it, so that a kernel that schedules
+otherwise fails here:
 
 - edf-dm: tasks (50, 25) and (80, 35), 94 % of the processor. Under EDF every deadline is
   kept; under deadline-monotonic scheduling the second task is unfinished at 80, its
@@ -54,16 +55,16 @@ def work_by(slices, t):
 
 
 def load(tasks):
-    """The share of the processor the tasks ask for, in whole per cent, as the README
+    """The share of the processor the tasks ask for, in whole per cent, as the page
     gives it."""
     return round(100 * sum(t["wcet"] / t["period"] for t in tasks))
 
 
 def says(text):
-    """A Failure unless the README says text, its lines joined."""
-    with open(os.path.join(ROOT, "README.md")) as fh:
-        readme = " ".join(fh.read().split())
-    require(text in readme, "the README does not say", repr(text))
+    """A Failure unless docs/scheduling.md says text, its lines joined."""
+    with open(os.path.join(ROOT, "docs", "scheduling.md")) as fh:
+        page = " ".join(fh.read().split())
+    require(text in page, "docs/scheduling.md does not say", repr(text))
 
 
 def require(ok, *why):
@@ -224,7 +225,7 @@ EDF_DM = [{"kind": "P", "wcet": 25, "period": 50, "deadline": 50, "takes": 25,
 def check_edf_dm(edf_trace, dm_trace, tasks=EDF_DM):
     """The traces checked against EDF and DM (tools/differential.py), which holds EDF to
     every deadline but reads no "O" line without overruns: none may skip a release under
-    EDF. Then what the README says of the DM run that the algorithm does not:
+    EDF. Then what docs/scheduling.md says of the DM run that the algorithm does not:
     task 2 unfinished at 80 with 30 of its 35 done, and that release alone skipped. Each
     deadline being the next release, any other late instance would skip one too."""
     edf_parsed = parse(edf_trace, tasks)
@@ -277,7 +278,7 @@ FIRM = [{"kind": "F", "wcet": 30, "period": 50, "deadline": 50, "takes": 30, "m"
 def check_firm(trace, tasks=FIRM):
     """The trace checked against the soft kernel's EDF (tools/differential.py), which holds
     every instance run to its deadline and every mandatory one run, but reads no "O" line
-    without overruns: none may skip a release here. Then the count the README gives: two
+    without overruns: none may skip a release here. Then the count the page gives: two
     optional instances dropped in the span."""
     parsed = parse(trace, tasks)
     skipped = parsed[2]
@@ -287,7 +288,7 @@ def check_firm(trace, tasks=FIRM):
     dropped = sum(job["dropped"] for i in jobs for job in jobs[i])
     ran = sum(1 for i, t in enumerate(tasks) for j, job in enumerate(jobs[i])
               if job["slices"] and not differential.mandatory(j, t["m"], t["k"]))
-    require(dropped == 2, "the README says two dropped, not", dropped)
+    require(dropped == 2, "docs/scheduling.md says two dropped, not", dropped)
     says("ask for %d %%" % load(tasks))
     return jobs, dropped, ran
 
@@ -404,12 +405,12 @@ def self_test():
          lambda: check_edf_dm(swap(edf, "I 160\n", "I 160\nO 160 1\n"), dm)),
         ("a slice of a task before any of its releases not skipped", "belongs to no release",
          lambda: instances(parse("O 0 0\nS 0 25 0 0\nE 25 0\n", EDF_DM), EDF_DM)),
-        # The traces as printed, a load the README does not give
-        ("the load of the EDF and DM set not the README's", "does not say",
+        # The traces as printed, a load docs/scheduling.md does not give
+        ("the load of the EDF and DM set not the page's", "does not say",
          lambda: with_load(98, lambda: check_edf_dm(edf, dm))),
-        ("the load of the (m,k)-firm set not the README's", "does not say",
+        ("the load of the (m,k)-firm set not the page's", "does not say",
          lambda: with_load(98, lambda: check_firm(firm_trace))),
-        # Kernels scheduling right, task sets of which the README's words are not true
+        # Kernels scheduling right, task sets of which the page's words are not true
         ("task 2 of 30, done by 80 under DM", "30 of 35",
          lambda: check_edf_dm(run("hard_edf", longer(EDF_DM, 1, 30)),
                               run("hard_dm", longer(EDF_DM, 1, 30), overruns=True),
@@ -475,7 +476,7 @@ def self_test():
                       firm=True)[0][0]
     drawn = [
         ("a mandatory instance never run not taken for one dropped", not unrun["dropped"]),
-        ("a load the README does not give refused",
+        ("a load docs/scheduling.md does not give refused",
          refuses(lambda: says("take 98 % of the processor"))),
         ("work_by counting a slice across the deadline up to it",
          work_by([(25, 50), (75, 85)], 80) == 30),

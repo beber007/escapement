@@ -1,8 +1,10 @@
 # CLAUDE.md
 
 Guidance for Claude Code (claude.ai/code) working in this repository. What the project
-is and how it is verified lives in `README.md` and `docs/`; this file only holds what a
-session needs to work here and would otherwise have to rediscover.
+is and how it is verified lives in `README.md` and `docs/` (`docs/README.md` lists it);
+this file only holds what a session needs to work here and would otherwise have to
+rediscover. The README is one page, for a visitor: the detail, the measurements and
+the exceptions go to `docs/`.
 
 ## Rules that do not change
 
@@ -66,9 +68,9 @@ Set by the user; no session reopens them.
   is fixed, and the reviews stop there: the tier "Documentation alone" of `REVIEW.md`.
   The rest still holds: the before and after shown to the user before the change, the
   encoding, lines of 88 columns at most, no number or name lost,
-  `tools/host_figures.py --check` when the README changes, the history cleaned and the
-  final tree checked identical, the board checks, and the user's agreement to open and
-  to merge.
+  `tools/host_figures.py --check` when `docs/scheduling.md` changes, the history cleaned
+  and the final tree checked identical, the board checks, and the user's agreement to
+  open and to merge.
 
 ## Review instructions
 
@@ -223,7 +225,7 @@ tools/fuzz.sh hard_edf 600           # AFL++ on one build for 600 s, a task set 
                                      # brew install afl++; by hand, not in the CI
 python3 tools/fuzz.py hard_edf       # the inputs AFL++ kept, run again through
                                      # differential.py's checks
-python3 tools/host_figures.py        # the README's figures of how it schedules, from
+python3 tools/host_figures.py        # docs/scheduling.md's figures, from
                                      # the host's traces; --check and --self-test in the CI;
                                      # tools/figure_svg.py, the style of every figure
 python3 tools/firm_admission.py      # (m,k)-firm sets under EDF simulated whole, the
@@ -337,8 +339,9 @@ them as below. `docs/roadmap.md`, "Release 0.1", applies this list to the first 
    again; the notes say which, and when they ran.
 4. **Each measurement and endurance run the release cites was made on the code it
    ships**, or is taken out, or marked as made on an older version.
-5. **Each claim of `README.md` checked** on the candidate (`docs/method.md`, "What the
-   README claims"), and "Hypotheses that were wrong" up to date.
+5. **Each claim of `README.md` and of the pages its detail went to checked** on the
+   candidate (`docs/method.md`, "What the README claims"), and "Hypotheses that were
+   wrong" up to date.
 6. **The mutants**: every survivor in code changed since the last release read, then
    killed, declared equivalent with its reason, or explained in `docs/method.md`; the
    scores measured again on the candidate. For 0.1, every survivor.

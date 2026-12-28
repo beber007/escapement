@@ -128,7 +128,7 @@ end late (`SoakU5.c`).
 ## On hardware and under emulation
 
 > **All four ports have run on hardware**, and a bench checks each at each new head of
-> `main` and of each pull request, with the exceptions the README gives
+> `main` and of each pull request, with the exceptions `results.md` gives
 > (`tools/board_ci.md`). Only the regulator bench and `SleepPico`, built with
 > `UNDERVOLT=1`, have seen the core of the RP2040 below its specified voltage
 > (`rp2040.md`). Every example runs under Renode in the CI, except those made for a
