@@ -211,6 +211,11 @@ claim:
 |---|---|---|
 | From the arrival to the task, 68 cycles for the kernel on Xh3edf, 460 for the one that schedules in software | a measurement of 2026-12-25 on a ULX3S (`docs/riscv.md`); no check reads it again, the board not being on the bench | holds, on that day |
 
+On 2026-12-28 the README became one page. Since then, the claims checked above are in
+the README or in `results.md`, `scheduling.md`, `concurrency.md`, `verification.md` and
+`getting-started.md`. The program stays in the README, built from it.
+`tools/host_figures.py` reads `scheduling.md`.
+
 ## Hypotheses that were wrong
 
 The wrong hypotheses are kept here, each with what tested it. The assistant can be
