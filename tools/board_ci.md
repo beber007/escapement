@@ -136,7 +136,7 @@ reference. `~/.config/escapement-probes`, and on the UNO Q the units under
 | probe1 | Pico W | the checks of each head, `board/pico` | `board_ci.sh`, a minute of a check's 16, side by side with the others (2026-10-18) |
 | probe2 | Pico, off the bench since 2026-11-21, on home since 2026-12-10 (below) | the endurance test, `board/soak` on the UNO Q; on home, `endurance/*` with a token, its log alone with `BOARD_SOAK_STATUS=none`; the PPK2 since 2026-10-10 (roadmap, task 9) | on home, `tools/soak.py` by hand or through `tools/endurance.sh`, under its lock; on the UNO Q, it was `escapement-soak-pico`. Its last run there, 14 days of `v0.1.0` from 2026-10-18 to 2026-11-01, counted one restart: the hub was unplugged on 2026-10-31 (#4, and the status `board/soak` of the tag `soak-pico`) |
 | probe3 | Pico 2, the probe's UART on GP0 and GP1 | the checks of each head, `board/pico2`; since 2026-12-12, the endurance runs of a release (#179) | `board_ci.sh`; `tools/endurance.sh`, under its lock, while which `board_ci.sh` skips `board/pico2` |
-| probe4 | Pico 2, on home since 2026-12-10 (below) | the work by hand; no endurance run since 2026-12-12 (#179) | `tools/soak.py` by hand, under its lock |
+| probe4 | Pico 2 W, on home since 2026-12-10, with I2C sensors and a display on 2026-12-29 (below) | the work by hand; no endurance run since 2026-12-12 (#179) | `tools/soak.py` by hand, under its lock |
 | STLINK-V3 | NUCLEO-U575ZI-Q | a run until stopped, `board/soak-nucleo` | `escapement-soak-nucleo` |
 | the UNO Q's own SWD | STM32U585 | the checks of each head, `board/u5`, then a run until the next | `board_ci.sh`, then `escapement-soak-u5` |
 | Bus Pirate v4 | — | the frequency counter, read by hand | — |
@@ -146,10 +146,10 @@ reference. `~/.config/escapement-probes`, and on the UNO Q the units under
 ### Home, a second bench
 
 Since 2026-12-10, home, an Apple M1, has two Debug Probes of its own on its USB: probe2
-with the plain Pico, and probe4 with a Pico 2. They serve the work by hand and the
+with the plain Pico, and probe4 with a Pico 2 W. They serve the work by hand and the
 endurance runs of a release (`tools/endurance.sh`), not the board CI, which stays on the
-UNO Q: its timer, its token and its statuses are there. Since 2026-12-12 the Pico 2 is
-left out of the endurance runs (below, #179).
+UNO Q: its timer, its token and its statuses are there. Since 2026-12-12 the Pico 2 W
+is left out of the endurance runs (below, #179).
 `~/.config/escapement-probes` on home names the two; the names are the bench's own, a
 probe being one probe wherever it hangs.
 
@@ -224,6 +224,10 @@ Which board is a Pico W was recorded the wrong way round until 2026-10-10. On th
 the user read the boards: probe1's board is the Pico W, and probe2's board is the plain
 Pico. Every check and run since 2026-09-28 was on the board its probe names. Only the
 word was swapped.
+
+On 2026-12-29 the user named home's second board: a Pico 2 W, with I2C sensors and a
+display. This page called it a Pico 2 until then, and still does where it tells of an
+earlier run. Its chip is a Pico 2's, an RP2350; no tool here drives its radio.
 
 `tools/bench_status.sh` shows on one screen:
 

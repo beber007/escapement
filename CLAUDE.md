@@ -371,7 +371,7 @@ them as below. `docs/roadmap.md`, "Release 0.1", applies this list to the first 
 Most boards hang on the UNO Q: `tools/board_ci.md`, "The bench", says which probe drives
 which board and holds the rules. Run `tools/bench_status.sh` before any work there.
 probe1 drives the Pico W, probe3 the Pico 2; since 2026-12-10, probe2 and its plain
-Pico, and probe4 with a second Pico 2, hang on home, which runs them with Raspberry Pi's
+Pico, and probe4 with a Pico 2 W, hang on home, which runs them with Raspberry Pi's
 OpenOCD in `~/opt/openocd-rpi` for the Pico 2 (`tools/board_ci.md`, "Home, a second
 bench"); there, `ssh arduino@192.168.20.220 sh -s < tools/bench_status.sh` shows the UNO
 Q. While an endurance run holds a probe, never load anything on it. Work by hand on a
