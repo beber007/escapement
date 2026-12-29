@@ -46,10 +46,12 @@ typedef char LivePoolOfFour[ESCAPEMENT_LIVE_TASKS == 4 ? 1 : -1];
 
 #define SLOTS     4
 #define MANAGER_US 2000
-/* On the Pico the tasks hold the processor far less: the manager at most 7 us in
-** 30,134 instances; the last worker to take each block of the pool at most 2 us, in
-** its few instances (a minute on 2026-12-22, make LIVE=4 WCET=1, tools/wcet.py). Not
-** measured on the Pico 2 (#225). */
+/* The tasks hold the processor far less. On the Cortex-M33 at 150 MHz, for a minute on
+** 2026-12-29 (make LIVE=4 WCET=1, tools/wcet.py): the manager at most 5 us in 30,036
+** instances; the workers at most 2 us, the tool called 461 times in that minute, since
+** their figures start again at each creation. Nor do the workers start near the bound:
+** in a build that kept the largest delay, for a minute the same day, at most 12 us in
+** 176,607 instances on the Cortex-M33, 13 us in 176,524 on the Hazard3. */
 #define LATE_US   200
 
 typedef struct SLOT {
