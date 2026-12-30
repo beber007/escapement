@@ -114,7 +114,7 @@ if ! out=$(run -c "reset halt" -c "mww 0x4001A004 0x1000000" \
                -c "rp2350.dap dpreg 4 0") ||
    [ "$(echo "$out" | grep -c "bytes written")" -lt 2 ]; then
     echo "$out" >&2
-    echo "after an image of the Hazard3 cores, power the board off first" >&2
+    echo "if an image of the Hazard3 cores ran before, power the board off first" >&2
     exit 1
 fi
 echo "${ELF##*/} loaded and running, the debug port powered down"
