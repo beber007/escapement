@@ -33,7 +33,12 @@ if [ "$1" = --lines ]; then
 fi
 if [ "$1" = --read ]; then
     addr=$(arm-none-eabi-nm "$2" | awk '$3 == "Results" { print $1 }')
-    run -c "halt" -c "mdw 0x$addr 9" -c "resume" -c "rp2040.dap0 dpreg 4 0" | grep -E "^0x"
+    if ! out=$(run -c "halt" -c "mdw 0x$addr 9" -c "resume" -c "rp2040.dap0 dpreg 4 0"); then
+        echo "$out" >&2
+        echo "the debug port may still be powered, which the PPK2 would count" >&2
+        exit 1
+    fi
+    echo "$out" | grep -E "^0x"
     exit 0
 fi
 CLEAR=$(sh "$HERE/clear_bss.sh" "$1")
