@@ -500,9 +500,10 @@ listed under "Building".
 | the context switch and the handlers, in assembly | 112 | 612 | 610 |
 
 **Not measured yet.** The current of the two pairs of cores compared, with the PPK2.
-`IdlePico2` and `BusyPico2` build for both since 2026-12-22, and no board has run them
-on the Hazard3 yet. They are one program, a task every 100 ms; between its instances the
-first sleeps in WFI and the second computes (`IdlePico2.c`). On the Cortex-M33,
+`IdlePico2` and `BusyPico2` are one program, a task every 100 ms; between its instances
+the first sleeps in WFI and the second computes (`IdlePico2.c`). Both ran on the
+Hazard3 of the Pico 2 on 2026-12-30, loaded by `tools/pico2_sleep_load.sh`: 101
+instances in 10.2 s, each start on its period to the microsecond. On the Cortex-M33,
 `IdlePico2` was measured in October (`roadmap.md`, "Sleep on the RP2350, measured and
-gated"). `tools/pico2_sleep_load.sh`, which loads an image for the PPK2, refuses those
-of the Hazard3 cores until it can start them.
+gated"), core 1 held off by the loader; the image now has core 1 wait in the bootrom on
+both.

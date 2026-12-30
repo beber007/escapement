@@ -185,6 +185,18 @@ def clear_bss(elf):
     return f"mww {start:#x} 0 {(end - start) // 4}"
 
 
+def riscv_load(elf):
+    """The commands that load elf, an image of the Hazard3 cores, once a rescue_reset
+    gave the Cortex-M33 back, and have the bootrom boot it. tools/pico2_sleep_load.sh
+    gives them to OpenOCD too."""
+    boot = [f"mww {WATCHDOG_SCRATCH2 + 4 * i:#x} {w:#x}"
+            for i, w in enumerate(RAM_IMAGE_BOOT)]
+    return (["reset halt", f"mww {PSM_FRCE_OFF_SET:#x} {PSM_PROC1:#x}",
+             clear_bss(elf), f"load_image {elf}"] + boot +
+            [f"mww {PSM_FRCE_OFF_CLR:#x} {PSM_PROC1:#x}", f"mww {DEMCR:#x} 0",
+             "resume"])
+
+
 def load(elf, seed):
     """Load elf after the seed; with no seed, write it into the flash and boot it. Its
     .bss is cleared before it starts, by clear_bss or by tools/pico2_flash.sh."""
@@ -193,12 +205,7 @@ def load(elf, seed):
         # The image before, on the Hazard3, leaves the Cortex-M33 unexamined, and "reset
         # halt" fails on it: the rescue reset gives it back first (2026-11-05).
         openocd(["rescue_reset"])
-        boot = [f"mww {WATCHDOG_SCRATCH2 + 4 * i:#x} {w:#x}"
-                for i, w in enumerate(RAM_IMAGE_BOOT)]
-        out = openocd(["reset halt", f"mww {PSM_FRCE_OFF_SET:#x} {PSM_PROC1:#x}",
-                       clear_bss(elf), f"load_image {elf}"] + boot +
-                      [f"mww {PSM_FRCE_OFF_CLR:#x} {PSM_PROC1:#x}", f"mww {DEMCR:#x} 0",
-                       "resume"])
+        out = openocd(riscv_load(elf))
         if "bytes written" not in out:
             sys.exit(f"could not load {elf}:\n{out}")
         return
