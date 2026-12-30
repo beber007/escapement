@@ -445,8 +445,9 @@ every run: ask first.
   the PPK2 reads 0. The debugger never reaches the MCU through it: program the flash with
   JP5 fitted, then unplug CN1 before measuring, or the debug domain stays powered.
 - The PPK2 as a source cuts the board's power when the script that drives it ends: load
-  the image while `tools/ppk2_nucleo.py` runs, then `--wake` above. Powered so, the Pico
-  2's SWD read nothing at 5 MHz, and does at 1 (`ADAPTER_KHZ=1000`).
+  the image while `tools/ppk2_nucleo.py` runs, then `--wake` above; for IdlePico2, which
+  has no phase pin, in the seconds of `PPK2_WAIT`, before the first sample. Powered so,
+  the Pico 2's SWD read nothing at 5 MHz, and does at 1 (`ADAPTER_KHZ=1000`).
 - A firmware run before leaves the RP2040's and RP2350's clock dividers as it set them,
   which a debugger's reset keeps: the Pico 2's left clk_ref divided by 2, TIMER0 at half
   speed. `OSInitializeSystemClocks` sets them back to 1.

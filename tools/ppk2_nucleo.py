@@ -38,6 +38,13 @@ and D1, PPK2_PHASES naming each:
 
     PPK2_SOURCE_MV=5000 PPK2_PHASES=WFI,SLEEP,DORMANT tools/ppk2_nucleo.py phases 200
 
+IdlePico2 and BusyPico2 have one phase and no pin to tell it from the load: PPK2_WAIT
+keeps the board powered that many seconds before the first sample, for
+tools/pico2_sleep_load.sh to load the image and read it twice. Both must have ended when
+the script says it measures:
+
+    PPK2_SOURCE_MV=5000 PPK2_WAIT=60 PPK2_PHASES=IDLE tools/ppk2_nucleo.py phases 60
+
 ppk2-api (IRNAS, 0.9.2), pyserial and numpy go on PYTHONPATH: the UNO Q has neither pip
 nor venv, their wheels unpacked into ~/ppk2-lib serve.
 
@@ -59,6 +66,7 @@ RATE = 100000            # samples a second the PPK2 takes
 BIN_UA = 10              # the bins the median of a phase is read from
 SETTLE_S = 3             # the first second the PPK2 sends holds placeholder samples
 SOURCE_MV = int(os.environ.get("PPK2_SOURCE_MV", "0"))     # 0: an ampere meter
+WAIT_S = float(os.environ.get("PPK2_WAIT", "0"))    # powered, before the first sample
 NAMES = os.environ.get("PPK2_PHASES", "Sleep,Stop 2").split(",")
 BITS = max(1, (len(NAMES) - 1).bit_length())             # D0, then D1 too for 3 or 4
 
@@ -87,6 +95,10 @@ def open_ppk2():
         ppk2.set_source_voltage(3300)  # asked for by the library, unused as a meter
     ppk2.toggle_DUT_power("ON")
     time.sleep(0.5)
+    if WAIT_S:
+        print(f"powered, {WAIT_S:.0f} s to load the image and check it", flush=True)
+        time.sleep(WAIT_S)
+        print("measuring: leave the board alone", flush=True)
     return ppk2
 
 
