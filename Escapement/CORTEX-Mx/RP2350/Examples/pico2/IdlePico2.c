@@ -12,8 +12,12 @@
 ** again. Each instance should start one period after the one before and each event come
 ** when it was due, within a few microseconds; the wake-up's cost shows in both.
 ** BusyPico2 is this image built with IDLE_BUSY: its idle task computes and never
-** sleeps, the other end of the core's current. Both build for the Hazard3 cores too, to
-** compare the two pairs of cores (#77); SLEEP_GATE does not.
+** sleeps, the other end of the core's current. Both build for the Hazard3 cores too,
+** to compare the two pairs of cores (#77); SLEEP_GATE does not. But with SLEEP_GATE,
+** whose gate runs core 1, the image resets core 1, which then waits in the bootrom:
+** the loader leaves it so on the Hazard3 but off on the Cortex-M33, and the PPK2 would
+** count the difference. Held off on the Hazard3, it left core 0 unavailable to the
+** debugger (2026-12-30).
 **
 ** Results, in words: 0 marker, 1 instances measured, 2 largest gap between two starts off
 ** the period, in us, 3 events come, 4 largest gap between the time an event was due and
@@ -38,6 +42,12 @@
 #define WORK        4000                 /* turns of WorkTask's loop */
 #define EVENT_DELAY 40000                /* us */
 #define EVENT_TIMER_INDEX OS_IO_TIMER_2
+
+/* The PSM's FRCE_OFF, its set and clear aliases, core 1's bit (Escapement_Core1.c). */
+#define PSM_FRCE_OFF     *((volatile UINT32 *)(0x40018000 + 0x04))
+#define PSM_FRCE_OFF_SET *((volatile UINT32 *)(0x40018000 + 0x2000 + 0x04))
+#define PSM_FRCE_OFF_CLR *((volatile UINT32 *)(0x40018000 + 0x3000 + 0x04))
+#define PSM_PROC1        (1u << 24)
 
 #ifndef __riscv
    #define VTOR     *((volatile UINT32 *)0xE000ED08)
@@ -68,6 +78,10 @@ int main(void)
   /* The gate first, the first to find TIMER0 in reset after a power-on (#165). */
   #ifdef SLEEP_GATE
      OSInitSleepGate(0,0);
+  #else
+     PSM_FRCE_OFF_SET = PSM_PROC1;
+     while ((PSM_FRCE_OFF & PSM_PROC1) == 0);
+     PSM_FRCE_OFF_CLR = PSM_PROC1;
   #endif
   #ifdef IDLE_BUSY
      _OSIdleHook = Compute;
