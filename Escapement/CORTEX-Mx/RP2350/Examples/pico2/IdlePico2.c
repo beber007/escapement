@@ -13,11 +13,11 @@
 ** when it was due, within a few microseconds; the wake-up's cost shows in both.
 ** BusyPico2 is this image built with IDLE_BUSY: its idle task computes and never
 ** sleeps, the other end of the core's current. Both build for the Hazard3 cores too,
-** to compare the two pairs of cores (#77); SLEEP_GATE does not. But with SLEEP_GATE,
-** whose gate runs core 1, the image resets core 1, which then waits in the bootrom:
-** the loader leaves it so on the Hazard3 but off on the Cortex-M33, and the PPK2 would
-** count the difference. Held off on the Hazard3, it left core 0 unavailable to the
-** debugger (2026-12-30).
+** to compare the two pairs of cores (#77); SLEEP_GATE does not. Except under
+** SLEEP_GATE, whose gate runs core 1, the image resets core 1, which then waits in the
+** bootrom: the loader leaves it so on the Hazard3 but off on the Cortex-M33, and the
+** PPK2 would count the difference. Held off on the Hazard3, it left core 0 unavailable
+** to the debugger (2026-12-30).
 **
 ** Results, in words: 0 marker, 1 instances measured, 2 largest gap between two starts off
 ** the period, in us, 3 events come, 4 largest gap between the time an event was due and
