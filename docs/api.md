@@ -20,10 +20,10 @@ against: `ESCAPEMENT_RELEASE`, "0.3.1", and its numbers `ESCAPEMENT_RELEASE_MAJO
 | Soft | `EscapementSoft.h` | `make KERNEL=SOFT` | (m,k)-firm tasks: m deadlines met in any k instances |
 | Power-aware | `EscapementHardPA.h` | `make KERNEL=PA` (also on the NUCLEO-U385RG-Q and the Pico 2's Arm cores) | hard deadlines, the speed lowered whenever they allow |
 
-Each of the three kernels schedules by earliest deadline first (EDF) or by
-deadline-monotonic priorities (DM); the one on Xh3edf, by EDF only. For the three, the
-choice is made by `SCHEDULER_REAL_TIME_MODE` in the example's `Escapement_Config.h`, or
-by `make SCHEDULER=DEADLINE_MONOTONIC_SCHEDULING`.
+Each of the three kernels, and the one on Xh3edf, schedules by earliest deadline first
+(EDF) or by deadline-monotonic priorities (DM). The choice is made by
+`SCHEDULER_REAL_TIME_MODE` in the example's `Escapement_Config.h`, or by `make
+SCHEDULER=DEADLINE_MONOTONIC_SCHEDULING`.
 
 The power-aware kernel adds a policy, `POWER_MANAGEMENT`. OTE is the default and works
 under either algorithm. DRA and DR_OTE impose EDF*, and DM_SLACK imposes DM; they are
@@ -617,17 +617,21 @@ release does not hold it to the 8 hours of endurance, and ships none of its imag
   (`ESCAPEMENT_LEAD`), below.
 - Tasks in user mode, `make ARCH=riscv KERNEL=XH3EDF BUDGET=1 UMODE=1`
   (`ESCAPEMENT_UMODE`), below.
-- EDF only. Deadline-monotonic scheduling, the execution times and the trace stop its
-  compilation.
+- EDF, or DM on a unit built with `EDF_DM` 1, which escapement-core's SoC is not yet:
+  `make ARCH=riscv KERNEL=XH3EDF SCHEDULER=DEADLINE_MONOTONIC_SCHEDULING`. The pool is
+  for EDF, as the hard kernel's.
+
+The execution times and the trace stop its compilation.
 
 Its times are in ticks of the unit, 150 cycles each: a microsecond at 150 MHz, 8 us on
 escapement-core's SoC, at 18.75 MHz. The timer events (`OSScheduleTimerEvent`) count in
 TIMER0's microseconds there, not in those ticks (`docs/riscv.md`).
 
-`OSStartMultitasking` returns `FALSE` on a unit of another size than `XH3EDF_SLOTS`. The
-tasks run at the lowest levels of the interrupt controller, those of the unit's lines,
-so a device's handler preempts any task. To leave the lines room, levels 7 to 14 of a
-device are one there, 4 to 14 with `WINDOWS=1` (`Escapement_RISCV.h`).
+`OSStartMultitasking` returns `FALSE` on a unit of another size than `XH3EDF_SLOTS`,
+and under DM on a unit without those priorities, which would schedule by EDF. The tasks
+run at the lowest levels of the interrupt controller, those of the unit's lines, so a
+device's handler preempts any task. To leave the lines room, levels 7 to 14 of a device
+are one there, 4 to 14 with `WINDOWS=1` (`Escapement_RISCV.h`).
 
 **Budgets.** A budget tells a task that runs too long from one its period finds
 unfinished. `OSSetBudget(slot, ticks)` gives one to a task, from its next instance on.
@@ -751,19 +755,24 @@ loop. What to know:
 - The event-driven tasks, the queues, the buffers and the pool stay in machine mode:
   `OSCreateSynchronousTask` and `OSCreateTaskLive` refuse a user task.
 
+Under DM it schedules as `EscapementHard.c`: of two tasks of one deadline, the one
+created first goes first and preempts the other, and an event-driven task is due a
+workload after its release, without a server. On 2026-12-31, the two gave the same
+traces on the host for 388 task sets drawn at random, 151 of which held equal deadlines.
+
 Where it schedules otherwise than `EscapementHard.c`:
 
-- Of two tasks of one deadline released at one instant, the hard kernel runs the one
-  created first, the unit the one of the higher slot: with ties on, as the start sets
-  them, each slot of that deadline preempts the one claimed before it before it runs.
-  `OSCreateTask` and `OSCreateSynchronousTask` give the slots in the order of creation,
-  so that is the one created last: two tasks of two ticks, a period and deadline of
-  ten, showed it on the host on 2026-12-18, the hard kernel's trace against
+- Under EDF, of two tasks of one deadline released at one instant, the hard kernel runs
+  the one created first, the unit the one of the higher slot: with ties on, as the start
+  sets them, each slot of that deadline preempts the one claimed before it before it
+  runs. `OSCreateTask` and `OSCreateSynchronousTask` give the slots in the order of
+  creation, so that is the one created last: two tasks of two ticks, a period and
+  deadline of ten, showed it on the host on 2026-12-18, the hard kernel's trace against
   `test_xh3kernel`'s. A task of the pool, in the unit's last slots, runs before their
   tasks of its deadline, whenever it was created. That follows from the unit's rule,
-  which `test/host/xh3edf/ties.txt` checks on its model and the replay of the scripts
-  on its RTL (`test/host/README.md`); no test runs it on the kernel with its pool. A
-  task arriving with the deadline of the one running preempts it, on both.
+  which `test/host/xh3edf/ties.txt` checks on its model and the replay of the scripts on
+  its RTL (`test/host/README.md`); no test runs it on the kernel with its pool. A task
+  arriving with the deadline of the one running preempts it, on both.
 - The unit counts an overrun as the hard kernel does, at the release that finds the
   instance unfinished, and skips that release. It keeps a bit a slot: two overruns of
   one task before the kernel reads them count as one.
@@ -772,13 +781,13 @@ Where it schedules otherwise than `EscapementHard.c`:
   above the devices' handlers too (`Escapement_Xh3edf_a.S`): a long hook delays the
   devices' handlers as well as the tasks. The hook leaves the interrupts masked: the
   handler does not save what a nested trap would overwrite.
-- An event-driven task released is given its deadline by the unit's server, as the
-  hard kernel gives it: the later of the time and the last deadline given, plus the
-  workload. Of tasks signalled at one instant, the hard kernel gives the deadlines in
-  the order of its list of signalled tasks, the last signalled first. The unit gives
+- Under EDF, an event-driven task released is given its deadline by the unit's server,
+  as the hard kernel gives it: the later of the time and the last deadline given, plus
+  the workload. Of tasks signalled at one instant, the hard kernel gives the deadlines
+  in the order of its list of signalled tasks, the last signalled first. The unit gives
   each at its signal, the first signalled first, and of those that waited for their
-  slot's last deadline, the lowest slot first (escapement-core's `hazard3_edf.v`).
-  Their deadlines then differ, not only in order: of two tasks of workloads 100 and 20
+  slot's last deadline, the lowest slot first (escapement-core's `hazard3_edf.v`). Their
+  deadlines then differ, not only in order: of two tasks of workloads 100 and 20
   signalled at 10, the hard kernel gives 110 and 130, the unit 30 and 130 when the
   second is signalled first (`tools/differential.py`). The last one given is the same.
 - The unit's registers are each core's. A signal from core 1 would release the task

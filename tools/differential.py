@@ -29,9 +29,9 @@ times; the trace counts time from the start. At every instant of a trace:
   by response-time analysis for deadline-monotonic scheduling, the power-aware kernels
   having to keep that at the speeds they pick;
 - under EDF at the fastest speed (hard_edf, soft_edf, their _wcet builds, hard_edf_live
-  and the builds of UNIT_ORDER), every task periodic and none overrunning, within the
-  worst response Spuri's analysis gives its task (tools/response_times.py, without the
-  kernel's costs, which the host does not have);
+  and the builds of UNIT_ORDER but xh3_dm), every task periodic and none overrunning,
+  within the worst response Spuri's analysis gives its task (tools/response_times.py,
+  without the kernel's costs, which the host does not have);
 - the timer interrupts only at a release, and once at an instant (lines "I"): the kernel
   has no periodic tick. Not on the builds of UNIT_ORDER, where a unit of the processor
   releases the tasks and its timer interrupt only tells overruns.
@@ -68,11 +68,14 @@ keeps the signals drawn about it, at the same point of its run (edge_signals()),
 the second finds its task running or waiting for its deadline. The kernel signals by its
 queue of event-driven tasks and writes the release to the unit, at the signal if the task
 waits on its event, at its suspension if it runs; the unit then gives the deadlines in
-the order instances() takes for it, so its sets are checked as xh3_model's.
+the order instances() takes for it, so its sets are checked as xh3_model's. xh3_dm is
+that kernel under deadline-monotonic scheduling, checked as hard_dm: there is no server,
+and the order of the signals of one instant changes nothing.
 
   python3 tools/differential.py                 every build, 300 task sets each
   python3 tools/differential.py xh3_model       the model of Xh3edf alone
   python3 tools/differential.py xh3_edf         the kernel on that model
+  python3 tools/differential.py xh3_dm          the same, deadline-monotonic
   python3 tools/differential.py hard_edf 2000   one build, more sets
   python3 tools/differential.py --self-test     faulty traces must be caught
   BUILD=build-O2 python3 tools/differential.py  the binaries of another build of test/host
@@ -114,13 +117,14 @@ BUILDS = ["hard_edf", "hard_dm", "soft_edf", "soft_dm", "pa_edf", "pa_dm", "pa_e
 # as the kernels do, then the signals in the order they are written, where the kernels'
 # order is that of the tasks (instances()). Run after BUILDS, and no build of
 # tools/exhaustive.py, which takes its own from BUILDS.
-UNIT_ORDER = ["xh3_model", "xh3_edf"]
-BINARIES = {"xh3_model": "test_xh3edf", "xh3_edf": "test_xh3kernel"}
+UNIT_ORDER = ["xh3_model", "xh3_edf", "xh3_dm"]
+BINARIES = {"xh3_model": "test_xh3edf", "xh3_edf": "test_xh3kernel",
+            "xh3_dm": "test_xh3kernel_dm"}
 # The builds whose kernel starts its unit's time at 0: their sets run from the phase 0,
 # those drawn to cross the wraparound with the signals drawn about it (nth_set()).
-FROM_ZERO = {"xh3_edf"}
+FROM_ZERO = {"xh3_edf", "xh3_dm"}
 DEADLINE_MONOTONIC = {"hard_dm", "soft_dm", "pa_dm", "pa_dmslack", "hard_dm_wcet",
-                      "soft_dm_wcet", "pa_dm_u3", "pa_dmslack_u3"}
+                      "soft_dm_wcet", "pa_dm_u3", "pa_dmslack_u3", "xh3_dm"}
 # The work done per tick at each operating point of a power-aware build is in
 # tools/speed_reference.py (rates_of); the other builds run at the fastest only.
 DURATION = 6000
@@ -850,7 +854,7 @@ def check(build, tasks, trace, speeds=True, phase=0, decisions=None, overruns=Fa
         except speed_reference.Failure as e:
             raise Failure(str(e))
     if build in ["hard_edf", "soft_edf", "hard_edf_wcet", "soft_edf_wcet",
-                 "hard_edf_live"] + UNIT_ORDER and \
+                 "hard_edf_live"] + UNIT_ORDER and not dm and \
             all(t["kind"] == "P" for t in tasks) and not overruns:
         analysed = [{"period": t["period"], "deadline": t["deadline"], "wcet": t["wcet"]}
                     for t in tasks]
@@ -1244,6 +1248,7 @@ def unit_signals(build, seed, n, tasks):
     any other build."""
     if build not in UNIT_ORDER:
         return tasks, None
+    dm = build in DEADLINE_MONOTONIC
     rng = random.Random("%s-%d-%d-order" % (build, seed, n))
 
     def drawn(tasks):
@@ -1259,10 +1264,11 @@ def unit_signals(build, seed, n, tasks):
         for i in events[:2]:
             moved[i] = dict(tasks[i], signals=[at] + tasks[i]["signals"][1:])
         written = drawn(moved)
-        if not coalesces(moved, False, written):
+        if not coalesces(moved, dm, written) and \
+                (not dm or response_times_hold(moved)):
             return moved, written
     written = drawn(tasks)
-    if coalesces(tasks, False, written):
+    if coalesces(tasks, dm, written):
         written = sorted((s, i) for i, t in enumerate(tasks) if t["kind"] == "E"
                          for s in t["signals"])
     return tasks, written

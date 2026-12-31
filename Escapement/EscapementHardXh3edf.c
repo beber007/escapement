@@ -22,7 +22,8 @@
 ** see LICENSE and NOTICE at the root of this repository.
 */
 /* File EscapementHardXh3edf.c: The hard real-time kernel on Xh3edf, the unit of
-** escapement-core's Hazard3 that schedules by earliest deadline first.
+** escapement-core's Hazard3 that schedules by earliest deadline first, or by
+** deadline-monotonic priorities.
 **
 ** The API is EscapementHard.h's; the unit keeps what EscapementHard.c keeps in queues.
 ** Each periodic task takes a slot of the unit, its period and deadline in the slot's
@@ -48,9 +49,6 @@
 
 #ifdef ESCAPEMENT_VERSION_HARD_XH3EDF
 
-#if SCHEDULER_REAL_TIME_MODE != EARLIEST_DEADLINE_FIRST
-   #error "SCHEDULER_REAL_TIME_MODE is not a scheduler of this kernel: EDF only"
-#endif
 #if defined(ESCAPEMENT_MEASURE_WCET) || defined(ESCAPEMENT_TRACE)
    #error "The kernel on Xh3edf measures no execution times and gives no trace"
 #endif
@@ -69,6 +67,16 @@
    #define FIXED_SLOTS (XH3EDF_SLOTS - ESCAPEMENT_LIVE_TASKS)
 #else
    #define FIXED_SLOTS XH3EDF_SLOTS
+#endif
+/* What orders the unit's slots. Under EDF, ties: an arrival of the running task's
+** deadline preempts it, as the ready queue of EscapementHard.c puts a task arriving
+** before those of its deadline. Under deadline-monotonic scheduling the unit has the
+** lowest slot first among equal deadlines, the task created first, as EscapementHard.c.
+*/
+#if SCHEDULER_REAL_TIME_MODE == DEADLINE_MONOTONIC_SCHEDULING
+   #define SLOTS_ORDER XH3EDF_CTRL_DM
+#else
+   #define SLOTS_ORDER XH3EDF_CTRL_TIES
 #endif
 /* EDFCTRL holds the cycles of a tick less one in 16 bits. */
 #if XH3EDF_TICK_CYCLES < 1 || XH3EDF_TICK_CYCLES > 65536
@@ -587,9 +595,10 @@ void *OSCreateEventDescriptor(void)
 
 /* FUNCTIONS FOR EVENT-DRIVEN TASKS */
 /* An event-driven task takes a slot of the unit, not armed: EDFREL releases it, the
-** unit's server giving its deadline, and keeps one release that comes while the instance
-** runs or waits for its deadline, which EDFDONE makes (docs/api.md, "On escapement-core's
-** Hazard3"). Its record is what the event's queue holds; the start enqueues each. */
+** unit giving its deadline, its server's under EDF, and keeps one release that comes
+** while the instance runs or waits for its deadline, which EDFDONE makes (docs/api.md,
+** "On escapement-core's Hazard3"). Its record is what the event's queue holds; the
+** start enqueues each. */
 typedef struct ETCB {
   FIFOQUEUE *EventQueue;         // The event the task waits for
   struct ETCB *NextETCB;         // Link to the next created ETCB
@@ -707,6 +716,18 @@ static BOOL SlotsMatch(void)
 } /* end of SlotsMatch */
 
 
+/* DeadlineMonotonic: Gives the unit deadline-monotonic priorities, its time stopped.
+** FALSE on a unit built without them (EDF_DM 0), whose bit reads 0: it would schedule
+** by EDF. */
+#if SCHEDULER_REAL_TIME_MODE == DEADLINE_MONOTONIC_SCHEDULING
+static BOOL DeadlineMonotonic(void)
+{
+  _OSXh3edfWrite(XH3EDF_EDFCTRL, XH3EDF_CTRL_DM);
+  return _OSXh3edfRead(XH3EDF_EDFCTRL) == XH3EDF_CTRL_DM;
+} /* end of DeadlineMonotonic */
+#endif
+
+
 /* OSStartMultitasking: The unit releases a slot whose arrival has come whether its time
 ** runs or not, and a second arrival counts an overrun: so f runs with the time stopped
 ** at 0 and nothing armed, the periodic tasks' slots are armed after it at the arrival
@@ -726,13 +747,18 @@ static BOOL SlotsMatch(void)
 ** budgets, and _OSXh3edfOverrun clears the overruns of one left; under
 ** ESCAPEMENT_BUDGET the creations have cleared those of the tasks' slots, f may give
 ** others, and it counts their overruns and tells them to the hook. Returns FALSE when
-** the unit's slots are not the kernel's, when the core has no windows of registers
-** under ESCAPEMENT_WINDOWS or when the memory runs out for the events' queues; never
-** returns otherwise. */
+** the unit's slots are not the kernel's, when it lacks the deadline-monotonic
+** priorities of the scheduler, when the core has no windows of registers under
+** ESCAPEMENT_WINDOWS or when the memory runs out for the events' queues; never returns
+** otherwise. */
 BOOL OSStartMultitasking(void (*f)(void *), void *arg)
 {
   UINT32 slot;
   _OSDisableInterrupts();
+  #if SCHEDULER_REAL_TIME_MODE == DEADLINE_MONOTONIC_SCHEDULING
+     if (!DeadlineMonotonic())
+        return FALSE;
+  #endif
   if (!SlotsMatch() || !BuildEventQueues())
      return FALSE;
   #ifdef ESCAPEMENT_WINDOWS
@@ -742,7 +768,9 @@ BOOL OSStartMultitasking(void (*f)(void *), void *arg)
   /* Timer events take TIMER0's tick (Escapement_TimerEvent.c), the unit's time aside. */
   _OSInitializeTimer();
   _OSXh3edfInitialize();
-  _OSXh3edfWrite(XH3EDF_EDFCTRL, 0);
+  /* The scheduler's mode from here on: a release takes the order it finds, and f may
+  ** signal. */
+  _OSXh3edfWrite(XH3EDF_EDFCTRL, SLOTS_ORDER & XH3EDF_CTRL_DM);
   for (slot = 0; slot < XH3EDF_SLOTS; slot++) {   /* f may create tasks: all of them */
      _OSXh3edfWrite(XH3EDF_EDFSEL, slot);
      _OSXh3edfWrite(XH3EDF_EDFCFG, 0);
@@ -778,14 +806,12 @@ BOOL OSStartMultitasking(void (*f)(void *), void *arg)
            LiveState[slot] = LIVE_ARMED;
         }
   #endif
-  /* Ties: an arrival of the running task's deadline preempts it, as the ready queue of
-  ** EscapementHard.c puts a task arriving before those of its deadline. */
   #ifdef ESCAPEMENT_UMODE
      _OSXh3edfWrite(XH3EDF_EDFCTRL, (UINT32)(XH3EDF_TICK_CYCLES - 1) << 16 |
-                    XH3EDF_CTRL_USER | XH3EDF_CTRL_TIES | XH3EDF_CTRL_ENABLE);
+                    XH3EDF_CTRL_USER | SLOTS_ORDER | XH3EDF_CTRL_ENABLE);
   #else
      _OSXh3edfWrite(XH3EDF_EDFCTRL, (UINT32)(XH3EDF_TICK_CYCLES - 1) << 16 |
-                    XH3EDF_CTRL_TIES | XH3EDF_CTRL_ENABLE);
+                    SLOTS_ORDER | XH3EDF_CTRL_ENABLE);
   #endif
   _OSEnableInterrupts();
   _OSXh3edfIdle();

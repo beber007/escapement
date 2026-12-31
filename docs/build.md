@@ -78,14 +78,14 @@ are chosen on the command line (`architecture.md`):
 
 | Option | Directories | Effect |
 |---|---|---|
-| `SCHEDULER=DEADLINE_MONOTONIC_SCHEDULING` | all five, not with `KERNEL=XH3EDF` | deadline-monotonic scheduling |
+| `SCHEDULER=DEADLINE_MONOTONIC_SCHEDULING` | all five; with `KERNEL=XH3EDF`, for a unit built with `EDF_DM` | deadline-monotonic scheduling |
 | `KERNEL=SOFT` | all five | the (m,k)-firm kernel |
 | `KERNEL=PA` | `pico`, `nucleo-u385`, `pico2` (not with `ARCH=riscv`) | the power-aware kernel |
 | `SCHEDULER=EARLIEST_DEADLINE_FIRST_STAR` | `pico`, `nucleo-u385`, `pico2`, with `KERNEL=PA` | EDF*, which `DRA` and `DR_OTE` build |
 | `POWER=NONE`, `DRA`, `DR_OTE`, `DM_SLACK` | `pico`, `nucleo-u385`, `pico2`, with `KERNEL=PA` | no power management (`NONE`), or another policy than OTE, the default. `DRA` and `DR_OTE` build EDF*, and `DM_SLACK` deadline-monotonic scheduling: these three refuse another `SCHEDULER` |
 | `KERNEL=XH3EDF` | `pico2`, with `ARCH=riscv` | the kernel on escapement-core's Xh3edf (`api.md`, "On escapement-core's Hazard3") |
 | `ARCH=riscv` | `pico2` | for the Hazard3 cores, in `build-riscv/` (`riscv.md`) |
-| `LIVE=4` | `pico`, `pico2`, with the hard kernel under EDF or `KERNEL=XH3EDF` | a pool of tasks created while the kernel runs (`api.md`) |
+| `LIVE=4` | `pico`, `pico2`, with the hard kernel or `KERNEL=XH3EDF`, under EDF | a pool of tasks created while the kernel runs (`api.md`) |
 | `WCET=1` | all but `nucleo-u575`, not with `KERNEL=PA` nor `ARCH=riscv` | the execution times measured (`api.md`, "Measuring execution times") |
 | `UNDERVOLT=1` | `pico`, with `KERNEL=PA` | below the specified core voltage, bench only |
 | `SLEEP_SPEED=0` | `pico`, `nucleo-u385`, `pico2`, with `KERNEL=PA` | the idle task's WFI at the slowest point, 12 MHz on the Pico and the Pico 2, 48 on the U3; another point of the port by its number, any other value refused |

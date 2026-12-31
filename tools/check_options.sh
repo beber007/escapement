@@ -346,14 +346,17 @@ check taken "$P2" ARCH=riscv B=build-riscv LIVE=4
 check refused "$P2" ARCH=riscv B=build-riscv LIVE=2
 check taken "$P2" ARCH=riscv B=build-riscv FLASH= TRACE= WCET= LIVE= SLEEP_GATE= DEEP= \
     RUN= RUN_VSEL= PHASE_PERIODS=
-# KERNEL=XH3EDF, escapement-core's Hazard3 (#207): under ARCH=riscv only, EDF only, and
+# KERNEL=XH3EDF, escapement-core's Hazard3 (#207): under ARCH=riscv only, EDF or DM,
 # LIVE=4 only, as the hard kernel; no other Makefile names it.
 check taken "$P2" ARCH=riscv B=build-riscv KERNEL=XH3EDF
 check taken "$P2" ARCH=riscv B=build-riscv KERNEL=XH3EDF SCHEDULER=EARLIEST_DEADLINE_FIRST
 check refused "$P2" KERNEL=XH3EDF
-check refused "$P2" ARCH=riscv B=build-riscv KERNEL=XH3EDF "$DM"
+check taken "$P2" ARCH=riscv B=build-riscv KERNEL=XH3EDF "$DM"
+check refused "$P2" ARCH=riscv B=build-riscv KERNEL=XH3EDF \
+    SCHEDULER=EARLIEST_DEADLINE_FIRST_STAR
 check taken "$P2" ARCH=riscv B=build-riscv KERNEL=XH3EDF LIVE=4
 check refused "$P2" ARCH=riscv B=build-riscv KERNEL=XH3EDF LIVE=2
+check refused "$P2" ARCH=riscv B=build-riscv KERNEL=XH3EDF LIVE=4 "$DM"
 # With LIVE=4, LiveTasksPico2 alone, named or not: the pool takes four of the unit's
 # eight slots, and another image would lose tasks without a word.
 check taken "$P2" ARCH=riscv B=build-riscv KERNEL=XH3EDF LIVE=4 build-riscv/LiveTasksPico2.elf

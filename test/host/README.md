@@ -430,6 +430,10 @@ deadline preempts the task before it runs.
 | `lead` | `test_xh3kernel_lead`, built with the budgets and `ESCAPEMENT_LEAD` at 2: a period of the lead refused; three periodic tasks and an event-driven one over 20,000 ticks: none starts before its arrival, that of the earliest deadline starts at it, the event-driven one at its signal, no overrun, the wait in no task's budget. The test's handler waits as the port's does: that of the port is `LatencyTickPico2`'s to check, on escapement-core's SoC |
 | `leadshort` | the same build: a period a tick longer than the lead taken, and one of 2^30 ticks |
 | `leaddeleted`, `leadwait` | the same build: a task of the pool deleted once released, before its claim, and in the handler's wait: its last instance runs as soon as the task that deleted it ends, and does not wait for the next arrival, which `EDFSTART` gives from then on |
+| `dm` | `test_xh3kernel_dm`, built for deadline-monotonic scheduling, which runs most of the modes without budgets too: a task of a shorter deadline preempts one due earlier |
+| `dmties` | the same build: four tasks of one deadline, two of them event-driven: the one created first preempts, the others run in their order |
+| `dmevents` | the same build: two events signalled by `f`, then by an interrupt: each instance due a workload after its release, which waits for the last deadline |
+| `dmunit` | the same build, on a unit without these priorities: the start refuses, before `f` |
 | `slots` | `test_xh3kernel_few` and `_more`, the unit given 4 slots under a kernel of 8, and 8 under one of 4: the start refuses, and runs no task |
 | `events` | event-driven tasks beside periodic ones over 30,000 ticks: one woken by a periodic task, one by the start's `f` then by itself, two that share an event, one by a slot buffer filling up; each deadline the server's, the later of the release and the last deadline given, plus the workload |
 | `signals` | a few signals at chosen instants, from `f`, from a task and from an interrupt: each release and its deadline as the unit holds them (`EDFCFG`, `EDFABS`, `EDFSTART`); a signal no task waits for kept once in its event's queue, the next lost; the task that suspends on it releases itself, once; two tasks on one event in turn; what `f` may still create |
@@ -454,7 +458,9 @@ have crossed the wraparound keep the signals drawn about it, a second signal fin
 its task running or waiting for its deadline. On 2026-12-19, without their
 event-driven tasks, 300 sets and 100 that overrun held, 732 releases skipped; the same
 day, with them, 300 sets held, 100 that overrun, 732 releases skipped, 56 with signals
-at one instant.
+at one instant. `xh3_dm` is the kernel under deadline-monotonic scheduling, checked by
+`hard_dm`'s law. On 2026-12-31, 300 sets and 100 that overrun held, 238 releases
+skipped, 64 with signals at one instant.
 `tools/mutants.py xh3` planted 87 mutants in the kernel on 2026-12-18, and the host test
 or `differential.py` killed each. On 2026-12-19, the start disarming every slot of the
 unit before `f` and clearing the overruns, 93: 92 killed, and one declared equivalent

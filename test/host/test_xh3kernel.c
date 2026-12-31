@@ -48,12 +48,22 @@
 **   test_xh3kernel leaddeleted     the same build: a task of the pool deleted once
 **                                  released, before its claim
 **   test_xh3kernel leadwait        the same, in the handler's wait for its arrival
+**   test_xh3kernel dm              built with deadline-monotonic scheduling
+**                                  (test_xh3kernel_dm): the shorter deadline first,
+**                                  though the other's instance is due earlier
+**   test_xh3kernel dmties          the same build: of equal deadlines, the task created
+**                                  first, which preempts the others
+**   test_xh3kernel dmevents        the same build: the deadline of an event-driven task
+**                                  its release plus its workload, from a signal of f on
+**   test_xh3kernel dmunit          the same build on a unit without these priorities:
+**                                  the start refuses
 **   test_xh3kernel slots           built with a unit of fewer slots or more than the
 **                                  kernel's (test_xh3kernel_few, _more): the start refuses
 **   test_xh3kernel events          event-driven tasks beside periodic ones over 30,000
 **                                  ticks: one woken by a periodic task, one by the start's
 **                                  f then by itself, two that share an event, one by a
-**                                  slot buffer filling up; each deadline the server's
+**                                  slot buffer filling up; each deadline the server's,
+**                                  or, in test_xh3kernel_dm, the release's
 **   test_xh3kernel signals         a few signals at chosen instants, from f, from a task
 **                                  and from an interrupt: each release and its deadline
 **                                  as the unit holds them; a signal no task waits for
@@ -505,6 +515,13 @@ static void TestCreate(void)
 ** overruns are the start's. f creates the task of slot 3, which must find it disarmed
 ** too. A task of the set tries to create another, a slot being free: refused once the
 ** kernel runs. */
+#if SCHEDULER_REAL_TIME_MODE == DEADLINE_MONOTONIC_SCHEDULING
+   #define CTRL_STOPPED XH3EDF_CTRL_DM
+   #define CTRL_ORDER XH3EDF_CTRL_DM
+#else
+   #define CTRL_STOPPED 0
+   #define CTRL_ORDER XH3EDF_CTRL_TIES
+#endif
 static UINT32 Seen[10];
 static void BeforeStart(void *argument)
 {
@@ -574,12 +591,13 @@ static void TestStart(void)
   Check("  f runs with the interrupts masked", Seen[0] == 1);
   Check("  after the unit's lines are set, masked, once", Seen[1]);
   Check("  after the timer of the timer events", Seen[2] == 1);
-  Check("  the time at 0 and stopped", Seen[3] == 0 && Seen[4] == 0 && Seen[7] == 0);
+  Check("  the time at 0 and stopped", Seen[3] == 0 && Seen[4] == CTRL_STOPPED &&
+                                         Seen[7] == 0);
   Check("  no slot armed yet", Seen[5] == 0);
   Check("  a task created by f, its slot disarmed", Seen[9] == 1);
   Check("  no task run before f returns", Seen[6] == 0);
-  Check("  then the time runs, ties preempting",
-        HostXh3edfRead(XH3EDF_EDFCTRL) == (XH3EDF_CTRL_ENABLE | XH3EDF_CTRL_TIES));
+  Check("  then the time runs, ties preempting or by deadline-monotonic priorities",
+        HostXh3edfRead(XH3EDF_EDFCTRL) == (XH3EDF_CTRL_ENABLE | CTRL_ORDER));
   Check("  each task released at 0 and at each period after",
         Ends() == 0 && Tasks[0].Runs == 10 && Tasks[1].Runs == 4);
   Check("  a creation once the kernel runs", !CreatedAfterStart);
@@ -1471,12 +1489,17 @@ static void Signal(void *event)
 /* Released: Called by each instance of an event-driven task as it starts. The server's
 ** deadlines grow, so the unit starts these instances in the order it released them:
 ** the deadline of each must be the later of its release and the deadline of the one
-** started before it, plus its workload. */
+** started before it, plus its workload. Under deadline-monotonic scheduling there is no
+** server, and the deadline is the release plus the workload. */
 static UINT32 ServerLast = 0, ServerBreaks = 0, EventRuns = 0, Late = 0;
 static void Released(void)
 {
   UINT32 release = HostXh3edfRead(XH3EDF_EDFSTART), deadline = SlotAbs((UINT32)Current);
-  UINT32 from = (INT32)(ServerLast - release) > 0 ? ServerLast : release;
+  #if SCHEDULER_REAL_TIME_MODE == DEADLINE_MONOTONIC_SCHEDULING
+     UINT32 from = release;
+  #else
+     UINT32 from = (INT32)(ServerLast - release) > 0 ? ServerLast : release;
+  #endif
   if (deadline != from + Tasks[Current].Deadline)
      ServerBreaks += 1;
   ServerLast = deadline;
@@ -1825,6 +1848,141 @@ static void TestSignals(void)
   Check("  each instance ended with the interrupts masked", EndsUnmasked == 0);
 }
 
+/* DEADLINE-MONOTONIC SCHEDULING. Each instance logs its slot, its start, its end and
+** the deadline the unit holds for it. A device's interrupt sends the signals of
+** DmSignals. */
+#if SCHEDULER_REAL_TIME_MODE == DEADLINE_MONOTONIC_SCHEDULING
+#define DM_LOG 16
+typedef struct {
+  UINT32 Slot;
+  INT32 Start, End;
+  UINT32 Deadline;
+} DmRun;
+static DmRun DmRuns[DM_LOG];
+static UINT32 NbDmRuns = 0;
+static void *DmEvent[2];
+static struct { INT32 At; void *Event; } DmSignals[4];
+static UINT32 NbDmSignals = 0, NextDmSignal = 0;
+
+static void DmTask(void *argument)
+{
+  UINT32 slot = (UINT32)Current, n = NbDmRuns++;
+  (void)argument;
+  if (n >= DM_LOG)
+     Fail("more instances than the log holds");
+  DmRuns[n].Slot = slot;
+  DmRuns[n].Start = Now;
+  DmRuns[n].Deadline = SlotAbs(slot);
+  Take(Tasks[slot].Takes);
+  DmRuns[n].End = Now;
+  if (Tasks[slot].Period == 0)
+     Suspend();
+  End();
+}
+
+static BOOL DmPeriodic(UINT32 period, UINT32 deadline, INT32 takes)
+{
+  Tasks[Made].Takes = takes;
+  return Periodic(DmTask, period, deadline, NULL);
+}
+
+static void DmDevice(void)
+{
+  for (; NextDmSignal < NbDmSignals && DmSignals[NextDmSignal].At <= Now;
+       NextDmSignal++)
+     OSScheduleSuspendedTask(DmSignals[NextDmSignal].Event);
+}
+
+static void DmSignal(INT32 at, void *event)
+{
+  DmSignals[NbDmSignals].At = at;
+  DmSignals[NbDmSignals++].Event = event;
+}
+
+/* DmRan: Whether the instances are those of want, in the order of their starts. */
+static BOOL DmRan(const DmRun *want, UINT32 n)
+{
+  UINT32 i;
+  BOOL same = NbDmRuns == n;
+  for (i = 0; i < NbDmRuns; i++) {
+     same = same && DmRuns[i].Slot == want[i].Slot &&
+            DmRuns[i].Start == want[i].Start &&
+            DmRuns[i].End == want[i].End && DmRuns[i].Deadline == want[i].Deadline;
+     printf("  slot %u from %d to %d, due at %u\n", (unsigned)DmRuns[i].Slot,
+            (int)DmRuns[i].Start, (int)DmRuns[i].End, (unsigned)DmRuns[i].Deadline);
+  }
+  return same;
+}
+
+/* TestDm: At 15, slot 1 arrives due at 29, while slot 0 runs, due at 20. */
+static void TestDm(void)
+{
+  static const DmRun want[] = {{1, 0, 2, 14}, {0, 2, 18, 20}, {1, 15, 17, 29}};
+  printf("the shorter relative deadline first\n\n");
+  Check("  two tasks created", DmPeriodic(100, 20, 14) && DmPeriodic(15, 14, 2));
+  Check("  the kernel started", Run(29, NULL));
+  Check("  the shorter preempts, though due later", DmRan(want, 3));
+}
+
+/* TestDmTies: Four tasks of one deadline. The signals of 4 wake slot 2, then slot 0,
+** while slot 1 runs. */
+static void TestDmTies(void)
+{
+  static const DmRun want[] = {{1, 0, 13, 40}, {0, 4, 7, 44}, {2, 13, 16, 44},
+                               {3, 16, 18, 40}};
+  printf("equal relative deadlines\n\n");
+  DmEvent[0] = OSCreateEventDescriptor();
+  DmEvent[1] = OSCreateEventDescriptor();
+  Check("  four tasks created", Synchronous(DmTask, 40, 3, DmEvent[0], NULL) &&
+        DmPeriodic(100, 40, 10) && Synchronous(DmTask, 40, 3, DmEvent[1], NULL) &&
+        DmPeriodic(100, 40, 2));
+  DmSignal(4, DmEvent[1]);
+  DmSignal(4, DmEvent[0]);
+  Device = DmDevice;
+  Check("  the kernel started", Run(90, NULL));
+  Check("  the task created first preempts, the others in their order", DmRan(want, 4));
+}
+
+/* TestDmEvents: f signals the events of slots 0 and 1: with a server, slot 1 would be
+** due at 70, behind slot 2. The signal of 20 waits for slot 1's deadline, 40, and that
+** of 41 gives slot 0 the deadline 41 + 30, which the signal of 50 waits for. */
+static void DmStart(void *argument)
+{
+  (void)argument;
+  OSScheduleSuspendedTask(DmEvent[0]);
+  OSScheduleSuspendedTask(DmEvent[1]);
+}
+
+static void TestDmEvents(void)
+{
+  static const DmRun want[] = {{0, 0, 5, 30}, {1, 5, 10, 40}, {2, 10, 15, 50},
+                               {1, 40, 50, 80}, {0, 41, 46, 71}, {0, 71, 76, 101}};
+  printf("event-driven tasks, without a server\n\n");
+  DmEvent[0] = OSCreateEventDescriptor();
+  DmEvent[1] = OSCreateEventDescriptor();
+  Check("  three tasks created", Synchronous(DmTask, 30, 5, DmEvent[0], NULL) &&
+        Synchronous(DmTask, 40, 5, DmEvent[1], NULL) && DmPeriodic(100, 50, 5));
+  DmSignal(20, DmEvent[1]);
+  DmSignal(41, DmEvent[0]);
+  DmSignal(50, DmEvent[0]);
+  Device = DmDevice;
+  Check("  the kernel started", Run(95, DmStart));
+  Check("  each due a workload after its release, which waits for the last deadline",
+        DmRan(want, 6));
+}
+
+/* TestDmUnit: A unit without the mode would schedule by EDF. */
+static void TestDmUnit(void)
+{
+  printf("a unit without deadline-monotonic priorities\n\n");
+  HostXh3edfHasDM = FALSE;
+  Check("  the task created", DmPeriodic(10, 10, 1));
+  Check("  the start refuses", !Run(100, NULL));
+  Check("  before f and the port's initialisation, and runs no task",
+        Initialized == 0 && NbDmRuns == 0);
+}
+#endif
+
 /* TestTurns: Three event-driven tasks wait for one event, which a periodic task signals
 ** 60 times: they take turns, as in test_scheduler's mode eventturns. OSMalloc gives each
 ** word a small count: the bound at which the indices of the event's queue wrap, were it
@@ -1998,7 +2156,7 @@ static void TestCreateEvents(void)
   HostMallocBudget = -1;
   Check("  before anything else: the port not asked, the time stopped",
         Initialized == 0 && HostTimerInitialised == 0 &&
-        HostXh3edfRead(XH3EDF_EDFCTRL) == 0);
+        HostXh3edfRead(XH3EDF_EDFCTRL) == CTRL_STOPPED);
 }
 
 /* THE SLOT BUFFERS AND THE FIFO QUEUE, which this kernel has from EscapementHard.c, byte
@@ -2451,6 +2609,16 @@ int main(int argc, char *argv[])
         TestUser(TRUE);
      else if (argc > 1 && strcmp(argv[1], "userquiet") == 0)
         TestUserQuiet();
+  #endif
+  #if SCHEDULER_REAL_TIME_MODE == DEADLINE_MONOTONIC_SCHEDULING
+     else if (argc > 1 && strcmp(argv[1], "dm") == 0)
+        TestDm();
+     else if (argc > 1 && strcmp(argv[1], "dmties") == 0)
+        TestDmTies();
+     else if (argc > 1 && strcmp(argv[1], "dmevents") == 0)
+        TestDmEvents();
+     else if (argc > 1 && strcmp(argv[1], "dmunit") == 0)
+        TestDmUnit();
   #endif
   #ifdef ESCAPEMENT_LEAD
      else if (argc > 1 && strcmp(argv[1], "lead") == 0)

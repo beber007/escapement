@@ -66,9 +66,10 @@ UNIT = xh3edf
 # unit given fewer slots than the kernel or more, where the start refuses, and once with
 # a pool of four tasks created and deleted as it runs, there on a unit built without
 # budgets, which the kernel must not touch, and once with that pool and the budgets,
-# then with the tasks in user mode too, or released early.
+# then with the tasks in user mode too, or released early, and once under
+# deadline-monotonic scheduling.
 XH3 = xh3kernel xh3kernel_few xh3kernel_more xh3kernel_live xh3kernel_budget \
-      xh3kernel_user xh3kernel_lead
+      xh3kernel_user xh3kernel_lead xh3kernel_dm
 FLAGS_xh3_edf = -DHOST_KERNEL_XH3EDF
 FLAGS_xh3kernel_few  = -DHOST_XH3EDF_SLOTS=4 -DHOST_KERNEL_SLOTS=8
 FLAGS_xh3kernel_more = -DHOST_KERNEL_SLOTS=4
@@ -81,6 +82,8 @@ FLAGS_xh3kernel_budget = $(FLAGS_xh3_pool) -DESCAPEMENT_BUDGET -DXH3EDF_TICK_CYC
 FLAGS_xh3kernel_user = $(FLAGS_xh3kernel_budget) -DESCAPEMENT_UMODE -falign-functions=16
 # The periodic tasks released 2 ticks early.
 FLAGS_xh3kernel_lead = $(FLAGS_xh3kernel_budget) -DESCAPEMENT_LEAD=2
+FLAGS_xh3_dm = $(FLAGS_xh3_edf) -DHOST_SCHEDULER=2
+FLAGS_xh3kernel_dm = $(FLAGS_xh3_dm)
 FLAGS_hard_edf = -DHOST_SCHEDULER=1
 FLAGS_hard_dm  = -DHOST_SCHEDULER=2
 FLAGS_soft_edf = -DHOST_SCHEDULER=1 -DHOST_KERNEL_SOFT
@@ -280,17 +283,22 @@ run: $(BUILDS:%=$(BUILD)/test_scheduler_%) $(IPC:%=$(BUILD)/test_ipc_%) \
 	   for m in lead leadshort leaddeleted leadwait; do \
 	      ./$(BUILD)/test_xh3kernel_lead $$m || exit 1; done;; \
 	esac
+	@case " $(XH3) " in *" xh3kernel_dm "*) echo; echo "=== xh3_dm"; \
+	   for m in "" create start overrun events turns suspend buffers fifo dm dmties \
+	            dmevents dmunit; do \
+	      ./$(BUILD)/test_xh3kernel_dm $$m || exit 1; done;; \
+	esac
 
 # make refused: a scheduler or a policy that a kernel does not name is refused when it
 # is compiled (#92). The preprocessor reads an unknown name as 0 in each #if:
 # SCHEDULER=DM built parts of EDF and parts of DM, POWER=DRAA no power management,
 # without a word. Each refused case must stop on the #error it names; EDF* (3) and NONE
-# under the power-aware kernel must compile, and the kernel on Xh3edf refuses
-# deadline-monotonic scheduling, the unit scheduling by EDF, and a pool of tasks created
-# as it runs outside 1 to its slots, or an early release outside 1 to 65535 ticks. The
-# other three refuse its own options. The host tests refuse NONE themselves: they need a
-# policy under the power-aware kernel (#126). The CI runs this target as a step of its
-# own: run, which tools/mutants.py runs on each mutant, does not include it.
+# under the power-aware kernel must compile, and the kernel on Xh3edf refuses a pool of
+# tasks created as it runs outside 1 to its slots, or an early release outside 1 to
+# 65535 ticks. The other three refuse its own options. The host tests refuse NONE
+# themselves: they need a policy under the power-aware kernel (#126). The CI runs this
+# target as a step of its own: run, which tools/mutants.py runs on each mutant, does not
+# include it.
 refused:
 	@of= && check() { want=$$1 what=$$2 k=$$3; shift 3; \
 	   if $(CC) $(CFLAGS) -fsyntax-only "$$@" $$k 2>$(BUILD)/refused.txt; then got=taken; \
@@ -312,10 +320,11 @@ refused:
 	check taken - $(PA) -DHOST_KERNEL_PA -DPOWER_MANAGEMENT=NONE && \
 	check taken - $(PA) -DHOST_KERNEL_PA -DHOST_SCHEDULER=2 -DPOWER_MANAGEMENT=NONE && \
 	check taken - $(PA) -DHOST_KERNEL_PA -DHOST_SCHEDULER=3 -DPOWER_MANAGEMENT=NONE && \
-	check refused scheduler $(XH3EDF) -DHOST_KERNEL_XH3EDF -DHOST_SCHEDULER=2 && \
+	check refused scheduler $(XH3EDF) -DHOST_KERNEL_XH3EDF -DHOST_SCHEDULER=0 && \
 	check refused scheduler $(XH3EDF) -DHOST_KERNEL_XH3EDF -DHOST_SCHEDULER=DM && \
 	check refused scheduler $(XH3EDF) -DHOST_KERNEL_XH3EDF -DHOST_SCHEDULER=3 && \
 	check taken - $(XH3EDF) -DHOST_KERNEL_XH3EDF -DHOST_SCHEDULER=1 && \
+	check taken - $(XH3EDF) -DHOST_KERNEL_XH3EDF -DHOST_SCHEDULER=2 && \
 	check refused pool $(XH3EDF) $(FLAGS_xh3_edf) -DESCAPEMENT_LIVE_TASKS=0 && \
 	check refused pool $(XH3EDF) $(FLAGS_xh3_edf) -DESCAPEMENT_LIVE_TASKS=9 && \
 	check taken - $(XH3EDF) $(FLAGS_xh3kernel_live) && \
