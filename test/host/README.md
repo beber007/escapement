@@ -328,7 +328,7 @@ tick happens in the model at one instant, in this order:
 1. the time moves on by one;
 2. every periodic slot whose arrival has come is released, or overruns;
 3. the releases that waited for a deadline now passed are made, the lowest slot first,
-   each taking the server in its turn;
+   each taking the server in its turn, if there is one;
 4. then the kernel's accesses, in the order of its calls.
 
 On the unit, 2 takes the first cycle of the tick and 3 one cycle a slot from that same

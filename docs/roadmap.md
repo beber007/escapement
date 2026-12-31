@@ -615,8 +615,8 @@ The items done are kept below, under Done.
   SCHEDULER=DEADLINE_MONOTONIC_SCHEDULING` builds the kernel for them; its start refuses
   a unit without them. `test_xh3kernel_dm` and `tools/differential.py xh3_dm` check it
   on the model of the unit, which `test/host/xh3edf/dm.txt` ties to its Verilog. The
-  images under EDF are the same bytes as before. escapement-core's SoC is not built with
-  `EDF_DM` yet.
+  images under EDF are the same bytes as before (`objcopy -O binary`). escapement-core's
+  SoC is not built with `EDF_DM` yet.
 
 - **A task deleted as it runs no longer held to its budget (#292), 2026-12-27.** The
   texts said that the kernel on Xh3edf still counted it. The unit counts nothing for a

@@ -1409,7 +1409,8 @@ static void TestTrace(FILE *in, INT32 duration)
 
 /* THE EVENT-DRIVEN TASKS. Each takes a slot the kernel does not arm: a signal releases
 ** it by EDFREL, and the unit's server gives its deadline, the later of the time and the
-** last deadline it gave, plus the task's workload. */
+** last deadline it gave, plus the task's workload; under deadline-monotonic scheduling,
+** without a server, the time plus the workload. */
 
 /* The first fields of an event's descriptor, as the kernel lays them out (FIFOQUEUE):
 ** the tests read the length of its queue, which counts its tasks, and what it holds. */

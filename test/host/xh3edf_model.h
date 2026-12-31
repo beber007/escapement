@@ -59,7 +59,7 @@
 #define XH3EDF_CFG_SIGNAL   0x10   /* a release kept for the end of the instance */
 /* EDFCTRL. */
 #define XH3EDF_CTRL_ENABLE  0x01
-#define XH3EDF_CTRL_TIES    0x02   /* a deadline equal to the running task's preempts */
+#define XH3EDF_CTRL_TIES    0x02   /* by EDF, a deadline as the running task's preempts */
 #define XH3EDF_CTRL_USER    0x04   /* user mode may read the time */
 #define XH3EDF_CTRL_DM      0x08   /* deadline-monotonic priorities, no server */
 /* EDFNEXT when no slot preempts. */
