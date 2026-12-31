@@ -19,7 +19,7 @@
 #ifndef _ESCAPEMENT_XH3EDF_PORT_H_
 #define _ESCAPEMENT_XH3EDF_PORT_H_
 
-#define XH3EDF_EDFCTRL 0xbc0   /* enable, ties preempt (bit 1), cycles a tick less one */
+#define XH3EDF_EDFCTRL 0xbc0   /* the bits XH3EDF_CTRL_, cycles a tick less one */
 #define XH3EDF_EDFTIME 0xbc1   /* the time, in ticks */
 #define XH3EDF_EDFSEL  0xbc2   /* the slot of EDFARR to EDFCFG, EDFBUD to EDFMAX */
 #define XH3EDF_EDFARR  0xbc3
@@ -49,6 +49,7 @@
 #define XH3EDF_CTRL_ENABLE  1u
 #define XH3EDF_CTRL_TIES    2u
 #define XH3EDF_CTRL_USER    4u   /* user mode may read the time */
+#define XH3EDF_CTRL_DM      8u   /* deadline-monotonic priorities; 0 without EDF_DM */
 #define XH3EDF_CFG_PERIODIC 1u
 #define XH3EDF_CFG_ACTIVE   4u   /* read: released and not ended */
 

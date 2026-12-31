@@ -71,6 +71,7 @@ make ARCH=riscv KERNEL=SOFT             # the soft kernel
 make ARCH=riscv SCHEDULER=DEADLINE_MONOTONIC_SCHEDULING
 make ARCH=riscv LIVE=4                  # the pool of live tasks, and LiveTasksPico2
 make ARCH=riscv KERNEL=XH3EDF           # the kernel on escapement-core's Xh3edf
+make ARCH=riscv KERNEL=XH3EDF SCHEDULER=DEADLINE_MONOTONIC_SCHEDULING   # not on the SoC
 make ARCH=riscv KERNEL=XH3EDF LIVE=4    # its pool of live tasks: LiveTasksPico2 alone
 make ARCH=riscv KERNEL=XH3EDF BUDGET=1  # its budgets of cycles, and BudgetPico2
 make ARCH=riscv KERNEL=XH3EDF WINDOWS=1 # its windows of registers, and WindowsPico2
@@ -92,13 +93,14 @@ the power-aware kernel runs on the Arm cores since 2026-12-14, not yet on the Ha
 (#23). `LIVE=4` is taken, and builds `LiveTasksPico2` ("Tasks created while the kernel
 runs" below).
 
-`KERNEL=XH3EDF` builds the kernel that gives scheduling to Xh3edf, the EDF unit of
+`KERNEL=XH3EDF` builds the kernel that gives scheduling to Xh3edf, the unit of
 escapement-core's Hazard3 (#207, `api.md`, "On escapement-core's Hazard3"). The RP2350
 has no such unit: its images run on escapement-core's SoC, not on the Pico 2. The kernel
 is experimental: while no ULX3S, the FPGA board that carries that SoC, is on the bench,
 a release does not hold it to the 8 hours of endurance, and ships none of its images
-(`CLAUDE.md`, "Before a release", item 3). This kernel takes only EDF, and builds the
-examples the hard kernel builds there but the two made for the PPK2, `IdlePico2` and
+(`CLAUDE.md`, "Before a release", item 3). This kernel takes EDF, and DM for a unit
+built with `EDF_DM` 1, which that SoC's is not yet: its start returns there. It builds
+the examples the hard kernel builds there but the two made for the PPK2, `IdlePico2` and
 `BusyPico2`. It builds `LatencyTickPico2` besides, `BudgetPico2` with `BUDGET=1`,
 `WindowsPico2` with `WINDOWS=1` and `UserPico2` with `BUDGET=1 UMODE=1`. With `LIVE=4`
 it builds `LiveTasksPico2` alone, and refuses another image even named: the pool takes
@@ -108,9 +110,9 @@ check its creations. It takes `LIVE` from the command line only: from the enviro
 
 The CI builds the four variants of the hard and soft kernels under EDF and DM, `LIVE=4`,
 `KERNEL=XH3EDF` and `KERNEL=XH3EDF LIVE=4`, these two with `BUDGET=1`, with `WINDOWS=1`,
-with both, and with `BUDGET=1 UMODE=1` without `WINDOWS=1` and with it, and four with
-`LEAD=1`, with Ubuntu's GCC 14.2, and checks that a rebuild gives the same bytes (job
-`riscv`). Homebrew publishes no `riscv64-elf-gcc` for Linux.
+with both, and with `BUDGET=1 UMODE=1` without `WINDOWS=1` and with it, four with
+`LEAD=1`, and two under DM, with Ubuntu's GCC 14.2, and checks that a rebuild gives the
+same bytes (job `riscv`). Homebrew publishes no `riscv64-elf-gcc` for Linux.
 
 ## On the board
 
@@ -183,8 +185,8 @@ each RISC-V instruction into the Arm one it already reads. `fence rw,rw` is the 
 A call is an `auipc` and a `jalr`. A variable is named by its relocations. The CI runs
 it on the four variants of the hard and soft kernels under EDF and DM, `LIVE=4`,
 `KERNEL=XH3EDF` and `KERNEL=XH3EDF LIVE=4`, these two with `BUDGET=1`, with
-`WINDOWS=1`, with both, and with `BUDGET=1 UMODE=1` without `WINDOWS=1` and with it, and
-four with `LEAD=1`, built with GCC 14.2.
+`WINDOWS=1`, with both, and with `BUDGET=1 UMODE=1` without `WINDOWS=1` and with it,
+four with `LEAD=1`, and two under DM, built with GCC 14.2.
 `tools/check_order_mutants.sh` with `ARCH=riscv` removes each barrier in turn. It also
 moves or removes the stores of a task that the timer interrupt relies on. On 2026-11-07,
 with GCC 16.2, the check caught the 9 barriers of the slot buffers, the 7 of the queue,
@@ -254,7 +256,9 @@ The board CI does not run it.
 
 ## The kernel on Xh3edf
 
-escapement-core's Hazard3 has Xh3edf, a unit that schedules by earliest deadline first.
+escapement-core's Hazard3 has Xh3edf, a unit that schedules by earliest deadline first,
+or by deadline-monotonic priorities when built with `EDF_DM` 1. The SoC's unit is not,
+and an image under DM does not start there.
 `make ARCH=riscv KERNEL=XH3EDF` builds `EscapementHardXh3edf.c` on it (#207, `api.md`,
 "On escapement-core's Hazard3"), with a layer of its own in `Escapement/RISC-V/`:
 

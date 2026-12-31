@@ -78,13 +78,13 @@ KERNELS = {
                                         "pa_drote", "pa_dmslack", "pa_edf_u3",
                                         "pa_dm_u3", "pa_edfstar_u3", "pa_dra_u3",
                                         "pa_drote_u3", "pa_dmslack_u3"]),
-    "xh3": ("EscapementHardXh3edf.c", "XH3EDF", ["xh3_edf"]),
+    "xh3": ("EscapementHardXh3edf.c", "XH3EDF", ["xh3_edf", "xh3_dm"]),
 }
 # The kernel on Xh3edf has no test_scheduler: its host tests are test_xh3kernel, in the
 # builds XH3 of test/host/Makefile, its pool of live tasks among them, test_ipc_xh3, and
-# its build of differential.py, xh3_edf.
+# its builds of differential.py, xh3_edf and xh3_dm.
 XH3 = ["xh3kernel", "xh3kernel_few", "xh3kernel_more", "xh3kernel_live",
-       "xh3kernel_budget", "xh3kernel_user", "xh3kernel_lead"]
+       "xh3kernel_budget", "xh3kernel_user", "xh3kernel_lead", "xh3kernel_dm"]
 LIMIT = 600            # seconds gone by each step of a mutant may take, its build one
 AGAIN = ("survived", "late")   # the verdicts --survivors runs again
 

@@ -226,8 +226,8 @@ cppcheck --quiet --error-exitcode=1 --inline-suppr --std=c99 \
 # The kernel on Xh3edf on the model of the unit, with its test (#207), without its pool
 # and with it, as test_xh3kernel_live, with its budgets too, as test_xh3kernel_budget,
 # and with its user mode or its early release besides, as test_xh3kernel_user and
-# test_xh3kernel_lead.
-for options in "" -DESCAPEMENT_LIVE_TASKS=4 \
+# test_xh3kernel_lead, and under deadline-monotonic scheduling, as test_xh3kernel_dm.
+for options in "" -DHOST_SCHEDULER=2 -DESCAPEMENT_LIVE_TASKS=4 \
                "-DESCAPEMENT_LIVE_TASKS=4 -DESCAPEMENT_BUDGET" \
                "-DESCAPEMENT_LIVE_TASKS=4 -DESCAPEMENT_BUDGET -DESCAPEMENT_UMODE" \
                "-DESCAPEMENT_LIVE_TASKS=4 -DESCAPEMENT_BUDGET -DESCAPEMENT_LEAD=2"; do

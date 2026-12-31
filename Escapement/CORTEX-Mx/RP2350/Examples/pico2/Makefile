@@ -114,17 +114,18 @@ ifeq ($(KERNEL),PA)
    AFLAGS += -DESCAPEMENT_VERSION_HARD_PA
 endif
 # make ARCH=riscv KERNEL=XH3EDF builds for escapement-core's Hazard3, whose unit Xh3edf
-# schedules the tasks by EDF (EscapementHardXh3edf.c, #207): in escapement-core's
+# schedules the tasks, by EDF or DM (EscapementHardXh3edf.c, #207): in escapement-core's
 # simulations of that core and of its SoC, or on a ULX3S, not on a Pico 2, whose cores
-# have no such unit.
+# have no such unit. Under DM, the unit must be built with EDF_DM 1, which that SoC's is
+# not: the kernel's start returns there.
 ifeq ($(KERNEL),XH3EDF)
    ifneq ($(ARCH),riscv)
       $(error KERNEL=XH3EDF is not a kernel of the Arm cores but of escapement-core's \
               Hazard3: give ARCH=riscv too)
    endif
-   ifneq ($(filter-out EARLIEST_DEADLINE_FIRST,$(SCHEDULER)),)
-      $(error SCHEDULER=$(SCHEDULER) is not a scheduler of KERNEL=XH3EDF, whose unit \
-              schedules by EDF: give none)
+   ifneq ($(filter-out EARLIEST_DEADLINE_FIRST DEADLINE_MONOTONIC_SCHEDULING,$(SCHEDULER)),)
+      $(error SCHEDULER=$(SCHEDULER) is not a scheduler of KERNEL=XH3EDF: give \
+              EARLIEST_DEADLINE_FIRST or DEADLINE_MONOTONIC_SCHEDULING)
    endif
    CFLAGS += -DESCAPEMENT_VERSION_HARD_XH3EDF
    AFLAGS += -DESCAPEMENT_VERSION_HARD_XH3EDF
@@ -226,6 +227,10 @@ ifneq ($(strip $(LIVE)),)
    # the pool takes four of the unit's eight slots, and SoakPico2's eight tasks, whose
    # creation it does not check, would lose four without a word (#207).
    ifeq ($(KERNEL),XH3EDF)
+      ifneq ($(filter DEADLINE_MONOTONIC_SCHEDULING,$(SCHEDULER)),)
+         $(error LIVE=$(LIVE) is not an option of KERNEL=XH3EDF under \
+                 SCHEDULER=$(SCHEDULER): its pool of tasks is for EDF)
+      endif
       # From the environment, a LIVE=4 left there would turn the other images into
       # LiveTasksPico2 alone without a word: it is taken from the command line only.
       ifneq ($(filter environment%,$(origin LIVE)),)

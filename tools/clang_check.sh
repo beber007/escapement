@@ -5,7 +5,7 @@
 # A third compiler: clang, over our C code compiled as each target builds it, the three
 # kernels under both scheduling algorithms, the Cortex-M layer and each port, for the
 # Cortex-M0+ of the RP2040 and the Cortex-M33 of the RP2350, the STM32U585 and the
-# STM32U385; and the kernel on Xh3edf under EDF, which only escapement-core's Hazard3
+# STM32U385; and the kernel on Xh3edf, which only escapement-core's Hazard3
 # runs, for the Cortex-M33 with the host test's layer; as tools/analyze.sh takes them.
 # The CI builds the images with two versions of GCC; clang reads the same C with a front
 # end of its own, and refused the "b" constraint of GCC's inline assembly until
@@ -54,10 +54,10 @@ done
 # The kernel on Xh3edf (#207), which only escapement-core's Hazard3 runs, make ARCH=riscv
 # KERNEL=XH3EDF, where this script builds for the Arm cores: with the host test's layer,
 # whose macros reach the model of the unit; with its pool (LIVE=4), with its budgets
-# too (BUDGET=1), with user mode besides (UMODE=1), with the early release (LEAD=1), and
-# with none.
+# too (BUDGET=1), with user mode besides (UMODE=1), with the early release (LEAD=1),
+# with none, and with none under deadline-monotonic scheduling.
 echo "== cortex-m33, the kernel on Xh3edf, the host test's layer"
-for options in "" -DESCAPEMENT_LIVE_TASKS=4 \
+for options in "" -DHOST_SCHEDULER=2 -DESCAPEMENT_LIVE_TASKS=4 \
                "-DESCAPEMENT_LIVE_TASKS=4 -DESCAPEMENT_BUDGET" \
                "-DESCAPEMENT_LIVE_TASKS=4 -DESCAPEMENT_BUDGET -DESCAPEMENT_UMODE" \
                "-DESCAPEMENT_LIVE_TASKS=4 -DESCAPEMENT_LEAD=1"; do

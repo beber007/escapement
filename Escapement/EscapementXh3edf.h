@@ -12,9 +12,9 @@
 ** Hazard3), the port gives, in its Escapement_Processor.h:
 **   _OSXh3edfRead(csr), _OSXh3edfWrite(csr, value): csrr and csrw of the unit's CSRs,
 **     which it names XH3EDF_EDF*, with XH3EDF_SLOTS, the unit's slots, its flags
-**     XH3EDF_CFG_PERIODIC, XH3EDF_CFG_ACTIVE, XH3EDF_CTRL_ENABLE, XH3EDF_CTRL_TIES
-**     and, under ESCAPEMENT_UMODE, XH3EDF_CTRL_USER, and XH3EDF_TICK_CYCLES, the
-**     core's cycles in a tick;
+**     XH3EDF_CFG_PERIODIC, XH3EDF_CFG_ACTIVE, XH3EDF_CTRL_ENABLE, XH3EDF_CTRL_TIES,
+**     XH3EDF_CTRL_DM and, under ESCAPEMENT_UMODE, XH3EDF_CTRL_USER, and
+**     XH3EDF_TICK_CYCLES, the core's cycles in a tick;
 **   _OSXh3edfCore(): the core that runs, mhartid, which DEBUG_MODE checks;
 **   _OSXh3edfWindows(), under ESCAPEMENT_WINDOWS: turns on the windows of registers of
 **     the core that runs, 0 if it has none;
