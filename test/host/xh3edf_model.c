@@ -33,7 +33,7 @@
 **   1. the time moves on by one;
 **   2. every periodic slot whose arrival has come is released, or overruns;
 **   3. the event-driven releases that waited for a deadline now passed are made, the
-**      lowest slot first, each taking the server in its turn;
+**      lowest slot first, each taking the server in its turn, if there is one;
 **   4. then the kernel's accesses, in the order of its calls, each whole before the next.
 ** The unit does 2 for all slots in the first cycle of the tick and 3 at one slot a
 ** cycle from that same cycle on, so 4 is what a kernel sees unless it writes within

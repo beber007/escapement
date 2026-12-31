@@ -284,8 +284,8 @@ run: $(BUILDS:%=$(BUILD)/test_scheduler_%) $(IPC:%=$(BUILD)/test_ipc_%) \
 	      ./$(BUILD)/test_xh3kernel_lead $$m || exit 1; done;; \
 	esac
 	@case " $(XH3) " in *" xh3kernel_dm "*) echo; echo "=== xh3_dm"; \
-	   for m in "" create start overrun events turns suspend buffers fifo dm dmties \
-	            dmevents dmunit; do \
+	   for m in "" create start overrun events turns suspend createevents buffers \
+	            fifo dm dmties dmevents dmunit; do \
 	      ./$(BUILD)/test_xh3kernel_dm $$m || exit 1; done;; \
 	esac
 
