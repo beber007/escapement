@@ -288,7 +288,8 @@ Xh3edf is the unit of escapement-core's Hazard3 that schedules tasks by earliest
 deadline first: the core releases the tasks, selects one and preempts. A kernel built
 for it has no ready queue, no arrival queue and no timer handler of its own to test
 here. So the host needs the unit. `xh3edf_model.c` is a model of it in C, written from
-the unit's Verilog, `hazard3/hdl/hazard3_edf.v` of escapement-core at commit c187de2.
+the unit's Verilog, `hazard3/hdl/hazard3_edf.v` of escapement-core at commit c187de2,
+and at 6cfb149 for its deadline-monotonic priorities.
 `test_xh3edf` tests the model alone, and `test_xh3kernel` runs a kernel on it,
 `EscapementHardXh3edf.c` ([below](#the-kernel-on-xh3edf)).
 
@@ -307,6 +308,8 @@ The model holds:
   waits for its slot's last deadline, one kept for the end of the instance, which is
   the unit's SIGNAL per slot, and the next one lost;
 - the selection, the lowest slot among equal deadlines, and `EDFCTRL` bit 1;
+- deadline-monotonic priorities, `EDFCTRL` bit 3, unless a test clears
+  `HostXh3edfHasDM`, for a unit built without them;
 - the stack of running tasks, the claim (`EDFNEXT`) and the end (`EDFDONE`).
 
 The budgets (`EDFBUD`, `EDFUSED`, `EDFMAX`, `EDFRUN`) count cycles, which the model does
@@ -349,7 +352,7 @@ The model does not show three things, which only the unit does:
 | Run | What it checks |
 |---|---|
 | `test_xh3edf` | the unit's rules through the CSR accesses a kernel makes: the reset and the count of slots; periodic slots; equal deadlines; overruns; the server, a release waiting, kept and lost; the order within a tick; `EDFCFG` cleared on an instance released; `EDFLEAD`; the time across its 32 bits; what the unit drops; then six tasks, two of them event-driven, over 30,000 ticks across the wrap, every deadline kept and every instance run |
-| `script xh3edf/*.txt` | ten scripts of CSR accesses, each read held to the value the script expects (`xh3edf/README.md`). escapement-core's `tools/xh3edf_replay.sh` replays the same scripts on the unit |
+| `script xh3edf/*.txt` | eleven scripts of CSR accesses, each read held to the value the script expects (`xh3edf/README.md`). escapement-core's `tools/xh3edf_replay.sh` replays the same scripts on the unit |
 | `trace <ticks> [phase]` | tasks read on the standard input, in the lines of `test_scheduler`'s `trace` less `F` and `B`, run by a loop that stands for the unit's handler; prints who ran when for `tools/differential.py`. A phase starts the unit's time short of the wrap of its 32 bits |
 
 `tools/differential.py` draws its task sets for the model too, as `xh3_model`, and

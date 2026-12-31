@@ -3,19 +3,20 @@
 ** Distributed under the terms of LICENSE at the root of this repository.
 */
 /* File xh3edf_model.c: A model on the host of Xh3edf, the unit of escapement-core's
-** Hazard3 that schedules tasks by earliest deadline first.
+** Hazard3 that schedules tasks by earliest deadline first, or by deadline-monotonic
+** priorities.
 **
 ** Written from the unit itself, hazard3/hdl/hazard3_edf.v of escapement-core at commit
-** c187de2, and from its page, docs/edf.md there: the same registers, the same rules,
-** one statement here for each of the unit's. It is there so that a kernel built for the
-** unit can run on the host, where the unit is not.
+** c187de2, and 6cfb149 for the priorities, and from its page, docs/edf.md there: the
+** same registers, the same rules, one statement here for each of the unit's. It is
+** there so that a kernel built for the unit can run on the host, where the unit is not.
 **
 ** What it holds: the slots, periodic or event-driven; the arrivals, the deadlines and
 ** the overruns of periodic slots, released early by EDFLEAD; the total bandwidth server
 ** of event-driven slots, a release waiting for its slot's last deadline, one kept for
 ** the end of the instance (the SIGNAL of a slot) and the next one lost; the selection,
-** the lowest slot among equal deadlines; the stack of running tasks, the claim and the
-** end.
+** the lowest slot among equal deadlines, absolute or, under EDFCTRL bit 3, relative;
+** the stack of running tasks, the claim and the end.
 **
 ** The budgets (EDFBUD, EDFUSED, EDFMAX, EDFRUN) count cycles, which the model does not
 ** see pass: a test says how many the task on top runs (HostXh3edfCharge). The counts,
@@ -62,17 +63,21 @@
 #endif
 
 static UINT32 Now;                        /* the time, in ticks */
-static BOOL Enable, Ties, UTime;          /* EDFCTRL bits 0, 1 and 2 */
+static BOOL Enable, Ties, UTime, DM;      /* EDFCTRL bits 0 to 3 */
 static UINT32 Divider;                    /* EDFCTRL[31:16], kept to be read back */
 static UINT32 Lead;                       /* EDFLEAD, 16 bits */
 static UINT32 Sel;                        /* EDFSEL, 4 bits */
 static BOOL SelOk;                        /* it names a slot the unit has */
+BOOL HostXh3edfHasDM = TRUE;
 unsigned HostXh3edfCore = 0;                /* _OSXh3edfCore of the kernel (Escapement_Processor.h) */
 static UINT32 Server;                     /* the last deadline the server gave */
 static UINT32 Arrival[HOST_XH3EDF_SLOTS];
 static UINT32 Period[HOST_XH3EDF_SLOTS];
 static UINT32 RelDeadline[HOST_XH3EDF_SLOTS];
 static UINT32 AbsDeadline[HOST_XH3EDF_SLOTS];
+/* What orders the slots, written at the release: the absolute deadline, or the relative
+** one under EDFCTRL bit 3. */
+static UINT32 Key[HOST_XH3EDF_SLOTS];
 static BOOL Periodic[HOST_XH3EDF_SLOTS];
 static BOOL Ready[HOST_XH3EDF_SLOTS];
 static BOOL Active[HOST_XH3EDF_SLOTS];
@@ -105,7 +110,7 @@ void HostXh3edfReset(void)
 {
   UINT32 s;
   Now = 0;
-  Enable = Ties = UTime = FALSE;
+  Enable = Ties = UTime = DM = FALSE;
   Divider = 0;
   Lead = 0;
   Sel = 0;
@@ -113,7 +118,7 @@ void HostXh3edfReset(void)
   Server = 0;
   Depth = 0;
   for (s = 0; s < HOST_XH3EDF_SLOTS; s++) {
-     Arrival[s] = Period[s] = RelDeadline[s] = AbsDeadline[s] = 0;
+     Arrival[s] = Period[s] = RelDeadline[s] = AbsDeadline[s] = Key[s] = 0;
      Periodic[s] = Ready[s] = Active[s] = Overrun[s] = BudgetOverrun[s] = FALSE;
      Pending[s] = Signal[s] = FALSE;
      Budget[s] = Used[s] = Left[s] = Longest[s] = 0;
@@ -145,11 +150,12 @@ static void Follow(void)
 
 /* ReleaseEvent: An event-driven release: the deadline is the later of the time and the
 ** server's last deadline, which Follow has made of Server, plus the slot's relative
-** deadline, and becomes the server's. */
+** deadline, and becomes the server's. Under EDFCTRL bit 3 it counts from the time. */
 static void ReleaseEvent(UINT32 s)
 {
-  Server += RelDeadline[s];
+  Server = (DM ? Now : Server) + RelDeadline[s];
   AbsDeadline[s] = Server;
+  Key[s] = DM ? RelDeadline[s] : AbsDeadline[s];
   Arrival[s] = Now;
   Ready[s] = Active[s] = TRUE;
   Pending[s] = Past[s] = FALSE;
@@ -167,6 +173,7 @@ static void Settle(void)
      /* Released EDFLEAD ticks early, the deadline still counted from the arrival. */
      if (!Active[s] && !Before(Now + Lead, Arrival[s])) {
         AbsDeadline[s] = Arrival[s] + RelDeadline[s];
+        Key[s] = DM ? RelDeadline[s] : AbsDeadline[s];
         Arrival[s] += Period[s];
         Ready[s] = Active[s] = TRUE;
         Past[s] = FALSE;
@@ -187,19 +194,20 @@ static void Settle(void)
   Follow();
 }
 
-/* Best: The ready slot of the earliest deadline, the lowest among equals, or -1. */
+/* Best: The ready slot of the earliest key, the lowest among equals, or -1. */
 static int Best(void)
 {
   int best = -1;
   UINT32 s;
   for (s = 0; s < HOST_XH3EDF_SLOTS; s++)
-     if (Ready[s] && (best < 0 || Before(AbsDeadline[s], AbsDeadline[best])))
+     if (Ready[s] && (best < 0 || Before(Key[s], Key[best])))
         best = (int)s;
   return best;
 }
 
-/* Preempts: Whether that slot is to be claimed: a deadline strictly earlier than that
-** of the task on top, or equal with EDFCTRL bit 1; any ready slot with no task running. */
+/* Preempts: Whether that slot is to be claimed: a key strictly earlier than that of the
+** task on top, or equal with EDFCTRL bit 1, or, under bit 3 whatever bit 1, equal from
+** a lower slot; any ready slot with no task running. */
 static BOOL Preempts(int best)
 {
   UINT32 top;
@@ -207,8 +215,9 @@ static BOOL Preempts(int best)
      return FALSE;
   if (Depth == 0)
      return TRUE;
-  top = AbsDeadline[Stack[Depth - 1]];
-  return Before(AbsDeadline[best], top) || (Ties && AbsDeadline[best] == top);
+  top = Stack[Depth - 1];
+  return Before(Key[best], Key[top]) ||
+         ((DM ? (UINT32)best < top : Ties) && Key[best] == Key[top]);
 }
 
 int HostXh3edfRequest(void)
@@ -275,7 +284,8 @@ UINT32 HostXh3edfRead(UINT32 csr)
      NotModelled("a read", csr);
   switch (csr) {
      case XH3EDF_EDFCTRL:
-        return Divider << 16 | (UINT32)UTime << 2 | (UINT32)Ties << 1 | (UINT32)Enable;
+        return Divider << 16 | (UINT32)DM << 3 | (UINT32)UTime << 2 |
+               (UINT32)Ties << 1 | (UINT32)Enable;
      case XH3EDF_EDFTIME:
      case XH3EDF_EDFREL:       /* csrrw gives the time a release counts from */
         return Now;
@@ -344,6 +354,7 @@ void HostXh3edfWrite(UINT32 csr, UINT32 value)
         Enable = (value & XH3EDF_CTRL_ENABLE) != 0;
         Ties = (value & XH3EDF_CTRL_TIES) != 0;
         UTime = (value & XH3EDF_CTRL_USER) != 0;
+        DM = HostXh3edfHasDM && (value & XH3EDF_CTRL_DM) != 0;
         Divider = value >> 16;
         break;
      case XH3EDF_EDFTIME:      /* the server starts again from the time written */

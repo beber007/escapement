@@ -160,8 +160,12 @@ static void TestReset(void)
   WantOf(0, DL, 77);
   Write(DL, 0);
   WantOf(0, CFG, 0);
-  Write(CTRL, 0xFFFFFFFFu);           /* bits 15:3 are not kept */
+  Write(CTRL, 0xFFFFFFFFu);           /* bits 15:4 are not kept */
+  Want(CTRL, 0xFFFF000Fu);
+  HostXh3edfHasDM = FALSE;            /* nor bit 3 on a unit built without EDF_DM */
+  Write(CTRL, 0xFFFFFFFFu);
   Want(CTRL, 0xFFFF0007u);
+  HostXh3edfHasDM = TRUE;
   Write(LEAD, 0x12345);
   Want(LEAD, 0x2345);
   End("the unit out of reset, and its count of slots");

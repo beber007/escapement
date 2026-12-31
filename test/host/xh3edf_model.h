@@ -25,7 +25,7 @@
 /* The depth of the stack of running tasks, EDF_LEVELS. */
 #define HOST_XH3EDF_LEVELS 16
 
-#define XH3EDF_EDFCTRL  0xbc0   /* enable, ties (bit 1); a tick's cycles - 1 in 31:16 */
+#define XH3EDF_EDFCTRL  0xbc0   /* the bits below; a tick's cycles - 1 in 31:16 */
 #define XH3EDF_EDFTIME  0xbc1   /* the time, in ticks */
 #define XH3EDF_EDFSEL   0xbc2   /* the slot the next five address */
 #define XH3EDF_EDFARR   0xbc3   /* its next arrival */
@@ -61,9 +61,13 @@
 #define XH3EDF_CTRL_ENABLE  0x01
 #define XH3EDF_CTRL_TIES    0x02   /* a deadline equal to the running task's preempts */
 #define XH3EDF_CTRL_USER    0x04   /* user mode may read the time */
+#define XH3EDF_CTRL_DM      0x08   /* deadline-monotonic priorities, no server */
 /* EDFNEXT when no slot preempts. */
 #define XH3EDF_NEXT_NONE    0x80000000u
 
+/* Whether the unit is built with EDF_DM 1, as it is unless a test clears this: without,
+** bit 3 of EDFCTRL reads 0 and does nothing. */
+extern BOOL HostXh3edfHasDM;
 /* The unit as its reset leaves it. */
 void HostXh3edfReset(void);
 /* csrr and csrw of one of the CSRs above. The read of EDFNEXT claims, as on the core.

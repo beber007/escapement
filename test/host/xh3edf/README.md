@@ -67,9 +67,13 @@ after a release. `tools/check_edf.py` of escapement-core checks that on the unit
 | `wrap.txt` | the time across its 32 bits |
 | `early.txt` | `EDFREL` written with the unit disabled, the time stopped at 0: released at once |
 | `early-cfg.txt` | the same, then `EDFCFG` written 0 before the enable: the instance stays |
+| `dm.txt` | `EDFCTRL` bit 3, deadline-monotonic priorities: the order, equal deadlines, no server |
 
 The values of the first eight were worked out by hand from `hazard3_edf.v` at
 escapement-core's commit c187de2, not printed by the model. `early.txt` and
 `early-cfg.txt` came with the kernel's event-driven tasks, whose start lets the
 application signal an event before the unit's time runs (`../test_xh3kernel.c`, mode
-`signals`).
+`signals`). `dm.txt` was worked out from the unit at 6cfb149, and is for a unit built
+with `EDF_DM` 1. `tools/xh3edf_replay.sh` replays the scripts named `dm*` on such a unit
+alone, the others on one built with it and on one without: on 2026-12-31 the eleven
+agreed.

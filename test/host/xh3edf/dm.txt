@@ -1,0 +1,74 @@
+# Copyright (c) 2026 Bertrand Hurst. Part of Escapement, distributed under the terms of
+# LICENSE at the root of this repository.
+#
+# EDFCTRL bit 3, deadline-monotonic priorities, on a unit built with EDF_DM 1: the slots
+# ordered by EDFDL as it was at their release, the lowest first among equals, bit 1
+# without effect, and no server: the deadline of an event-driven slot is its release plus
+# EDFDL.
+w EDFCTRL 8
+w EDFSEL 5
+w EDFPER 1000
+w EDFDL 30
+w EDFCFG 1
+w EDFSEL 2
+w EDFPER 17
+w EDFDL 14
+w EDFCFG 1
+w EDFSEL 4
+w EDFDL 30
+w EDFSEL 6
+w EDFDL 30
+w EDFCTRL 9
+r EDFNEXT 2
+i -1 0
+w EDFDONE 0
+r EDFNEXT 5
+t 17                   # slot 2 again, due at 31: later than slot 5's 30, and first
+i 1 0
+r EDFNEXT 2
+w EDFSEL 2
+r EDFABS 31
+w EDFDONE 0
+i -1 0
+w EDFREL 6             # as slot 5: a higher slot waits
+i -1 0
+w EDFREL 4             # a lower one preempts
+i 1 0
+r EDFNEXT 4
+w EDFCTRL 11           # with bit 1 too, slot 6 still waits
+i -1 0
+w EDFCTRL 9
+w EDFSEL 4
+r EDFABS 47
+w EDFSEL 6
+r EDFABS 47
+w EDFDONE 0
+i -1 0
+w EDFDONE 0
+r EDFNEXT 6
+w EDFREL 4             # waits for its deadline, 47
+w EDFSEL 4
+r EDFCFG 8
+t 29                   # at 46; slot 2 came at 34
+i 1 0
+r EDFCFG 8
+r EDFNEXT 2
+t 1
+r EDFCFG 6
+r EDFABS 77
+r EDFNEXT 0x80000000
+w EDFDONE 0
+r EDFNEXT 4
+r EDFDONE 0x402
+t 4                    # slot 2 at 51
+w EDFSEL 2
+w EDFDL 90             # for its next release alone
+i 2 0
+r EDFNEXT 2
+w EDFDONE 0
+t 17                   # at 68, behind slot 4's 30
+r EDFABS 158
+i -1 0
+w EDFDONE 0
+w EDFDONE 0
+r EDFNEXT 2
