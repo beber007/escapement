@@ -1694,11 +1694,11 @@ static void TestFirmEvents(int n)
   ** of half doubles what the server has not served ahead: 49 + 49 < 100 alone, and
   ** 130 + 49 + (49 - (160 - 130)) < 200 after the event. Under deadline-monotonic
   ** priorities, the event may come at once, then each 60: 2 * 30 from 100, and from
-  ** 130. One of a longer deadline comes after the instance, and does not count. */
+  ** 130. One of an equal deadline or a longer one counts too, once. */
   static const struct { INT32 Wcet, Load, At; } cases[] = {
      #if DM
-        {39, 60, 0}, {40, 60, 0}, {9, 60, 100}, {10, 60, 100}, {99, 150, 0}, {100, 150, 0},
-        {69, 100, 0}, {99, 101, 0}
+        {39, 60, 0}, {40, 60, 0}, {9, 60, 100}, {10, 60, 100}, {69, 150, 0}, {70, 150, 0},
+        {69, 100, 0}, {70, 100, 0}
      #else
         {49, 60, 0}, {50, 60, 0}, {49, 60, 100}, {50, 60, 100}
      #endif
@@ -1708,20 +1708,17 @@ static void TestFirmEvents(int n)
      Fail("no such case");
   printf("An optional instance of %d beside an event-driven task of 30 in %d, %s:\n",
          (int)cases[n].Wcet, (int)cases[n].Load, cases[n].At ? "signalled" : "not signalled");
-  if (cases[n].Load == 100)         /* equal deadlines: the lower slot comes first */
-     FirmSignal = FirmEvent(30, cases[n].Load, 30);
   task = FirmTask(cases[n].Wcet, 100, 100, cases[n].Wcet, 1, 2);
   if (!(OSCreateTask)(Work, task->Wcet, 0, 100, 100, 1, 2, 0, task))
      Fail("a task refused");
-  if (cases[n].Load != 100)
-     FirmSignal = FirmEvent(30, cases[n].Load, 30);
+  FirmSignal = FirmEvent(30, cases[n].Load, 30);
   FirmSignalAt = cases[n].At;
   Device = FirmDevice;
   if (!Run(199, NULL))
      Fail("the start refused");
-  Check(n & 1 && n != 7 ? "  dropped" : "  admitted",
+  Check(n & 1 ? "  dropped" : "  admitted",
         Tests == 1 && HostXh3edfRead(XH3EDF_EDFOPT) == 0 &&
-        task->Runs == (n & 1 && n != 7 ? 1u : 2u));
+        task->Runs == (n & 1 ? 1u : 2u));
 }
 
 /* TestFirmLast: One tick left without the event-driven task, which takes it. Under EDF, the
@@ -1996,10 +1993,8 @@ static BOOL SumAdmits(INT32 slot, INT32 wcet, INT32 now, INT32 deadline)
         }
      }
      else if (t->Event && DM) {
-        if (t->Deadline < SumSet[slot].Deadline ||
-            (t->Deadline == SumSet[slot].Deadline && (INT32)i < slot))
-           for (at = now; at < deadline; at += t->Deadline)
-              work += t->Wcet;
+        for (at = now; at < deadline; at += t->Deadline)
+           work += t->Wcet;
      }
      else if (t->Event) {
         long long needed = 0;

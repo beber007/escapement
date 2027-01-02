@@ -874,18 +874,19 @@ static UINT32 MandatoryWork(UINT32 slot, UINT32 deadline)
 } /* end of MandatoryWork */
 
 #if SCHEDULER_REAL_TIME_MODE == DEADLINE_MONOTONIC_SCHEDULING
-/* EventWork: The work, added to that given, of the event-driven tasks that come before
-** the slot tested, each released now and then once a deadline. Their last deadline may
-** put the first release off, but is not read: 2^31 ticks old, it would pass for one to
-** come. Of equal deadlines the lower slot comes first, as the unit has it. */
-static UINT32 EventWork(UINT32 slot, UINT32 deadline, UINT32 work)
+/* EventWork: The work, added to that given, of the event-driven tasks, each released now
+** and then once a deadline. Those of a later deadline than the instance tested count too:
+** put off by it, one would put off a mandatory task of a later deadline still. All the
+** work released before the deadline then ends before it, and nothing after it is put off.
+** Their last deadline may put the first release off, but is not read: 2^31 ticks old, it
+** would pass for one to come. */
+static UINT32 EventWork(UINT32 deadline, UINT32 work)
 {
   UINT32 s, now = _OSXh3edfRead(XH3EDF_EDFTIME);
   INT32 left = (INT32)(deadline - now);
   for (s = 0; s < Slots && work < MOST_WORK && left > 0; s++) {
      UINT32 wcet = Execution[s], count;
-     if (EventTasks[s].EventQueue == NULL || wcet == 0 || Deadline[s] > Deadline[slot] ||
-         (Deadline[s] == Deadline[slot] && s > slot))
+     if (EventTasks[s].EventQueue == NULL || wcet == 0)
         continue;
      count = ((UINT32)left - 1) / Deadline[s] + 1;
      work = count > MOST_WORK / wcet ? MOST_WORK : work + count * wcet;
@@ -946,7 +947,7 @@ void _OSXh3edfAdmit(void)
      if (s != slot && EventTasks[s].EventQueue == NULL)
         work += MandatoryWork(s,deadline);
   #if SCHEDULER_REAL_TIME_MODE == DEADLINE_MONOTONIC_SCHEDULING
-     work = EventWork(slot,deadline,work);
+     work = EventWork(deadline,work);
   #endif
   /* No division from here on: a mandatory task that arrives waits. */
   _OSDisableInterrupts();
