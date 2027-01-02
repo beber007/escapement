@@ -2150,8 +2150,8 @@ hard 144 and 147 (136 and 139 on 2026-12-06, above), soft 95 and 98, power-aware
 81, the numbers of `mutants.py --list` on `main` at 741a7e5. All but 78 were declared
 equivalent, "a tie the algorithm leaves open". The tie is no longer open:
 `tools/speed_reference.py` gives the slack of DM_SLACK by the order of creation, and the
-soft kernel admits an optional instance counting the event-driven tasks of higher
-priority only (`IsTaskSchedulable`). The hard kernel takes no slack and admits nothing;
+soft kernel admitted an optional instance counting the event-driven tasks of higher
+priority only (`IsTaskSchedulable`; all of them since 2027-01-02). The hard kernel takes no slack and admits nothing;
 there the tie only orders two tasks released together, and the mode makes the order of
 creation the rule for all three kernels.
 

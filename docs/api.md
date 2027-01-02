@@ -117,7 +117,10 @@ optional. An optional instance runs only if the kernel can still meet every mand
 deadline, and that test reads the declared `wcet`, not the time a task actually takes.
 The kernel tests an optional instance once, when nothing else is ready, and a drop is
 final. The test counts every mandatory instance released before the optional one's
-deadline, which is safe and drops more than an exact test would.
+deadline, and under deadline-monotonic scheduling every event-driven task, which is safe
+and drops more than an exact test would. There an event-driven task counts as released at
+once even if it is never signalled: when its `wcet` and the optional instance's reach the
+deadline together, that instance never runs.
 `m = k` makes a task hard. `m` is at least 1 and at most `k`. `startInstance` staggers
 the pattern of mandatory instances between tasks, and `OSGetTaskInstance()` tells a
 task where in its pattern it stands. `wcet` may be 0 when every task has `m = k`.

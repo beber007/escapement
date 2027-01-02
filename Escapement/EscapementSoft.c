@@ -597,12 +597,13 @@ void ScheduleNextTask(void)
 ** is ready when an optional one reaches the head, so only work released later can delay
 ** it: its own WCET, the mandatory instances of every periodic task released before its
 ** deadline (all of them, which overestimates under DM once the instance is promoted),
-** and either the event-driven tasks of higher priority (DM) or the bandwidth Aperiodic-
-** Utilization reserves for them (EDF). A test by processor demand, exact for a kernel
-** that costs nothing, was tried in its place under EDF and taken out: it took up to
-** 420 us at 125 MHz on the RP2040, which it counted nowhere, and a task set missed its
-** deadlines on the board, where this test, 34 us at most, kept them (2026-10-07,
-** docs/method.md).
+** and either the event-driven tasks (DM) or the bandwidth AperiodicUtilization reserves
+** for them (EDF). Under DM those of lower priority count too: put off by the instance,
+** one would put off a mandatory task of a later deadline still. A test by processor
+** demand, exact for a kernel that costs nothing, was tried in its place under EDF and
+** taken out: it took up to 420 us at 125 MHz on the RP2040, which it counted nowhere, and
+** a task set missed its deadlines on the board, where this test, 34 us at most, kept them
+** (2026-10-07, docs/method.md).
 ** Returned value: (BOOL) TRUE if the instance can be scheduled. */
 BOOL IsTaskSchedulable(void)
 {
@@ -656,25 +657,24 @@ BOOL IsTaskSchedulable(void)
   #if SCHEDULER_REAL_TIME_MODE == DEADLINE_MONOTONIC_SCHEDULING
      /* Scan through all event-driven tasks. */
      partial = GetTaskTime();
-     for (etcb = SynchronousTaskList; etcb != NULL; etcb = etcb->NextETCB)
-        if (etcb->StaticPriority < _OSActiveTask->StaticPriority) {
-           if (etcb->NextArrivalTimeLow > partial)
-              tmp = etcb->NextArrivalTimeLow; // Instance is scheduled in the future
+     for (etcb = SynchronousTaskList; etcb != NULL; etcb = etcb->NextETCB) {
+        if (etcb->NextArrivalTimeLow > partial)
+           tmp = etcb->NextArrivalTimeLow; // Instance is scheduled in the future
+        else
+           tmp = partial;                  // Assume instance is scheduled now
+        if ((tmp = _OSActiveTask->NextDeadline - tmp) > 0) {
+           fullInstances = tmp / etcb->PeriodLow;
+           totalWork += fullInstances * etcb->WCET;
+           if ((tmp -= fullInstances * etcb->PeriodLow) > etcb->WCET)
+              totalWork += etcb->WCET;
            else
-              tmp = partial;                  // Assume instance is scheduled now
-           if ((tmp = _OSActiveTask->NextDeadline - tmp) > 0) {
-              fullInstances = tmp / etcb->PeriodLow;
-              totalWork += fullInstances * etcb->WCET;
-              if ((tmp -= fullInstances * etcb->PeriodLow) > etcb->WCET)
-                 totalWork += etcb->WCET;
-              else
-                 totalWork += tmp;
-              /* Bounded as the periodic tasks' sum above: each term is under 2^30, and
-              ** two of them past it overflow (TestFirmHeavyEvents). */
-              if (totalWork > 0x3FFFFFFF)
-                 return FALSE;
-           }
+              totalWork += tmp;
+           /* Bounded as the periodic tasks' sum above: each term is under 2^30, and
+           ** two of them past it overflow (TestFirmHeavyEvents). */
+           if (totalWork > 0x3FFFFFFF)
+              return FALSE;
         }
+     }
   #else
      /* Taking into account EDF event-driven tasks is simpler: During the time that the
      ** optional task is active, it must let a fraction of AperiodicUtilization / 256 to

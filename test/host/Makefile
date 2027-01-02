@@ -203,6 +203,7 @@ run: $(BUILDS:%=$(BUILD)/test_scheduler_%) $(IPC:%=$(BUILD)/test_ipc_%) \
 	                      ./$(BUILD)/test_scheduler_$$b firmeventsdm 1 && \
 	                      ./$(BUILD)/test_scheduler_$$b firmeventsdm 2 && \
 	                      ./$(BUILD)/test_scheduler_$$b firmeventsdm 3 && \
+	                      ./$(BUILD)/test_scheduler_$$b firmeventslonger && \
 	                      ./$(BUILD)/test_scheduler_$$b firmheavy 0 && \
 	                      ./$(BUILD)/test_scheduler_$$b firmheavy 1 && \
 	                      ./$(BUILD)/test_scheduler_$$b firmeventsedf 0 && \

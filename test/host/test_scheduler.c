@@ -1233,10 +1233,9 @@ static void TestPriority(void)
 ** after those of its deadline): a periodic task, an event-driven task signalled before
 ** the timer starts and a second periodic task, all of one deadline and released at
 ** time 0, run in the order of their creation. tools/speed_reference.py orders such a
-** tie the same way for the slack of DM_SLACK, and the soft kernel's admission of an
-** optional instance counts the event-driven tasks of higher priority only (#194). Under
-** EDF, and the power-aware kernel's EDF*, the order of equal deadlines is another rule's,
-** which this mode leaves out. */
+** tie the same way for the slack of DM_SLACK (#194). Under EDF, and the power-aware
+** kernel's EDF*, the order of equal deadlines is another rule's, which this mode leaves
+** out. */
 static void TestTies(void)
 {
   #if SCHEDULER_REAL_TIME_MODE == DEADLINE_MONOTONIC_SCHEDULING
@@ -4600,6 +4599,60 @@ static void TestFirmEventsDM(unsigned which)
   #endif
 }
 
+/* TestFirmEventsLonger: Under DM an event-driven task of a longer deadline than an optional
+** instance cannot delay it, but the instance delays it, and through it a mandatory task of
+** a longer deadline still. The set keeps every deadline at its worst without the optional
+** instances: 30 + 60 before 150, 30 + 60 + 59 before 155. Tested at 200, the instance due
+** at 300 has 30 of its own and 59 of the mandatory task of 231: admitted, it put the event
+** of 201 off to 230, and that task, still there when the event came again at 351, ended at
+** 439 for a deadline of 386. It must be dropped. That of 100, which leaves the event room,
+** must run. */
+static void TestFirmEventsLonger(void)
+{
+  #if BY_DEADLINE
+     printf("\nthe events in the test of an optional instance: under DM only\n");
+  #else
+     static const INT32 wcet[2] = {30, 59}, period[2] = {100, 231}, deadline[2] = {100, 155};
+     TimedTask *events = &Timed[2];
+     unsigned i;
+     char label[96];
+
+     TimedRun = TIMED_BUSY;
+     for (i = 0; i < 2; i += 1) {
+        TimedTask *task = &Timed[i];
+        task->WCET = task->Takes = wcet[i];
+        task->Period = period[i];
+        task->Deadline = deadline[i];
+        task->Only = -1;
+        task->PeriodLowOnly = TRUE;
+        task->Work = NextWork(task);
+        OSCreateTask(TimedTaskCode, wcet[i], 0, period[i], deadline[i], 1, i == 0 ? 3 : 1, 0,
+                     task);
+     }
+     events->WCET = 60;
+     events->Only = -1;
+     events->Work = events->WCET * 256;
+     events->Event = SignalEvent = OSCreateEventDescriptor();
+     OSCreateSynchronousTask(TimedTaskCode, 60, 150, 0, SignalEvent, events);
+     NbTimed = 3;
+     SignalAt[NbSignals++] = 201;
+     SignalAt[NbSignals++] = 351;
+     StartKernel(NULL, NULL);
+     RunTimed(460);
+
+     printf("\nan optional instance and an event-driven task of a longer deadline under DM\n\n");
+     snprintf(label, sizeof label, "  no mandatory instance ended late: %u and %u",
+              Timed[0].LateEnds, Timed[1].LateEnds);
+     Check(label, Timed[0].LateEnds == 0 && Timed[1].LateEnds == 0);
+     snprintf(label, sizeof label, "  the events ended at %d and %d, due at 351 and 501",
+              EventEnds[0], EventEnds[1]);
+     Check(label, NbEventEnds == 2 && EventEnds[0] <= 351 && EventEnds[1] <= 501);
+     snprintf(label, sizeof label, "  the optional instance of 100 ended at %d, and that of "
+              "200 was dropped: the next end at %d", Ends[2], Ends[3]);
+     Check(label, NbEnds > 3 && Ends[2] == 130 && Ends[3] == 330);
+  #endif
+}
+
 /* TestFirmHeavyEvents: The test of an optional instance under DM against an event-driven
 ** task of higher priority whose load nearly fills a turn: a (1,2)-firm task of 100 ticks
 ** every 2^30 - 1, and an event-driven task of 2^30 - 256 in as much, never signalled but
@@ -4711,8 +4764,8 @@ static void TestFirmLong(void)
 }
 
 /* TestFirmEvents: (m,k)-firm tasks alongside an event-driven task, which the test of
-** optional instances must count: under deadline-monotonic scheduling by its instances
-** of higher priority, under EDF by the bandwidth set aside for it. The event-driven task
+** optional instances must count: under deadline-monotonic scheduling by its instances,
+** under EDF by the bandwidth set aside for it. The event-driven task
 ** gives no workload, so the kernel computes it from its WCET and that bandwidth. Each
 ** task also reads where it stands in its pattern with OSGetTaskInstance. */
 static unsigned InstanceMismatches;
@@ -5932,6 +5985,8 @@ int main(int argc, char *argv[])
      else if (argc > 2 && strcmp(argv[1], "firmeventsdm") == 0 &&
               (unsigned)atoi(argv[2]) < sizeof FirmEvents / sizeof FirmEvents[0])
         TestFirmEventsDM((unsigned)atoi(argv[2]));
+     else if (argc > 1 && strcmp(argv[1], "firmeventslonger") == 0)
+        TestFirmEventsLonger();
      else if (argc > 2 && strcmp(argv[1], "firmheavy") == 0)
         TestFirmHeavyEvents((unsigned)atoi(argv[2]));
      else if (argc > 1 && strcmp(argv[1], "firmatwrap") == 0)
