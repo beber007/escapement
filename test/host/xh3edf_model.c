@@ -7,7 +7,8 @@
 ** priorities.
 **
 ** Written from the unit itself, hazard3/hdl/hazard3_edf.v of escapement-core at commit
-** c187de2, and 6cfb149 for the priorities, and from its page, docs/edf.md there: the
+** c187de2, 6cfb149 for the priorities, and the commit that adds EDF_MK, not merged on
+** 2027-01-01, for the (m,k)-firm slots, and from its page, docs/xh3edf.md there: the
 ** same registers, the same rules, one statement here for each of the unit's. It is
 ** there so that a kernel built for the unit can run on the host, where the unit is not.
 **
@@ -16,7 +17,8 @@
 ** of event-driven slots, a release waiting for its slot's last deadline, one kept for
 ** the end of the instance (the SIGNAL of a slot) and the next one lost; the selection,
 ** the lowest slot among equal deadlines, absolute or, under EDFCTRL bit 3, relative;
-** the stack of running tasks, the claim and the end.
+** the stack of running tasks, the claim and the end; the optional instances of the
+** (m,k)-firm slots, waiting until EDFOPT admits or drops them.
 **
 ** The budgets (EDFBUD, EDFUSED, EDFMAX, EDFRUN) count cycles, which the model does not
 ** see pass: a test says how many the task on top runs (HostXh3edfCharge). The counts,
@@ -69,6 +71,8 @@ static UINT32 Lead;                       /* EDFLEAD, 16 bits */
 static UINT32 Sel;                        /* EDFSEL, 4 bits */
 static BOOL SelOk;                        /* it names a slot the unit has */
 BOOL HostXh3edfHasDM = TRUE;
+BOOL HostXh3edfHasMK = TRUE;
+void (*HostXh3edfReadHook)(UINT32 csr) = NULL;
 unsigned HostXh3edfCore = 0;                /* _OSXh3edfCore of the kernel (Escapement_Processor.h) */
 static UINT32 Server;                     /* the last deadline the server gave */
 static UINT32 Arrival[HOST_XH3EDF_SLOTS];
@@ -88,6 +92,13 @@ static BOOL Pending[HOST_XH3EDF_SLOTS];
 ** ticks behind the time does not read as one ahead. */
 static BOOL Past[HOST_XH3EDF_SLOTS];
 static BOOL Signal[HOST_XH3EDF_SLOTS];
+/* (m,k)-firm slots: the pattern of each, the optional instances that wait, and the one
+** whose trial stands. */
+static UINT32 FirmM[HOST_XH3EDF_SLOTS], FirmK[HOST_XH3EDF_SLOTS];
+static UINT32 FirmAcc[HOST_XH3EDF_SLOTS];
+static BOOL Waiting[HOST_XH3EDF_SLOTS];
+static BOOL Trial;
+static UINT32 TrialSlot;
 static UINT32 Depth;
 static UINT32 Stack[HOST_XH3EDF_LEVELS];
 /* The budgets: what EDFBUD holds, the cycles of each slot's instance and what is left
@@ -116,11 +127,15 @@ void HostXh3edfReset(void)
   Sel = 0;
   SelOk = TRUE;
   Server = 0;
+  Trial = FALSE;
+  TrialSlot = 0;
   Depth = 0;
   for (s = 0; s < HOST_XH3EDF_SLOTS; s++) {
      Arrival[s] = Period[s] = RelDeadline[s] = AbsDeadline[s] = Key[s] = 0;
      Periodic[s] = Ready[s] = Active[s] = Overrun[s] = BudgetOverrun[s] = FALSE;
      Pending[s] = Signal[s] = FALSE;
+     FirmM[s] = FirmK[s] = FirmAcc[s] = 0;
+     Waiting[s] = FALSE;
      Budget[s] = Used[s] = Left[s] = Longest[s] = 0;
      Spent[s] = FALSE;
      /* The unit finds its deadlines of 0 passed in its first cycle out of reset, the
@@ -161,6 +176,17 @@ static void ReleaseEvent(UINT32 s)
   Pending[s] = Past[s] = FALSE;
 }
 
+/* NextMandatory: An arrival of the slot goes into its pattern; whether it is mandatory,
+** as each is with m, k and the accumulator at 0. */
+static BOOL NextMandatory(UINT32 s)
+{
+  FirmAcc[s] += FirmM[s];
+  if (FirmAcc[s] < FirmK[s])
+     return FALSE;
+  FirmAcc[s] = (FirmAcc[s] - FirmK[s]) & 0xFF;
+  return TRUE;
+}
+
 /* Settle: Steps 2 and 3 of the order within a tick, and what the unit does by itself in
 ** the cycles after any write: until nothing more is due. */
 static void Settle(void)
@@ -170,13 +196,20 @@ static void Settle(void)
   for (s = 0; s < HOST_XH3EDF_SLOTS; s++) {
      if (!Periodic[s])
         continue;
-     /* Released EDFLEAD ticks early, the deadline still counted from the arrival. */
-     if (!Active[s] && !Before(Now + Lead, Arrival[s])) {
+     /* Released EDFLEAD ticks early, the deadline still counted from the arrival.
+     ** The unit takes one arrival a cycle, until a mandatory one or one ahead of the time.
+     ** A period of 0 leaves the arrival where it is: once here. */
+     while (!Active[s] && !Before(Now + Lead, Arrival[s])) {
         AbsDeadline[s] = Arrival[s] + RelDeadline[s];
         Key[s] = DM ? RelDeadline[s] : AbsDeadline[s];
         Arrival[s] += Period[s];
-        Ready[s] = Active[s] = TRUE;
+        Ready[s] = Active[s] = NextMandatory(s);
+        Waiting[s] = !Ready[s];     /* in the place of one that waited, no overrun */
+        if (TrialSlot == s)
+           Trial = FALSE;
         Past[s] = FALSE;
+        if (Period[s] == 0)
+           break;
      }
      /* An arrival that finds the instance before not ended is skipped, and told. The
      ** unit skips one a cycle until the arrival is ahead of the time; the same number
@@ -185,7 +218,10 @@ static void Settle(void)
      if (Active[s] && !Before(Now, Arrival[s])) {
         Overrun[s] = TRUE;
         if (Period[s] != 0)
-           Arrival[s] += ((Now - Arrival[s]) / Period[s] + 1) * Period[s];
+           do {
+              Arrival[s] += Period[s];
+              (void)NextMandatory(s);
+           } while (!Before(Now, Arrival[s]));
      }
   }
   for (s = 0; s < HOST_XH3EDF_SLOTS; s++)
@@ -223,6 +259,15 @@ static BOOL Preempts(int best)
 int HostXh3edfRequest(void)
 {
   return Preempts(Best()) ? (int)Depth : -1;
+}
+
+BOOL HostXh3edfAdmission(void)
+{
+  UINT32 s;
+  BOOL waiting = FALSE;
+  for (s = 0; s < HOST_XH3EDF_SLOTS; s++)
+     waiting = waiting || Waiting[s];
+  return waiting && Best() < 0 && Depth == 0;
 }
 
 BOOL HostXh3edfOverrun(void)
@@ -277,10 +322,18 @@ static BOOL IsBudget(UINT32 csr)
   return csr >= XH3EDF_EDFBUD && csr <= XH3EDF_EDFRUN;
 }
 
+/* IsFirm: Whether a CSR is one of the three a unit built without EDF_MK lacks. */
+static BOOL IsFirm(UINT32 csr)
+{
+  return csr >= XH3EDF_EDFMK && csr <= XH3EDF_EDFSRV;
+}
+
 UINT32 HostXh3edfRead(UINT32 csr)
 {
   UINT32 s, value = 0;
-  if (HOST_XH3EDF_BUDGET_BITS == 0 && IsBudget(csr))
+  if (HostXh3edfReadHook != NULL)
+     HostXh3edfReadHook(csr);
+  if ((HOST_XH3EDF_BUDGET_BITS == 0 && IsBudget(csr)) || (!HostXh3edfHasMK && IsFirm(csr)))
      NotModelled("a read", csr);
   switch (csr) {
      case XH3EDF_EDFCTRL:
@@ -338,6 +391,14 @@ UINT32 HostXh3edfRead(UINT32 csr)
         return SelOk ? Longest[Sel] : 0;
      case XH3EDF_EDFRUN:
         return Depth == 0 ? 0 : Used[Stack[Depth - 1]];
+     case XH3EDF_EDFMK:
+        return SelOk ? FirmAcc[Sel] << 16 | FirmK[Sel] << 8 | FirmM[Sel] : 0;
+     case XH3EDF_EDFOPT:       /* the slots waiting, and bit 31 for the trial */
+        for (s = 0; s < HOST_XH3EDF_SLOTS; s++)
+           value |= (UINT32)Waiting[s] << s;
+        return value | (UINT32)Trial << 31;
+     case XH3EDF_EDFSRV:
+        return Server;
      default:
         NotModelled("a read", csr);
         return 0;
@@ -347,7 +408,7 @@ UINT32 HostXh3edfRead(UINT32 csr)
 void HostXh3edfWrite(UINT32 csr, UINT32 value)
 {
   UINT32 s;
-  if (HOST_XH3EDF_BUDGET_BITS == 0 && IsBudget(csr))
+  if ((HOST_XH3EDF_BUDGET_BITS == 0 && IsBudget(csr)) || (!HostXh3edfHasMK && IsFirm(csr)))
      NotModelled("a write", csr);
   switch (csr) {
      case XH3EDF_EDFCTRL:
@@ -377,9 +438,38 @@ void HostXh3edfWrite(UINT32 csr, UINT32 value)
            RelDeadline[Sel] = value;
         break;
      case XH3EDF_EDFCFG:       /* an instance released stays so when the bit is cleared */
-        if (SelOk)
+        if (SelOk) {
            Periodic[Sel] = (value & XH3EDF_CFG_PERIODIC) != 0;
+           Waiting[Sel] = FALSE;
+           if (TrialSlot == Sel)
+              Trial = FALSE;
+        }
         break;
+     case XH3EDF_EDFMK:
+        if (SelOk) {
+           FirmM[Sel] = value & 0xFF;
+           FirmK[Sel] = value >> 8 & 0xFF;
+           FirmAcc[Sel] = value >> 16 & 0xFF;
+        }
+        break;
+     case XH3EDF_EDFOPT: {     /* bits 6 and 7 are of the trap levels, not modelled */
+        UINT32 order = value & 0x30;
+        BOOL tried;
+        s = value & 15;
+        if (order == 0 || s >= HOST_XH3EDF_SLOTS)
+           break;
+        tried = Trial && TrialSlot == s && Waiting[s];
+        Trial = order == XH3EDF_OPT_TRY && Waiting[s];
+        if (order == XH3EDF_OPT_TRY)
+           TrialSlot = s;
+        if (order == XH3EDF_OPT_ADMIT && tried && Best() < 0) {
+           Waiting[s] = FALSE;
+           Ready[s] = Active[s] = TRUE;
+        }
+        if (order == XH3EDF_OPT_DROP && tried)
+           Waiting[s] = FALSE;
+        break;
+     }
      case XH3EDF_EDFOVR:
         for (s = 0; s < HOST_XH3EDF_SLOTS; s++) {
            if (value >> s & 1)
@@ -432,6 +522,7 @@ void HostXh3edfWrite(UINT32 csr, UINT32 value)
      case XH3EDF_EDFABS:       /* read only: the unit drops the write */
      case XH3EDF_EDFNEXT:
      case XH3EDF_EDFSTART:
+     case XH3EDF_EDFSRV:
         break;
      default:
         NotModelled("a write", csr);

@@ -66,10 +66,11 @@ UNIT = xh3edf
 # unit given fewer slots than the kernel or more, where the start refuses, and once with
 # a pool of four tasks created and deleted as it runs, there on a unit built without
 # budgets, which the kernel must not touch, and once with that pool and the budgets,
-# then with the tasks in user mode too, or released early, and once under
-# deadline-monotonic scheduling.
+# then with the tasks in user mode too, or released early, once under
+# deadline-monotonic scheduling, and under each with (m,k)-firm tasks.
 XH3 = xh3kernel xh3kernel_few xh3kernel_more xh3kernel_live xh3kernel_budget \
-      xh3kernel_user xh3kernel_lead xh3kernel_dm
+      xh3kernel_user xh3kernel_lead xh3kernel_dm xh3kernel_firm xh3kernel_firm_dm \
+      xh3kernel_firm_margin
 FLAGS_xh3_edf = -DHOST_KERNEL_XH3EDF
 FLAGS_xh3kernel_few  = -DHOST_XH3EDF_SLOTS=4 -DHOST_KERNEL_SLOTS=8
 FLAGS_xh3kernel_more = -DHOST_KERNEL_SLOTS=4
@@ -84,6 +85,13 @@ FLAGS_xh3kernel_user = $(FLAGS_xh3kernel_budget) -DESCAPEMENT_UMODE -falign-func
 FLAGS_xh3kernel_lead = $(FLAGS_xh3kernel_budget) -DESCAPEMENT_LEAD=2
 FLAGS_xh3_dm = $(FLAGS_xh3_edf) -DHOST_SCHEDULER=2
 FLAGS_xh3kernel_dm = $(FLAGS_xh3_dm)
+# The (m,k)-firm tasks.
+FLAGS_xh3_firm = $(FLAGS_xh3_edf) -DESCAPEMENT_FIRM -DFIRM_MARGIN=0
+FLAGS_xh3_firm_dm = $(FLAGS_xh3_dm) -DESCAPEMENT_FIRM -DFIRM_MARGIN=0
+FLAGS_xh3kernel_firm = $(FLAGS_xh3_firm)
+FLAGS_xh3kernel_firm_dm = $(FLAGS_xh3_firm_dm)
+# With the margin of the target.
+FLAGS_xh3kernel_firm_margin = $(FLAGS_xh3_edf) -DESCAPEMENT_FIRM -DFIRM_MARGIN=2
 FLAGS_hard_edf = -DHOST_SCHEDULER=1
 FLAGS_hard_dm  = -DHOST_SCHEDULER=2
 FLAGS_soft_edf = -DHOST_SCHEDULER=1 -DHOST_KERNEL_SOFT
@@ -287,6 +295,32 @@ run: $(BUILDS:%=$(BUILD)/test_scheduler_%) $(IPC:%=$(BUILD)/test_ipc_%) \
 	   for m in "" create start overrun events turns suspend createevents buffers \
 	            fifo dm dmties dmevents dmunit; do \
 	      ./$(BUILD)/test_xh3kernel_dm $$m || exit 1; done;; \
+	esac
+	@case " $(XH3) " in *" xh3kernel_firm "*) echo; echo "=== xh3kernel_firm"; \
+	   for m in "" create start overrun overrunstop events signals turns suspend \
+	            createevents buffers fifo firm firmstart "firmevents 0" "firmevents 1" \
+	            "firmevents 2" "firmevents 3" "firmduring 1" "firmduring 5" \
+	            "firmduring 15" firmread firmtime "firmduring 100" "firmchoice 0" \
+	            "firmchoice 1" "firmchoice 2" "firmheavy 0" \
+	            "firmheavy 1" "firmheavy 2" "firmheavy 3" "firmheavy 4" "firmheavy 5" \
+	            "firmheavy 6" firmlast firmwrap "firmsums 400"; do \
+	      ./$(BUILD)/test_xh3kernel_firm $$m || exit 1; done;; \
+	esac
+	@case " $(XH3) " in *" xh3kernel_firm_dm "*) echo; echo "=== xh3kernel_firm_dm"; \
+	   for m in "" create start overrun events turns suspend createevents dm dmties \
+	            dmevents dmunit firm firmstart "firmevents 0" "firmevents 1" \
+	            "firmevents 2" "firmevents 3" "firmevents 4" "firmevents 5" \
+	            "firmevents 6" "firmevents 7" "firmduring 1" "firmduring 15" firmread \
+	            firmtime "firmchoice 0" "firmchoice 1" \
+	            "firmchoice 2" \
+	            "firmduring 100" "firmheavy 0" "firmheavy 1" "firmheavy 2" \
+	            "firmheavy 3" "firmheavy 4" "firmheavy 5" "firmheavy 6" firmlast firmwrap \
+	            "firmsums 400"; do \
+	      ./$(BUILD)/test_xh3kernel_firm_dm $$m || exit 1; done;; \
+	esac
+	@case " $(XH3) " in *" xh3kernel_firm_margin "*) echo; \
+	   echo "=== xh3kernel_firm_margin"; \
+	   ./$(BUILD)/test_xh3kernel_firm_margin firmsums 200;; \
 	esac
 
 # make refused: a scheduler or a policy that a kernel does not name is refused when it

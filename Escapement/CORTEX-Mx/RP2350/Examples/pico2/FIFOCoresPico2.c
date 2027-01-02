@@ -80,7 +80,7 @@ int main(void)
   Full = OSInitCoreQueue(NODES);
   for (i = 0; i < NODES; i += 1)
      OSEnqueueCoreQueue(Free,OSMalloc(sizeof(RECORD)));
-  #if defined(ESCAPEMENT_VERSION_SOFT)
+  #if defined(ESCAPEMENT_VERSION_SOFT) || defined(ESCAPEMENT_FIRM)
      OSCreateTask(Core0Task,0,0,1000,1000,1,1,0,NULL);
   #else
      OSCreateTask(Core0Task,0,1000,1000,NULL);

@@ -93,6 +93,7 @@ are chosen on the command line (`architecture.md`):
 | `BUDGET=1` | `pico2`, with `ARCH=riscv KERNEL=XH3EDF` | the budgets of cycles of the kernel on Xh3edf, and, without `LIVE=4`, `BudgetPico2`, which checks them (`api.md`, "On escapement-core's Hazard3") |
 | `WINDOWS=1` | `pico2`, with `ARCH=riscv KERNEL=XH3EDF` | the registers of what an interrupt stops kept in the core's windows rather than on the stack, and, without `LIVE=4`, `WindowsPico2`, which checks them (`api.md`, "On escapement-core's Hazard3") |
 | `LEAD=1` | `pico2`, with `ARCH=riscv KERNEL=XH3EDF` | the periodic tasks released that many ticks early, 1 to 65535, for a steadier start; an example's task whose period is no longer is refused, which most examples do not check (`api.md`, "On escapement-core's Hazard3") |
+| `FIRM=1` | `pico2`, with `ARCH=riscv KERNEL=XH3EDF`, not with `BUDGET`, `LEAD`, `LIVE` or `UMODE` | the soft kernel's calls and its (m,k)-firm tasks on the kernel on Xh3edf, for a unit built with `EDF_MK` (`api.md`, "On escapement-core's Hazard3") |
 | `UMODE=1` | `pico2`, with `ARCH=riscv KERNEL=XH3EDF BUDGET=1` | tasks in the core's user mode, and, without `LIVE=4`, `UserPico2`, which checks them (`api.md`, "On escapement-core's Hazard3") |
 | `FLASH=1` | all but `uno-q`, not with `ARCH=riscv` | the images linked into the flash, in `build-flash/` |
 | `TRACE=1` | `pico`, `pico2`, `uno-q`, `nucleo-u385`, not with `ARCH=riscv` | a scheduling trace in RAM; the CI builds it for the Pico alone, `TestTimerEventPico` under the three kernels |

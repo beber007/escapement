@@ -77,7 +77,7 @@ int main(void)
      OSInitProcessorSpeed();
   #endif
   Buffer = OSInitBuffer(WORDS * sizeof(UINT32),OS_BUFFER_TYPE_4_SLOT,NULL);
-  #if defined(ESCAPEMENT_VERSION_SOFT)
+  #if defined(ESCAPEMENT_VERSION_SOFT) || defined(ESCAPEMENT_FIRM)
      OSCreateTask(ReaderTask,0,0,1000,1000,1,1,0,NULL);
   #elif defined(ESCAPEMENT_VERSION_HARD_PA)
      /* The Pico's figures: 32 reads of each place took 314 us at most there, at 125 MHz,

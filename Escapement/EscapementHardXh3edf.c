@@ -41,6 +41,12 @@
 ** event-driven tasks' queue, are EscapementHard.c's, byte for byte
 ** (tools/check_shared.py). What it needs of its port, besides what every kernel needs,
 ** is in EscapementXh3edf.h.
+**
+** Under ESCAPEMENT_FIRM its API is EscapementSoft.h's: of k consecutive instances of a
+** task m are mandatory, and the unit, built with EDF_MK, holds the pattern. It raises
+** its last line while an optional instance waits and nothing runs; _OSXh3edfAdmit tests
+** it there, by the sum of IsTaskSchedulable in EscapementSoft.c, and the unit releases
+** it or drops it. What differs from EscapementSoft.c is in docs/api.md too.
 */
 #include "Escapement.h"           /* Insert the user API with the specific kernel */
 #include "Escapement_Processor.h" /* Architecture dependent defines */
@@ -53,8 +59,9 @@
    #error "The kernel on Xh3edf measures no execution times and gives no trace"
 #endif
 /* The unit's lines 0 to 7 take the priorities 0 to 7, the devices' 8 to 15,
-** or 11 to 15 under ESCAPEMENT_WINDOWS (EscapementXh3edf.h): a ninth slot would take a
-** device's priority, or a window more than the core has. */
+** or 11 to 15 under ESCAPEMENT_WINDOWS, each one more under ESCAPEMENT_FIRM
+** (EscapementXh3edf.h): a ninth slot would take a device's priority, or a window more
+** than the core has. */
 #if XH3EDF_SLOTS < 1 || XH3EDF_SLOTS > 8
    #error "The kernel on Xh3edf takes 1 to 8 slots"
 #endif
@@ -94,6 +101,29 @@
            || ((periodCycles) == 0 && (periodOffset) <= ESCAPEMENT_LEAD)
 #else
    #define OrWithinLead(periodCycles,periodOffset)
+#endif
+
+
+#ifdef ESCAPEMENT_FIRM
+/* The instances of a task: its m, k and accumulator as EDFMK takes them, its declared
+** execution, its first arrival, startInstance periods after the start, and the number of
+** an instance within k, with its arrival (TrackInstance). */
+static UINT32 Firm[XH3EDF_SLOTS];
+static UINT32 Execution[XH3EDF_SLOTS];
+static UINT32 FirstArrival[XH3EDF_SLOTS];
+static UINT32 TrackedArrival[XH3EDF_SLOTS];
+static UINT8 TrackedInstance[XH3EDF_SLOTS];
+static void TrackInstance(UINT32 slot, UINT32 arrival);
+#if SCHEDULER_REAL_TIME_MODE != DEADLINE_MONOTONIC_SCHEDULING
+   static UINT8 AperiodicUtilization = 0;   // the event-driven tasks' share, in 1/256
+#endif
+/* FIRM_MARGIN: Ticks the test keeps between the end it foresees and the deadline: the
+** tick under way as it reads the time, and the cycles from there to the task's start,
+** at most 105 measured on the kernel of escapement-core's sw/edf (2027-01-01) and kept
+** as 150: 2 ticks at 150 cycles a tick. */
+#ifndef FIRM_MARGIN
+   #define FIRM_MARGIN (1 + (150 + XH3EDF_TICK_CYCLES - 1) / XH3EDF_TICK_CYCLES)
+#endif
 #endif
 
 
@@ -149,12 +179,25 @@ static void ClearBudget(UINT32 slot)
 
 
 /* OSCreateTask: Fills a slot's record; the start writes it to the unit. Once the kernel
-** has started, a task cannot be created. */
+** has started, a task cannot be created. Under ESCAPEMENT_FIRM the bounds of m, k and
+** the wcet are EscapementSoft.c's, and the first arrival, startInstance periods, must
+** come before 2^31 ticks. */
+#ifdef ESCAPEMENT_FIRM
+BOOL OSCreateTask(void task(void *), INT32 wcet, UINT16 periodCycles, INT32 periodOffset,
+                  INT32 deadline, UINT8 m, UINT8 k, UINT8 startInstance, void *argument)
+#else
 BOOL OSCreateTask(void task(void *), UINT16 periodCycles, INT32 periodOffset,
                   INT32 deadline, void *argument)
+#endif
 {
   if (BadTiming(periodCycles,periodOffset,deadline))
      return FALSE;
+  #ifdef ESCAPEMENT_FIRM
+     if (m == 0 || k < m || wcet < 0 || wcet > deadline ||
+         (startInstance > 0 && ((UINT32)periodCycles << 30 | (UINT32)periodOffset) >
+                               0x7FFFFFFFu / startInstance))
+        return FALSE;
+  #endif
   if (Started || Slots == FIXED_SLOTS)
      return FALSE;
   #ifdef ESCAPEMENT_UMODE
@@ -165,6 +208,15 @@ BOOL OSCreateTask(void task(void *), UINT16 periodCycles, INT32 periodOffset,
   _OSXh3edfTasks[Slots].Argument = argument;
   Period[Slots] = (UINT32)periodCycles << 30 | (UINT32)periodOffset;
   Deadline[Slots] = (UINT32)deadline;
+  #ifdef ESCAPEMENT_FIRM
+     /* The accumulator at k - 1: the first instance is mandatory. */
+     Firm[Slots] = (UINT32)(k - 1) << 16 | (UINT32)k << 8 | m;
+     Execution[Slots] = (UINT32)wcet;
+     /* Counted up to the one before the first, whose end then needs no division. */
+     FirstArrival[Slots] = startInstance * Period[Slots];
+     TrackedArrival[Slots] = FirstArrival[Slots] - Period[Slots];
+     TrackedInstance[Slots] = k - 1;
+  #endif
   #ifdef ESCAPEMENT_BUDGET
      ClearBudget(Slots);
   #endif
@@ -178,9 +230,52 @@ BOOL OSCreateTask(void task(void *), UINT16 periodCycles, INT32 periodOffset,
 ** claim being the handler's. */
 void OSEndTask(void)
 {
+  #ifdef ESCAPEMENT_FIRM
+     /* Interrupts on: the test counts the instances of slots that wait alone, and this
+     ** one is active; a task that preempts has ended once this one reads the unit. */
+     TrackInstance(_OSXh3edfRead(XH3EDF_EDFDONE) >> 8 & 15,
+                   _OSXh3edfRead(XH3EDF_EDFSTART));
+  #endif
   _OSDisableInterrupts();
   _OSXh3edfEndTask();
 } /* end of OSEndTask */
+
+
+#ifdef ESCAPEMENT_FIRM
+/* InstanceAt: The number of a task's instance of that arrival, from the last counted. */
+static UINT8 InstanceAt(UINT32 slot, UINT32 arrival)
+{
+  UINT32 k = Firm[slot] >> 8 & 255, passed = arrival - TrackedArrival[slot];
+  /* The next one, most often, or the same again, without the divisions. */
+  if (passed != 0)
+     passed = passed == Period[slot] ? 1 : passed / Period[slot] % k;
+  passed += TrackedInstance[slot];
+  return (UINT8)(passed >= k ? passed - k : passed);
+} /* end of InstanceAt */
+
+
+/* TrackInstance: Counts a task's instances up to the one of that arrival, from the last
+** counted. The arrivals have 32 bits: an instance counted at least each 2^32 ticks is
+** never missed. Each that ends is, and each that is tested. */
+static void TrackInstance(UINT32 slot, UINT32 arrival)
+{
+  UINT8 instance = InstanceAt(slot,arrival);
+  TrackedArrival[slot] = arrival;
+  TrackedInstance[slot] = instance;
+} /* end of TrackInstance */
+
+
+/* OSGetTaskInstance: The number of the instance that runs, the caller's: 0 for an event-
+** driven task, which has no k, and while no task runs. */
+UINT8 OSGetTaskInstance(void)
+{
+  UINT32 done = _OSXh3edfRead(XH3EDF_EDFDONE), slot = done >> 8 & 15;
+  if ((done & 31) == 0 || Firm[slot] == 0)
+     return 0;
+  TrackInstance(slot,_OSXh3edfRead(XH3EDF_EDFSTART));
+  return TrackedInstance[slot];
+} /* end of OSGetTaskInstance */
+#endif /* ESCAPEMENT_FIRM */
 
 
 /* The overruns (EscapementHard.h, "OVERRUNS"): the hook the application gave, the count
@@ -612,10 +707,44 @@ static BOOL QueuesBuilt = FALSE;
 
 /* OSCreateSynchronousTask: Like OSCreateTask() but applied to event-driven tasks: a slot
 ** whose relative deadline is the workload. The bounds are EscapementHard.c's. Once the
-** start has built the event queues, f's turn included, a task cannot be created. */
+** start has built the event queues, f's turn included, a task cannot be created. Under
+** ESCAPEMENT_FIRM the workload and the share are EscapementSoft.c's. */
+#ifdef ESCAPEMENT_FIRM
+BOOL OSCreateSynchronousTask(void task(void *), INT32 wcet, INT32 workLoad,
+                             UINT8 aperiodicUtilization, void *event, void *arg)
+#else
 BOOL OSCreateSynchronousTask(void task(void *), INT32 workLoad, void *event, void *arg)
+#endif
 {
   ETCB *etcb;
+  #if defined(ESCAPEMENT_FIRM) && \
+      SCHEDULER_REAL_TIME_MODE != DEADLINE_MONOTONIC_SCHEDULING
+     /* The workload is given, or wcet * 256 / utilization, without the overflow of the
+     ** product; the share kept covers at least wcet / workload, rounded up to a 256th
+     ** (EscapementSoft.c). */
+     UINT8 utilization = AperiodicUtilization < aperiodicUtilization ?
+                                              aperiodicUtilization : AperiodicUtilization;
+     UINT16 needed;
+     if (workLoad <= 0) {
+        if (utilization == 0 || wcet <= 0 || wcet / utilization >= (0x40000000 >> 8))
+           return FALSE;
+        workLoad = wcet / utilization * 256 + wcet % utilization * 256 / utilization;
+     }
+     if (wcet > workLoad)
+        return FALSE;
+     for (needed = 0; wcet > needed * (workLoad >> 8) + ((needed * (workLoad & 0xFF)) >> 8);
+          needed += 1);
+     if (needed > 255)
+        return FALSE;
+     if (utilization < needed)
+        utilization = (UINT8)needed;
+  #elif defined(ESCAPEMENT_FIRM)
+     (void)aperiodicUtilization;
+  #endif
+  #ifdef ESCAPEMENT_FIRM
+     if (wcet < 0 || wcet > workLoad)
+        return FALSE;
+  #endif
   if (event == NULL || ((FIFOQUEUE *)event)->QueueLength == 0xFF ||
       workLoad <= 0 || workLoad >= 0x40000000)
      return FALSE;
@@ -634,6 +763,12 @@ BOOL OSCreateSynchronousTask(void task(void *), INT32 workLoad, void *event, voi
   _OSXh3edfTasks[Slots].Entry = task;
   _OSXh3edfTasks[Slots].Argument = arg;
   Deadline[Slots] = (UINT32)workLoad;
+  #ifdef ESCAPEMENT_FIRM
+     Execution[Slots] = (UINT32)wcet;
+     #if SCHEDULER_REAL_TIME_MODE != DEADLINE_MONOTONIC_SCHEDULING
+        AperiodicUtilization = utilization;
+     #endif
+  #endif
   #ifdef ESCAPEMENT_BUDGET
      ClearBudget(Slots);
   #endif
@@ -698,6 +833,143 @@ static BOOL BuildEventQueues(void)
 } /* end of BuildEventQueues */
 
 
+#ifdef ESCAPEMENT_FIRM
+/* THE OPTIONAL INSTANCES. The sums count in ticks, MOST_WORK or more being too much. */
+#define MOST_WORK 0x3FFFFFFFu
+
+/* Mandatory: Of the next n arrivals of a slot, those mandatory, EDFMK read: the floor of
+** (accumulator + n * m) / k, without the overflow of the product. */
+static UINT32 Mandatory(UINT32 firm, UINT32 n)
+{
+  UINT32 m = firm & 255, k = firm >> 8 & 255, acc = firm >> 16 & 255;
+  return n / k * m + (acc + n % k * m) / k;
+} /* end of Mandatory */
+
+/* MandatoryWork: The work of a periodic slot's mandatory instances released before the
+** deadline, each cut at it. */
+static UINT32 MandatoryWork(UINT32 slot, UINT32 deadline)
+{
+  UINT32 arrival, firm, n, count, tail, wcet = Execution[slot];
+  INT32 left;
+  _OSDisableInterrupts();
+  _OSXh3edfWrite(XH3EDF_EDFSEL, slot);
+  /* An arrival moves both the next one and the accumulator, on the unit between two
+  ** reads too. */
+  do {
+     arrival = _OSXh3edfRead(XH3EDF_EDFARR);
+     firm = _OSXh3edfRead(XH3EDF_EDFMK);
+  } while (arrival != _OSXh3edfRead(XH3EDF_EDFARR));
+  _OSEnableInterrupts();
+  left = (INT32)(deadline - arrival);
+  if (left <= 0 || wcet == 0)
+     return 0;
+  n = ((UINT32)left - 1) / Period[slot] + 1;
+  count = Mandatory(firm,n);
+  if (count > MOST_WORK / wcet)
+     return MOST_WORK;
+  tail = (UINT32)left - (n - 1) * Period[slot];
+  if (tail < wcet && count != Mandatory(firm,n - 1))
+     return (count - 1) * wcet + tail;
+  return count * wcet;
+} /* end of MandatoryWork */
+
+#if SCHEDULER_REAL_TIME_MODE == DEADLINE_MONOTONIC_SCHEDULING
+/* EventWork: The work, added to that given, of the event-driven tasks that come before
+** the slot tested, each released now and then once a deadline. Their last deadline may
+** put the first release off, but is not read: 2^31 ticks old, it would pass for one to
+** come. Of equal deadlines the lower slot comes first, as the unit has it. */
+static UINT32 EventWork(UINT32 slot, UINT32 deadline, UINT32 work)
+{
+  UINT32 s, now = _OSXh3edfRead(XH3EDF_EDFTIME);
+  INT32 left = (INT32)(deadline - now);
+  for (s = 0; s < Slots && work < MOST_WORK && left > 0; s++) {
+     UINT32 wcet = Execution[s], count;
+     if (EventTasks[s].EventQueue == NULL || wcet == 0 || Deadline[s] > Deadline[slot] ||
+         (Deadline[s] == Deadline[slot] && s > slot))
+        continue;
+     count = ((UINT32)left - 1) / Deadline[s] + 1;
+     work = count > MOST_WORK / wcet ? MOST_WORK : work + count * wcet;
+  }
+  return work;
+} /* end of EventWork */
+#endif
+
+/* _OSXh3edfAdmit: Called by the port's handler of the unit's last line, interrupts on,
+** and returns with them off. It tests the instance waiting that the scheduler would run
+** first, as IsTaskSchedulable of EscapementSoft.c: its execution, the mandatory work
+** released before its deadline and the event-driven tasks' must end before it. The line
+** is below all others: a task that preempts the test is in the time, read last. The unit
+** refuses the admission if another instance has come in its place, or while a slot is
+** ready, whose arrival the sums may not hold: the line then calls this again. */
+void _OSXh3edfAdmit(void)
+{
+  UINT32 s, slot = XH3EDF_SLOTS, waiting, work, deadline = 0, now;
+  INT32 left;
+  UINT8 instance;
+  /* The choice, then the count of its instance, interrupts on but for each pair of a
+  ** slot and its deadline: a mandatory task that arrives does not wait for them. */
+  waiting = _OSXh3edfRead(XH3EDF_EDFOPT) & XH3EDF_OPT_WAITING;
+  for (s = 0; s < Slots; s++)
+     if (waiting >> s & 1) {
+        _OSDisableInterrupts();
+        _OSXh3edfWrite(XH3EDF_EDFSEL, s);
+        now = _OSXh3edfRead(XH3EDF_EDFABS);
+        _OSEnableInterrupts();
+        #if SCHEDULER_REAL_TIME_MODE == DEADLINE_MONOTONIC_SCHEDULING
+           if (slot == XH3EDF_SLOTS || Deadline[s] < Deadline[slot]) {
+        #else
+           if (slot == XH3EDF_SLOTS || (INT32)(now - deadline) < 0) {
+        #endif
+              slot = s;
+              deadline = now;
+           }
+     }
+  if (slot == XH3EDF_SLOTS) {
+     _OSDisableInterrupts();
+     return;   // the line fell after it was seen
+  }
+  instance = InstanceAt(slot,deadline - Deadline[slot]);
+  /* The trial opened, then the deadline read again: before, it could be that of an
+  ** instance replaced since. If that one was, or another slot waits since, the choice and
+  ** the count are made again: the line stays up. */
+  _OSDisableInterrupts();
+  _OSXh3edfWrite(XH3EDF_EDFOPT, XH3EDF_OPT_TRY | slot);
+  _OSXh3edfWrite(XH3EDF_EDFSEL, slot);
+  if (_OSXh3edfRead(XH3EDF_EDFABS) != deadline ||
+      (_OSXh3edfRead(XH3EDF_EDFOPT) & XH3EDF_OPT_WAITING) != waiting)
+     return;
+  TrackedArrival[slot] = deadline - Deadline[slot];
+  TrackedInstance[slot] = instance;
+  _OSEnableInterrupts();
+  work = Execution[slot];
+  for (s = 0; s < Slots && work < MOST_WORK; s++)
+     if (s != slot && EventTasks[s].EventQueue == NULL)
+        work += MandatoryWork(s,deadline);
+  #if SCHEDULER_REAL_TIME_MODE == DEADLINE_MONOTONIC_SCHEDULING
+     work = EventWork(slot,deadline,work);
+  #endif
+  /* No division from here on: a mandatory task that arrives waits. */
+  _OSDisableInterrupts();
+  now = _OSXh3edfRead(XH3EDF_EDFTIME);
+  left = (INT32)(deadline - now) - FIRM_MARGIN - (INT32)work;
+  #if SCHEDULER_REAL_TIME_MODE != DEADLINE_MONOTONIC_SCHEDULING
+     /* The server takes its share of the work left after its last deadline: EscapementSoft
+     ** adds rest * share / (256 - share), which must be less than what is left. */
+     if (AperiodicUtilization > 0 && left > 0) {
+        INT32 rest = (INT32)(work - (_OSXh3edfRead(XH3EDF_EDFSRV) - now));
+        if (rest > 0 && (unsigned long long)(UINT32)rest * AperiodicUtilization >=
+                        (unsigned long long)(UINT32)left * (256u - AperiodicUtilization))
+           left = 0;
+     }
+  #endif
+  if (work < MOST_WORK && left > 0)
+     _OSXh3edfWrite(XH3EDF_EDFOPT, XH3EDF_OPT_ADMIT | slot);
+  else
+     _OSXh3edfWrite(XH3EDF_EDFOPT, XH3EDF_OPT_DROP | slot);
+} /* end of _OSXh3edfAdmit */
+#endif /* ESCAPEMENT_FIRM */
+
+
 /* SlotsMatch: Whether the unit has XH3EDF_SLOTS slots, the lines and priorities the port
 ** gives them being that many: the last slot keeps a deadline written to it, the one
 ** after, which the unit does not have, reads 0. EDFSEL itself reads back what is written
@@ -730,9 +1002,9 @@ static BOOL DeadlineMonotonic(void)
 
 /* OSStartMultitasking: The unit releases a slot whose arrival has come whether its time
 ** runs or not, and a second arrival counts an overrun: so f runs with the time stopped
-** at 0 and nothing armed, the periodic tasks' slots are armed after it at the arrival
-** 0, and the time then starts, the first releases waiting for the interrupts to be
-** unmasked. The event-driven slots are never armed: their deadlines are written before
+** at 0 and nothing armed, the periodic tasks' slots are armed after it, and the time
+** then starts, the first releases waiting for the interrupts to be unmasked. The
+** event-driven slots are never armed: their deadlines are written before
 ** f, which may signal, and EDFREL alone releases them. The enable and the time are
 ** written whatever an image before this one left in them, every slot of the unit
 ** disarmed before the time is, and the periodic ones of the tasks, f's among them,
@@ -796,7 +1068,12 @@ BOOL OSStartMultitasking(void (*f)(void *), void *arg)
      _OSXh3edfWrite(XH3EDF_EDFSEL, slot);
      _OSXh3edfWrite(XH3EDF_EDFPER, Period[slot]);
      _OSXh3edfWrite(XH3EDF_EDFDL, Deadline[slot]);
-     _OSXh3edfWrite(XH3EDF_EDFARR, 0);
+     #ifdef ESCAPEMENT_FIRM
+        _OSXh3edfWrite(XH3EDF_EDFMK, Firm[slot]);
+        _OSXh3edfWrite(XH3EDF_EDFARR, FirstArrival[slot]);
+     #else
+        _OSXh3edfWrite(XH3EDF_EDFARR, 0);
+     #endif
      _OSXh3edfWrite(XH3EDF_EDFCFG, XH3EDF_CFG_PERIODIC);
   }
   #ifdef ESCAPEMENT_LIVE_TASKS

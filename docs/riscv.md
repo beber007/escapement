@@ -76,6 +76,7 @@ make ARCH=riscv KERNEL=XH3EDF LIVE=4    # its pool of live tasks: LiveTasksPico2
 make ARCH=riscv KERNEL=XH3EDF BUDGET=1  # its budgets of cycles, and BudgetPico2
 make ARCH=riscv KERNEL=XH3EDF WINDOWS=1 # its windows of registers, and WindowsPico2
 make ARCH=riscv KERNEL=XH3EDF LEAD=1    # its periodic tasks released a tick early
+make ARCH=riscv KERNEL=XH3EDF FIRM=1    # its (m,k)-firm tasks, for a unit with EDF_MK
 make ARCH=riscv KERNEL=XH3EDF BUDGET=1 UMODE=1   # its tasks in user mode, and UserPico2
 make ARCH=riscv RISCV_CROSS_COMPILE=riscv64-unknown-elf-   # Ubuntu's toolchain
 ```
@@ -111,8 +112,9 @@ check its creations. It takes `LIVE` from the command line only: from the enviro
 The CI builds the four variants of the hard and soft kernels under EDF and DM, `LIVE=4`,
 `KERNEL=XH3EDF` and `KERNEL=XH3EDF LIVE=4`, these two with `BUDGET=1`, with `WINDOWS=1`,
 with both, and with `BUDGET=1 UMODE=1` without `WINDOWS=1` and with it, four with
-`LEAD=1`, and two under DM, with Ubuntu's GCC 14.2, and checks that a rebuild gives the
-same bytes (job `riscv`). Homebrew publishes no `riscv64-elf-gcc` for Linux.
+`LEAD=1`, two with `FIRM=1`, one of them under DM, and two others under DM, with
+Ubuntu's GCC 14.2, and checks that a rebuild gives the same bytes (job `riscv`).
+Homebrew publishes no `riscv64-elf-gcc` for Linux.
 
 ## On the board
 
@@ -273,6 +275,7 @@ and an image under DM does not start there.
   `_OSXh3edfOverrun`, above the devices.
 - `Escapement_Xh3edf.c` sets the lines, that of depth d at the core's priority d, 0 to
   7, and `Escapement_RISCV.h` gives the devices 8 to 15, 11 to 15 with `WINDOWS=1`.
+  With `FIRM=1`, each of these starts one higher.
   `Escapement_RISCV.c` leaves the soft timer interrupt out.
 - `RP2350/Escapement_Xh3edf_Timer.c` reads the kernel's time from the unit's.
 

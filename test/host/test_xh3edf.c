@@ -308,6 +308,27 @@ static void TestOverrun(void)
   End("overruns: the bit, the release skipped, the deadline kept");
 }
 
+/* TestOptional: The time written past several arrivals of an (m,k)-firm slot whose
+** instance has ended: each optional one takes the place of the last, and the mandatory one
+** is released, as the unit does, one arrival a cycle. */
+static void TestOptional(void)
+{
+  Begin();
+  Write(SEL, 0);
+  HostXh3edfWrite(XH3EDF_EDFMK, 2u << 16 | 3 << 8 | 1);   /* 1 of 3, the first mandatory */
+  SetPeriodic(0, 5, 5, 0);
+  Write(CTRL, 1);
+  Want(NEXT, 0);
+  Write(DONE, 0);
+  Write(TIME, 16);                    /* 5 and 10, optional, then 15, mandatory */
+  WantLines(0, FALSE);
+  WantValue(__LINE__, "EDFOPT", HostXh3edfRead(XH3EDF_EDFOPT), 0);
+  WantOf(0, CFG, P | R | A);
+  Want(ABS, 20);
+  Want(ARR, 20);
+  End("several arrivals passed at once, optional ones among them");
+}
+
 /* TestServer: Event-driven slots share one server: a release gets the later of the time
 ** and the server's last deadline, plus the slot's relative deadline. One that comes
 ** before the slot's last deadline waits for it; one that finds the slot active or
@@ -894,6 +915,7 @@ int main(int argc, char *argv[])
      TestPeriodic();
      TestTies();
      TestOverrun();
+     TestOptional();
      TestServer();
      TestOrder();
      TestDelete();

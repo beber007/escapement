@@ -57,6 +57,27 @@
 **                                  its release plus its workload, from a signal of f on
 **   test_xh3kernel dmunit          the same build on a unit without these priorities:
 **                                  the start refuses
+**   test_xh3kernel firm            built with ESCAPEMENT_FIRM (test_xh3kernel_firm,
+**                                  _firm_dm): what the creations refuse
+**   test_xh3kernel firmstart       the same: first arrivals put off, and the number each
+**                                  instance reads, tests dropping some between
+**   test_xh3kernel firmevents <n>  the same: an optional instance that the event-driven
+**                                  tasks leave just the time for, or a tick too little
+**   test_xh3kernel firmduring <n>  the same: n ticks pass in each test; a mandatory task
+**                                  that comes meanwhile runs at once, an instance
+**                                  replaced is not admitted
+**   test_xh3kernel firmtime        the same: the time of a test itself, and of a task that
+**                                  preempts it, leave an instance too little
+**   test_xh3kernel firmchoice <n>  the same: another instance waits, or the one chosen is
+**                                  replaced, while a test chooses (0 to 2)
+**   test_xh3kernel firmread        the same: an arrival between two reads of its slot
+**   test_xh3kernel firmheavy <n>   the same: declared executions whose sum passes 2^30
+**   test_xh3kernel firmlast        the same: one tick left, which the event-driven task's
+**                                  share, or its instance, takes
+**   test_xh3kernel firmsums <n>    the same: n sets drawn at random, the first test of each
+**                                  against a sum of this file's own, at the longest
+**                                  execution it admits and a tick past it
+**   test_xh3kernel firmwrap        the same: instances dropped over more than 2^32 ticks
 **   test_xh3kernel slots           built with a unit of fewer slots or more than the
 **                                  kernel's (test_xh3kernel_few, _more): the start refuses
 **   test_xh3kernel events          event-driven tasks beside periodic ones over 30,000
@@ -103,6 +124,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/mman.h>
 #include <sys/wait.h>
 #include <unistd.h>
 #include "Escapement.h"
@@ -113,6 +135,16 @@
    int __llvm_profile_write_file(void);
 #endif
 extern unsigned HostTimerInitialised;   /* host_port.c */
+
+/* Under ESCAPEMENT_FIRM (test_xh3kernel_firm and _firm_dm) the kernel takes the soft
+** kernel's API: the tasks of the other modes are then mandatory ones of no declared
+** execution. The modes firm* call the functions themselves, their names in brackets. */
+#ifdef ESCAPEMENT_FIRM
+   #define OSCreateTask(task,cycles,offset,deadline,argument) \
+              OSCreateTask(task,0,cycles,offset,deadline,1,1,0,argument)
+   #define OSCreateSynchronousTask(task,workLoad,event,argument) \
+              OSCreateSynchronousTask(task,0,workLoad,0,event,argument)
+#endif
 
 static unsigned Failures = 0;
 
@@ -145,6 +177,8 @@ typedef struct {
   INT32 Takes;                     /* ticks an instance takes */
   BOOL Each;                       /* or EachTakes, by the number of its release */
   UINT32 Runs, Late, WrongStart, OverrunsSeen;
+  INT32 Wcet;                      /* an (m,k)-firm task's, with its M and K, else 0 */
+  UINT8 M, K;
   void *Event;                     /* an event-driven task's, its workload in Deadline */
 } RunTask;
 static RunTask Tasks[XH3EDF_SLOTS];
@@ -240,6 +274,63 @@ static jmp_buf *Frame = NULL;
 #endif
 static UINT32 MretCycles = 0;
 
+/* Admission: The handler of the unit's last line, below all others: what the kernel
+** unmasks the interrupts for takes them above it, and not the line again. The unit is at
+** the instant Now: an end still Due leaves it a tick behind, which the test would take
+** for a tick more. TestTicks: the ticks each test takes, the idle loop's for the trace,
+** when it unmasks for the TicksAt-th time: with one slot waiting, 1 is during the choice
+** and 2 once the trial is open. TicksOnce: the first test alone takes them. */
+#ifdef ESCAPEMENT_FIRM
+   static BOOL Admitting = FALSE, Ticking = FALSE;
+   static INT32 TestTicks = 0, TicksLeft = 0;
+   static UINT32 TicksAt = 2, Unmasked = 0;
+   static BOOL TicksOnce = FALSE;
+   static UINT32 MaskedDeadlines = 0;     /* read since the last time the test unmasked */
+   static UINT32 Tests = 0, Opened = 0;   /* and the times they unmask */
+   static void Interrupts(void);
+   /* The unit selects one slot for all: an interrupt that selects another, as a handler
+   ** of the kernel's other options does, must not come before the slot is read. */
+   static UINT32 ReadArrives = 0;    /* the register whose masked read a tick precedes */
+   static void AdmissionRead(UINT32 csr)
+   {
+     if (!Admitting || Ticking)
+        return;
+     if ((csr == XH3EDF_EDFARR || csr == XH3EDF_EDFMK || csr == XH3EDF_EDFABS) &&
+         !HostMasked)
+        Fail("a slot read unmasked in a test");
+     if (csr == XH3EDF_EDFABS && ++MaskedDeadlines > 1)
+        Fail("a test that masks the interrupts for more than one slot");
+     if (csr == ReadArrives && HostMasked) {
+        ReadArrives = 0;
+        Spend();
+        Due = FALSE;
+        HostXh3edfTick();
+     }
+   }
+   static void (*TestHook)(BOOL before) = NULL;
+   static void Admission(void)
+   {
+     HostXh3edfReadHook = AdmissionRead;
+     while (!Admitting && !Due && HostXh3edfAdmission()) {
+        Admitting = TRUE;
+        Tests += 1;
+        TicksLeft = TicksOnce && Tests > 1 ? 0 : TestTicks;
+        Unmasked = MaskedDeadlines = 0;
+        Segment(Now);              /* differential.py decides where a line starts */
+        if (TestHook != NULL)
+           TestHook(TRUE);
+        _OSXh3edfAdmit();
+        if (!HostMasked)
+           Fail("a test of an optional instance ends unmasked");
+        if (TestHook != NULL)
+           TestHook(FALSE);
+        Admitting = FALSE;
+        HostMasked = 0;            /* mret: an instance admitted takes its trap */
+        Interrupts();
+     }
+   }
+#endif
+
 static void External(void)
 {
   jmp_buf frame, *outer = Frame;
@@ -304,6 +395,19 @@ static void Interrupts(void)
 {
   if (HostMasked)
      return;
+  #ifdef ESCAPEMENT_FIRM
+     if (Admitting && !Ticking) {
+        Ticking = TRUE;
+        Opened += 1;
+        Unmasked += 1;
+        MaskedDeadlines = 0;
+        for (; Unmasked >= TicksAt && TicksLeft > 0; TicksLeft -= 1) {
+           Spend();
+           Catch();
+        }
+        Ticking = FALSE;
+     }
+  #endif
   if (HostXh3edfOverrun()) {
      /* The segment under way stops here, as test_xh3edf's does: differential.py takes
      ** a release for skipped where a line shows its task unfinished at that instant. */
@@ -324,6 +428,9 @@ static void Interrupts(void)
   }
   if (HostXh3edfRequest() >= 0)
      External();
+  #ifdef ESCAPEMENT_FIRM
+     Admission();
+  #endif
 }
 
 /* The port's three functions (EscapementXh3edf.h). */
@@ -363,8 +470,12 @@ static void Work(void *argument)
   INT32 left = task->Takes;
   if (task != &Tasks[Current])
      Fail("a task called with another's argument");
-  if (start != task->Runs * task->Period)
+  if (task->K == 0 ? start != task->Runs * task->Period : start % task->Period != 0)
      task->WrongStart += 1;
+  #ifdef ESCAPEMENT_FIRM
+     if (task->K != 0 && OSGetTaskInstance() != start / task->Period % task->K)
+        Fail("an instance told another's number");
+  #endif
   if (task->Each) {
      UINT32 n = start / task->Period;
      if (n < MAX_EACH && EachTakes[task->Slot][n] != 0)
@@ -403,6 +514,15 @@ static BOOL Create(void)
   UINT32 i;
   for (i = 0; i < NbTasks; i++) {
      Tasks[i].Slot = i;
+     #ifdef ESCAPEMENT_FIRM
+        if (Tasks[i].K != 0) {
+           if (!(OSCreateTask)(Work, Tasks[i].Wcet, 0, (INT32)Tasks[i].Period,
+                               (INT32)Tasks[i].Deadline, Tasks[i].M, Tasks[i].K, 0,
+                               &Tasks[i]))
+              return FALSE;
+           continue;
+        }
+     #endif
      if (Tasks[i].Event != NULL ?
          !OSCreateSynchronousTask(EventWork, (INT32)Tasks[i].Deadline, Tasks[i].Event,
                                   &Tasks[i]) :
@@ -1364,9 +1484,12 @@ static void TestTrace(FILE *in, INT32 duration)
 {
   char kind[2];
   long a, b, c, d;
+  #ifdef ESCAPEMENT_FIRM
+     long m, k;
+  #endif
   OSSetOverrunHook(Unexpected);
   while (fscanf(in, "%1s", kind) == 1) {
-     if ((kind[0] == 'P' || kind[0] == 'E') && NbTasks == XH3EDF_SLOTS)
+     if ((kind[0] == 'P' || kind[0] == 'E' || kind[0] == 'F') && NbTasks == XH3EDF_SLOTS)
         Fail("more tasks than slots");
      if (kind[0] == 'P' && fscanf(in, "%ld %ld %ld %ld", &a, &b, &c, &d) == 4 && b > 0) {
         RunTask *task = &Tasks[NbTasks++];
@@ -1374,6 +1497,18 @@ static void TestTrace(FILE *in, INT32 duration)
         task->Deadline = (UINT32)c;
         task->Takes = (INT32)d;
      }
+     #ifdef ESCAPEMENT_FIRM
+     else if (kind[0] == 'F' && fscanf(in, "%ld %ld %ld %ld %ld %ld", &a, &b, &c, &d, &m,
+                                       &k) == 6 && b > 0 && k > 0) {
+        RunTask *task = &Tasks[NbTasks++];
+        task->Wcet = (INT32)a;
+        task->Period = (UINT32)b;
+        task->Deadline = (UINT32)c;
+        task->Takes = (INT32)d;
+        task->M = (UINT8)m;
+        task->K = (UINT8)k;
+     }
+     #endif
      else if (kind[0] == 'E' && fscanf(in, "%ld %ld", &a, &b) == 2 &&
               (Tasks[NbTasks].Event = OSCreateEventDescriptor()) != NULL) {
         RunTask *task = &Tasks[NbTasks++];
@@ -1406,6 +1541,601 @@ static void TestTrace(FILE *in, INT32 duration)
   if (!Run(duration, NULL))
      Fail("the start refused");
 }
+
+#ifdef ESCAPEMENT_FIRM
+/* THE (m,k)-FIRM TASKS. differential.py runs them at random, periodic and tested in no
+** time; the modes below hold the rest. */
+#define DM (SCHEDULER_REAL_TIME_MODE == DEADLINE_MONOTONIC_SCHEDULING)
+
+static RunTask *FirmTask(INT32 wcet, INT32 period, INT32 deadline, INT32 takes, UINT8 m,
+                         UINT8 k)
+{
+  RunTask *task = &Tasks[NbTasks++];
+  task->Wcet = wcet;
+  task->Period = (UINT32)period;
+  task->Deadline = (UINT32)deadline;
+  task->Takes = takes;
+  task->M = m;
+  task->K = k;
+  return task;
+}
+
+/* FirmEvent: An event-driven task, the slot after the tasks of FirmTask once created. */
+static void *FirmEvent(INT32 wcet, INT32 workLoad, INT32 takes)
+{
+  RunTask *task = &Tasks[NbTasks++];
+  task->Takes = takes;
+  task->Event = OSCreateEventDescriptor();
+  if (!(OSCreateSynchronousTask)(EventWork, wcet, workLoad, 0, task->Event, task))
+     Fail("an event-driven task refused");
+  return task->Event;
+}
+
+static void TestFirmCreate(void)
+{
+  void *event = OSCreateEventDescriptor();
+  #define FIRM(wcet,cycles,offset,deadline,m,k,first) \
+             (OSCreateTask)(Nothing, wcet, cycles, offset, deadline, m, k, first, NULL)
+  #define SYNC(wcet,load,share) \
+             (OSCreateSynchronousTask)(Nothing, wcet, load, share, event, NULL)
+  printf("The creations of (m,k)-firm tasks:\n");
+  Check("  m of 0, and m past k: refused", !FIRM(1,0,10,10,0,1,0) && !FIRM(1,0,10,10,3,2,0));
+  Check("  a wcet below 0, and past the deadline: refused",
+        !FIRM(-1,0,10,10,1,1,0) && !FIRM(9,0,10,8,1,1,0));
+  Check("  a first arrival at 2^31: refused",
+        !FIRM(1,1,0,10,1,3,2) && !FIRM(1,0,0x10000000,10,1,9,8));
+  Check("  an event-driven wcet below 0, or past its workload: refused",
+        !SYNC(-1,10,0) && !SYNC(11,10,0));
+  #if DM
+     Check("  an event-driven task without a workload: refused", !SYNC(5,0,128));
+  #else
+     Check("  no workload and no share, or no wcet: refused", !SYNC(5,0,0) && !SYNC(0,0,128));
+     Check("  a share above 255 / 256: refused", !SYNC(1000,1001,0));
+     Check("  a workload from the wcet past 2^30: refused", !SYNC(0x3FFFFFFF,0,1));
+     Check("  a workload from the wcet and the share", SYNC(50,0,128) && SYNC(1,0,128));
+  #endif
+  Check("  at the bounds: taken", FIRM(8,0,10,8,255,255,0) && FIRM(0,1,0,10,1,2,1) &&
+        FIRM(1,0,0x0FFFFFFF,10,1,9,8) && SYNC(10,11,0));
+  #if !DM
+     if (setjmp(Stop) == 0) {
+        Duration = 1;
+        HostUnmaskHook = Interrupts;
+        OSStartMultitasking(NULL, NULL);
+     }
+     HostXh3edfWrite(XH3EDF_EDFSEL, 0);
+     Check("  that workload in the unit, wcet * 256 / share",
+           HostXh3edfRead(XH3EDF_EDFDL) == 100);
+  #endif
+  /* The line seen before an arrival replaced the instance: none waits any more. */
+  HostMasked = 0;
+  _OSXh3edfAdmit();
+  Check("  a test with no instance waiting ends masked, nothing written",
+        HostMasked && HostXh3edfRead(XH3EDF_EDFOPT) == 0);
+}
+
+/* TestFirmStart: FirmAt reads the number of its instance, twice, and its arrival. */
+static UINT32 FirmAtRuns[3], FirmAtFirst[3], FirmAtWrong = 0, FirmAtEvent = 0;
+static const struct { INT32 Wcet, Period; UINT8 M, K, First; } FirmAtSet[3] = {
+  {5, 50, 1, 4, 0}, {55, 90, 2, 5, 3}, {10, 70, 3, 3, 2}
+};
+static void *FirmAtQueue;
+static void FirmAt(void *argument)
+{
+  UINT32 i = (UINT32)(UINTPTR)argument, start = HostXh3edfRead(XH3EDF_EDFSTART);
+  UINT32 period = (UINT32)FirmAtSet[i].Period, n = start / period - FirmAtSet[i].First;
+  INT32 left = FirmAtSet[i].Wcet;
+  if (FirmAtRuns[i]++ == 0)
+     FirmAtFirst[i] = start;
+  /* One in three does not ask: its end counts it. */
+  if (n % 3 != 0 && (OSGetTaskInstance() != n % FirmAtSet[i].K ||
+                     OSGetTaskInstance() != n % FirmAtSet[i].K))
+     FirmAtWrong += 1;
+  if (i == 2)
+     OSScheduleSuspendedTask(FirmAtQueue);
+  while (left-- > 0) {
+     Catch();
+     Spend();
+  }
+  OSEndTask();
+}
+static void FirmAtEventTask(void *argument)
+{
+  (void)argument;
+  FirmAtEvent += 1;
+  FirmAtWrong += OSGetTaskInstance() != 0;
+  OSSuspendSynchronousTask();
+}
+/* Idle: The call is a task's; from elsewhere, it must leave the numbers as they are. */
+static void FirmAtIdle(void)
+{
+  if ((HostXh3edfRead(XH3EDF_EDFDONE) & 31) == 0 && OSGetTaskInstance() != 0)
+     FirmAtWrong += 1;
+}
+static void TestFirmStart(void)
+{
+  UINT32 i;
+  printf("(m,k)-firm tasks, two put off by startInstance:\n");
+  for (i = 0; i < 3; i++)
+     if (!(OSCreateTask)(FirmAt, FirmAtSet[i].Wcet, 0, FirmAtSet[i].Period,
+                         FirmAtSet[i].Period, FirmAtSet[i].M, FirmAtSet[i].K,
+                         FirmAtSet[i].First, (void *)(UINTPTR)i))
+        Fail("a task refused");
+  FirmAtQueue = OSCreateEventDescriptor();
+  if (!(OSCreateSynchronousTask)(FirmAtEventTask, 1, 60, 0, FirmAtQueue, NULL))
+     Fail("an event-driven task refused");
+  Device = FirmAtIdle;
+  if (!Run(9000, NULL))
+     Fail("the start refused");
+  Check("  each first arrival", FirmAtFirst[0] == 0 && FirmAtFirst[1] == 270 &&
+                                FirmAtFirst[2] == 140);
+  Check("  some instances run and others dropped, the mandatory all run",
+        FirmAtRuns[0] > 45 && FirmAtRuns[0] < 180 &&
+        FirmAtRuns[1] >= 39 &&
+        FirmAtRuns[2] == 127);
+  Check("  each told its number, the event-driven task 0", FirmAtWrong == 0 &&
+                                                           FirmAtEvent > 100);
+  Check("  no overrun", OSGetOverruns() == 0);
+}
+
+/* TestFirmEvents: A (1,2)-firm task of period 100, its instance at 100 optional, beside an
+** event-driven task. */
+static void *FirmSignal;
+static INT32 FirmSignalAt;
+static void FirmDevice(void)
+{
+  if (FirmSignalAt != 0 && (INT32)HostXh3edfRead(XH3EDF_EDFTIME) >= FirmSignalAt) {
+     FirmSignalAt = 0;
+     OSScheduleSuspendedTask(FirmSignal);
+  }
+}
+static void TestFirmEvents(int n)
+{
+  /* The signal at 100: the event runs first, 30 ticks, to the time 130. Under EDF a share
+  ** of half doubles what the server has not served ahead: 49 + 49 < 100 alone, and
+  ** 130 + 49 + (49 - (160 - 130)) < 200 after the event. Under deadline-monotonic
+  ** priorities, the event may come at once, then each 60: 2 * 30 from 100, and from
+  ** 130. One of a longer deadline comes after the instance, and does not count. */
+  static const struct { INT32 Wcet, Load, At; } cases[] = {
+     #if DM
+        {39, 60, 0}, {40, 60, 0}, {9, 60, 100}, {10, 60, 100}, {99, 150, 0}, {100, 150, 0},
+        {69, 100, 0}, {99, 101, 0}
+     #else
+        {49, 60, 0}, {50, 60, 0}, {49, 60, 100}, {50, 60, 100}
+     #endif
+  };
+  RunTask *task;
+  if (n < 0 || n >= (int)(sizeof cases / sizeof cases[0]))
+     Fail("no such case");
+  printf("An optional instance of %d beside an event-driven task of 30 in %d, %s:\n",
+         (int)cases[n].Wcet, (int)cases[n].Load, cases[n].At ? "signalled" : "not signalled");
+  if (cases[n].Load == 100)         /* equal deadlines: the lower slot comes first */
+     FirmSignal = FirmEvent(30, cases[n].Load, 30);
+  task = FirmTask(cases[n].Wcet, 100, 100, cases[n].Wcet, 1, 2);
+  if (!(OSCreateTask)(Work, task->Wcet, 0, 100, 100, 1, 2, 0, task))
+     Fail("a task refused");
+  if (cases[n].Load != 100)
+     FirmSignal = FirmEvent(30, cases[n].Load, 30);
+  FirmSignalAt = cases[n].At;
+  Device = FirmDevice;
+  if (!Run(199, NULL))
+     Fail("the start refused");
+  Check(n & 1 && n != 7 ? "  dropped" : "  admitted",
+        Tests == 1 && HostXh3edfRead(XH3EDF_EDFOPT) == 0 &&
+        task->Runs == (n & 1 && n != 7 ? 1u : 2u));
+}
+
+/* TestFirmLast: One tick left without the event-driven task, which takes it. Under EDF, the
+** event of workload 98 runs from 100 to 130, its server's deadline 198: of the 69 ticks
+** of the instance due at 200, one comes after it, and a share of half asks one more.
+** Under deadline-monotonic priorities, a task holds the processor until 19, and the
+** instance due at 20, of no declared execution, would leave none to an event's. */
+static void TestFirmLast(void)
+{
+  RunTask *task;
+  printf("An optional instance that the event-driven task leaves no tick:\n");
+  #if DM
+     FirmTask(1, 10, 9, 9, 1, 1);
+     task = FirmTask(0, 10, 10, 1, 1, 2);
+     if (!Create())
+        Fail("a task refused");
+     (void)FirmEvent(1, 5, 1);
+     if (!Run(20, NULL))
+        Fail("the start refused");
+  #else
+     task = FirmTask(69, 100, 100, 69, 1, 2);
+     if (!Create())
+        Fail("a task refused");
+     Tasks[NbTasks].Takes = 30;
+     FirmSignal = OSCreateEventDescriptor();
+     if (!(OSCreateSynchronousTask)(EventWork, 30, 98, 128, FirmSignal, &Tasks[NbTasks++]))
+        Fail("an event-driven task refused");
+     FirmSignalAt = 100;
+     Device = FirmDevice;
+     if (!Run(199, NULL))
+        Fail("the start refused");
+  #endif
+  Check("  dropped", Tests == 1 && HostXh3edfRead(XH3EDF_EDFOPT) == 0 && task->Runs == 1);
+}
+
+/* TestFirmDuring: The tests take time. The (1,2)-firm task's optional instances, at 100,
+** 300 and on, are tested as a mandatory task's come 2, 6, 10 ticks after. */
+static void TestFirmDuring(INT32 ticks)
+{
+  RunTask *firm, *other;
+  printf("%d ticks in each test:\n", (int)ticks);
+  TestTicks = ticks;
+  firm = FirmTask(20, 100, 100, 20, 1, 2);
+  other = FirmTask(10, 102, 102, 10, 1, 1);
+  if (!Create() || !Run(1000, NULL))
+     Fail("the start refused");
+  Check("  each mandatory instance run, its deadline kept",
+        other->Runs == 10 && Ends() == 0);
+  Check("  no overrun", OSGetOverruns() == 0);
+  if (ticks < 100) {
+     Check("  each optional instance admitted", firm->Runs == 10 && Tests >= 5);
+     /* Once the slot that waits is read, the trial open, then the other slot read. */
+     Check("  each test unmasked between two slots", Opened == 3 * Tests);
+  }
+  else
+     Check("  no instance admitted once replaced", firm->Runs == 5 && Tests >= 5);
+}
+
+/* TestFirmTime: 80 ticks fit in the 100 of the optional instances, but not after the 15 of
+** the test and the 10 of the task that comes meanwhile: the time is read last. */
+static void TestFirmTime(void)
+{
+  RunTask *firm, *other;
+  printf("A test that takes the time it grants:\n");
+  TestTicks = 15;
+  firm = FirmTask(80, 100, 100, 80, 1, 2);
+  other = FirmTask(10, 102, 102, 10, 1, 1);
+  if (!Create() || !Run(1000, NULL))
+     Fail("the start refused");
+  Check("  each optional instance dropped", firm->Runs == 5 && Tests >= 5);
+  Check("  no overrun, each deadline kept", other->Runs == 10 && Ends() == 0 &&
+                                            OSGetOverruns() == 0);
+}
+
+/* TestFirmChoice: What changes while a test chooses its instance. 0: at 102, an instance
+** due at 192 comes to wait, before the one chosen at 100, due at 200: it must run first,
+** or only one of them can. 1: the instance chosen at 100 is replaced at 200 by another
+** optional one: the test is made on that one, whose number Work checks. 2: the same, just
+** after its deadline is read again: the trial, opened before, ends with that instance. */
+static void TestFirmChoice(int n)
+{
+  RunTask *firm, *other;
+  printf("A change while the instance is chosen (%d):\n", n);
+  TicksAt = 1;
+  TicksOnce = TRUE;
+  if (n == 0) {
+     TestTicks = 5;
+     firm = FirmTask(47, 100, 100, 47, 1, 2);
+     other = FirmTask(40, 102, 90, 40, 1, 2);
+     if (!Create() || !Run(199, NULL))
+        Fail("the start refused");
+     Check("  both admitted", firm->Runs == 2 && other->Runs == 2 && Ends() == 0);
+  }
+  else {
+     TestTicks = n == 1 ? 100 : 99;
+     ReadArrives = n == 1 ? 0 : XH3EDF_EDFOPT;
+     firm = FirmTask(40, 100, 100, 40, 1, 3);
+     if (!Create() || !Run(299, NULL))
+        Fail("the start refused");
+     Check("  the second admitted", firm->Runs == 2 && Ends() == 0 && ReadArrives == 0);
+  }
+}
+
+/* TestFirmRead: At 100, the test of the first task's optional instance, due at 200, reads
+** the other's next arrival, 101, which comes before its accumulator is read: an optional
+** instance, the one after at 202. Read again, nothing of that task counts; the arrival of
+** before with the accumulator of after would count 30 ticks at 101, too much. */
+static void TestFirmRead(void)
+{
+  RunTask *firm;
+  printf("An arrival between two reads of its slot:\n");
+  ReadArrives = XH3EDF_EDFMK;
+  firm = FirmTask(90, 100, 100, 10, 1, 2);
+  FirmTask(30, 101, 101, 10, 1, 2);
+  if (!Create() || !Run(199, NULL))
+     Fail("the start refused");
+  Check("  admitted", firm->Runs == 2 && ReadArrives == 0);
+}
+
+/* TestFirmHeavy: An optional instance of deadline near 2^30, whose sums pass 2^30: the
+** time is moved on, the processor idle, to just before each arrival. */
+#define HEAVY 0x10000000
+static UINT32 HeavyNext = 0, HeavyJumps = 4;
+static void HeavyDevice(void)
+{
+  if (Current < 0 && !Admitting && HeavyJumps > 0 &&
+      HostXh3edfRead(XH3EDF_EDFTIME) % HEAVY == 20) {
+     HeavyJumps -= 1;
+     HeavyNext += HEAVY;
+     HostXh3edfWrite(XH3EDF_EDFTIME, HeavyNext - 2);
+  }
+}
+static void TestFirmHeavy(int n)
+{
+  /* Under EDF an event-driven task counts by its share of the rest, little here. */
+  BOOL admitted = n >= 3 || (n == 2 && !DM);
+  RunTask *firm;
+  printf("Declared executions whose sum passes 2^30, or comes near (%d):\n", n);
+  if (n == 4)                       /* a lower slot, which comes first if event-driven */
+     (void)FirmEvent(0x20000001, 0x3FFFFFFF, 1);
+  firm = FirmTask(1, 0x3FFFFFFF, 0x3FFFFFFF, 1, 1, 2);
+  if (n == 0)                       /* the sum of several */
+     FirmTask(HEAVY, HEAVY, HEAVY, 1, 1, 1), FirmTask(HEAVY, HEAVY, HEAVY, 1, 1, 1);
+  else if (n == 1)                  /* one alone: 2 * 2^29 */
+     FirmTask(2 * HEAVY, 2 * HEAVY, 2 * HEAVY, 1, 1, 1);
+  else if (n == 5)                  /* more than 2^29, cut by the deadline */
+     FirmTask(0x20000001, 3 * HEAVY, 3 * HEAVY, 1, 1, 1);
+  else if (n == 6) {                /* the same, its second arrival at the deadline */
+     firm->Period = 0x5FFFFFFF;
+     firm->Deadline = 0x30000001;
+     FirmTask(2 * HEAVY, 3 * HEAVY, 3 * HEAVY, 1, 1, 1);
+     HeavyJumps = 6;
+  }
+  else if (n != 4)                  /* an event-driven one, or none */
+     FirmTask(1, HEAVY, HEAVY, 1, 1, 1);
+  if (n == 4 || n == 6) {
+     if (!(OSCreateTask)(Work, 1, (UINT16)(firm->Period >> 30),
+                         (INT32)(firm->Period & 0x3FFFFFFF), (INT32)firm->Deadline, 1, 2, 0,
+                         firm))
+        Fail("a task refused");
+     if (n == 6 && !(OSCreateTask)(Work, 2 * HEAVY, 0, 3 * HEAVY, 3 * HEAVY, 1, 1, 0,
+                                   &Tasks[1]))
+        Fail("a task refused");
+  }
+  else if (!Create())
+     Fail("a task refused");
+  if (n == 2)
+     (void)FirmEvent(2 * HEAVY - 1, DM ? 2 * HEAVY - 1 : 2 * HEAVY + 0x400000, 1);
+  Device = HeavyDevice;
+  if (!Run(200, NULL))
+     Fail("the start refused");
+  Check(admitted ? "  admitted" : "  dropped",
+        Tests >= 1 && HostXh3edfRead(XH3EDF_EDFOPT) == 0 &&
+        firm->Runs == (admitted ? 2u : 1u));
+}
+
+/* TestFirmWrap: Of each five instances, 2^30 ticks apart, one alone runs: the others'
+** execution leaves no tick. Each that is dropped is counted, or the next to run would
+** read its number modulo 2^32. */
+static UINT32 WrapRuns = 0, WrapWrong = 0;
+static void WrapTask(void *argument)
+{
+  (void)argument;
+  WrapRuns += 1;
+  WrapWrong += OSGetTaskInstance() != 0;
+  Catch();
+  Spend();
+  OSEndTask();
+}
+/* WrapLate: Each instance runs, and the eighth is the first to read its number: the ends
+** have counted those before. */
+static UINT32 LateRuns = 0, LateNumber = 0xFF;
+static void WrapLate(void *argument)
+{
+  (void)argument;
+  if (++LateRuns == 8)
+     LateNumber = OSGetTaskInstance();
+  Catch();
+  Spend();
+  OSEndTask();
+}
+static void TestFirmWrap(void)
+{
+  printf("Instances dropped, or that do not ask, over more than 2^32 ticks:\n");
+  if (!(OSCreateTask)(WrapLate, 0, 1, 0, 50, 5, 5, 0, NULL))
+     Fail("a task refused");
+  if (!(OSCreateTask)(WrapTask, 100, 1, 0, 100, 1, 5, 0, NULL))
+     Fail("a task refused");
+  Device = HeavyDevice;
+  HeavyJumps = 44;
+  if (!Run(1200, NULL))
+     Fail("the start refused");
+  Check("  three run, each the first of five", WrapRuns == 3 && WrapWrong == 0);
+  Check("  the eighth of five and five is the third", LateNumber == 2);
+}
+
+/* TestFirmSums: The first test of a set, each task's execution in the test's time a tick
+** whatever it declares, which so changes nothing before. The first run of a set finds the
+** slot to test and the longest execution to admit; the next two declare it, then a tick
+** more. Each run is a process of its own, the kernel starting once. */
+typedef struct {
+  INT32 Wcet, Period, Deadline, First, Share;
+  UINT8 M, K;
+  BOOL Event;
+} SumTask;
+static SumTask SumSet[XH3EDF_SLOTS];
+static UINT32 SumTasks;
+static void *SumEvents[XH3EDF_SLOTS];
+static UINT32 SumSeed, SumMask;      /* the events signalled by the start's f */
+typedef struct { INT32 Slot, Longest; BOOL Tested, Admitted, Wrong; } SumResult;
+static SumResult *Sums;
+static UINT32 Draw(UINT32 n)
+{
+  SumSeed = SumSeed * 1664525u + 1013904223u;
+  return (SumSeed >> 8) % n;
+}
+static void SumSlot(void *argument)
+{
+  (void)argument;
+  Catch();
+  Spend();
+  OSEndTask();
+}
+static void SumEvent(void *argument)
+{
+  (void)argument;
+  Catch();
+  Spend();
+  OSSuspendSynchronousTask();
+}
+static void SumSignals(void *argument)
+{
+  UINT32 i;
+  (void)argument;
+  for (i = 0; i < SumTasks; i++)
+     if (SumSet[i].Event && (SumMask >> i & 1))
+        OSScheduleSuspendedTask(SumEvents[i]);
+}
+/* SumAdmits: Arrival by arrival, where the kernel divides. */
+static BOOL SumAdmits(INT32 slot, INT32 wcet, INT32 now, INT32 deadline)
+{
+  long long work = wcet, left, rest, share = 0;
+  UINT32 i;
+  INT32 at, j;
+  for (i = 0; i < SumTasks; i++) {
+     const SumTask *t = &SumSet[i];
+     if (!t->Event && (INT32)i != slot) {
+        for (j = 0; (at = (j + t->First) * t->Period) < deadline; j++) {
+           INT32 in = j % t->K;
+           if (at > now && in == (in * t->M + t->K - 1) / t->K * t->K / t->M)
+              work += t->Wcet < deadline - at ? t->Wcet : deadline - at;
+        }
+     }
+     else if (t->Event && DM) {
+        if (t->Deadline < SumSet[slot].Deadline ||
+            (t->Deadline == SumSet[slot].Deadline && (INT32)i < slot))
+           for (at = now; at < deadline; at += t->Deadline)
+              work += t->Wcet;
+     }
+     else if (t->Event) {
+        long long needed = 0;
+        while ((needed * t->Deadline) / 256 < t->Wcet)
+           needed += 1;
+        share = needed > share ? needed : share;
+        share = t->Share > share ? t->Share : share;
+     }
+  }
+  left = deadline - now - FIRM_MARGIN - work;
+  rest = work - ((INT32)HostXh3edfRead(XH3EDF_EDFSRV) - now);
+  return left > 0 && (share == 0 || rest <= 0 || rest * share < left * (256 - share));
+}
+static void SumHook(BOOL before)
+{
+  static UINT32 waiting;
+  static INT32 deadline, now;
+  UINT32 i;
+  if (before) {
+     waiting = HostXh3edfRead(XH3EDF_EDFOPT) & 0xFFFF;
+     now = (INT32)HostXh3edfRead(XH3EDF_EDFTIME);
+     Sums->Slot = -1;
+     for (i = 0; i < SumTasks; i++)
+        if (waiting >> i & 1) {
+           const SumTask *t = &SumSet[i];
+           INT32 due = now / t->Period * t->Period + t->Deadline;
+           if (Sums->Slot < 0 || (DM ? t->Deadline < SumSet[Sums->Slot].Deadline :
+                                       due < deadline)) {
+              Sums->Slot = (INT32)i;
+              deadline = due;
+           }
+        }
+     Sums->Longest = -1;
+     while (Sums->Longest < SumSet[Sums->Slot].Deadline &&
+            SumAdmits(Sums->Slot, Sums->Longest + 1, now, deadline))
+        Sums->Longest += 1;
+     return;
+  }
+  HostXh3edfWrite(XH3EDF_EDFSEL, (UINT32)Sums->Slot);
+  Sums->Admitted = (HostXh3edfRead(XH3EDF_EDFCFG) & XH3EDF_CFG_READY) != 0;
+  Sums->Wrong = (HostXh3edfRead(XH3EDF_EDFOPT) & 0xFFFF) !=
+                (waiting & ~(1u << (UINT32)Sums->Slot));
+  Sums->Tested = TRUE;
+  longjmp(Stop, 1);
+}
+/* SumRun: One test of the set; FALSE if it has none, or the kernel refuses a task. */
+static BOOL SumRun(void)
+{
+  int status;
+  pid_t child;
+  Sums->Tested = FALSE;
+  fflush(stdout);
+  child = fork();
+  if (child < 0)
+     Fail("fork");
+  if (child == 0) {
+     UINT32 i;
+     for (i = 0; i < SumTasks; i++) {
+        const SumTask *t = &SumSet[i];
+        if (t->Event) {
+           SumEvents[i] = OSCreateEventDescriptor();
+           if (!(OSCreateSynchronousTask)(SumEvent, t->Wcet, t->Deadline, (UINT8)t->Share,
+                                          SumEvents[i], NULL))
+              _exit(0);
+        }
+        else if (!(OSCreateTask)(SumSlot, t->Wcet, 0, t->Period, t->Deadline, t->M, t->K,
+                                 (UINT8)t->First, NULL))
+           _exit(0);
+     }
+     TestHook = SumHook;
+     _exit(Run(20000, SumSignals) ? 0 : 1);
+  }
+  waitpid(child, &status, 0);
+  if (!WIFEXITED(status) || WEXITSTATUS(status) != 0)
+     Fail("a set stopped its run");
+  return Sums->Tested;
+}
+static void TestFirmSums(int sets)
+{
+  UINT32 tested = 0, bounds = 0, past = 0, wrong = 0;
+  int n;
+  printf("The first test of %d sets against a sum of its own:\n", sets);
+  Sums = mmap(NULL, sizeof *Sums, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
+  if (Sums == MAP_FAILED)
+     Fail("mmap");
+  for (n = 0; n < sets; n++) {
+     UINT32 i, longest;
+     INT32 slot, scale;
+     SumSeed = (UINT32)n * 7919u + 1;
+     SumTasks = 2 + Draw(n % 8 == 0 ? XH3EDF_SLOTS - 1 : 3);
+     scale = n % 3 == 0 ? 600 : n % 3 == 1 ? 60 : 12;
+     SumMask = Draw(256);
+     for (i = 0; i < SumTasks; i++) {
+        SumTask *t = &SumSet[i];
+        t->Event = Draw(4) == 0;
+        t->Period = (INT32)(SumTasks + 2 + Draw((UINT32)scale));
+        /* Periods and deadlines alike, often: arrivals at a deadline, and ties. */
+        if (i > 0 && Draw(3) == 0)
+           t->Period = SumSet[0].Period;
+        t->Deadline = Draw(2) ? t->Period : t->Period - (INT32)Draw((UINT32)t->Period / 2);
+        t->Wcet = Draw(3) == 0 ? (INT32)Draw(3) : (INT32)Draw((UINT32)t->Deadline / 3 + 1);
+        t->Wcet = t->Wcet > t->Deadline ? t->Deadline : t->Wcet;
+        t->K = (UINT8)(1 + Draw(6));
+        t->M = (UINT8)(1 + Draw(t->K));
+        t->First = Draw(4) == 0 ? (INT32)Draw(t->K) : 0;
+        t->Share = Draw(3) == 0 ? (INT32)Draw(200) : 0;
+     }
+     if (!SumRun())
+        continue;
+     tested += 1;
+     slot = Sums->Slot;
+     wrong += Sums->Wrong || Sums->Admitted != (SumSet[slot].Wcet <= Sums->Longest);
+     longest = (UINT32)Sums->Longest;
+     if (Sums->Longest >= 0) {
+        SumSet[slot].Wcet = (INT32)longest;
+        bounds += 1;
+        wrong += !SumRun() || Sums->Wrong || !Sums->Admitted;
+     }
+     if ((INT32)longest < SumSet[slot].Deadline) {
+        SumSet[slot].Wcet = (INT32)longest + 1;
+        past += 1;
+        wrong += !SumRun() || Sums->Wrong || Sums->Admitted;
+     }
+     if (wrong != 0) {
+        printf("  set %d, slot %d, longest %d\n", n, (int)slot, (int)longest);
+        break;
+     }
+  }
+  printf("  %u tested, %u at the longest execution, %u past it\n", (unsigned)tested,
+         (unsigned)bounds, (unsigned)past);
+  Check("  each tested in its turn, admitted to the tick", wrong == 0);
+  Check("  sets enough", tested > (UINT32)sets / 3 && bounds > (UINT32)sets / 4 &&
+                         past > (UINT32)sets / 4);
+}
+#undef DM
+#endif /* ESCAPEMENT_FIRM */
 
 /* THE EVENT-DRIVEN TASKS. Each takes a slot the kernel does not arm: a signal releases
 ** it by EDFREL, and the unit's server gives its deadline, the later of the time and the
@@ -2620,6 +3350,30 @@ int main(int argc, char *argv[])
         TestDmEvents();
      else if (argc > 1 && strcmp(argv[1], "dmunit") == 0)
         TestDmUnit();
+  #endif
+  #ifdef ESCAPEMENT_FIRM
+     else if (argc > 1 && strcmp(argv[1], "firm") == 0)
+        TestFirmCreate();
+     else if (argc > 1 && strcmp(argv[1], "firmstart") == 0)
+        TestFirmStart();
+     else if (argc > 2 && strcmp(argv[1], "firmevents") == 0)
+        TestFirmEvents(atoi(argv[2]));
+     else if (argc > 2 && strcmp(argv[1], "firmduring") == 0)
+        TestFirmDuring(atoi(argv[2]));
+     else if (argc > 1 && strcmp(argv[1], "firmtime") == 0)
+        TestFirmTime();
+     else if (argc > 2 && strcmp(argv[1], "firmchoice") == 0)
+        TestFirmChoice(atoi(argv[2]));
+     else if (argc > 1 && strcmp(argv[1], "firmread") == 0)
+        TestFirmRead();
+     else if (argc > 1 && strcmp(argv[1], "firmlast") == 0)
+        TestFirmLast();
+     else if (argc > 1 && strcmp(argv[1], "firmwrap") == 0)
+        TestFirmWrap();
+     else if (argc > 2 && strcmp(argv[1], "firmsums") == 0)
+        TestFirmSums(atoi(argv[2]));
+     else if (argc > 2 && strcmp(argv[1], "firmheavy") == 0)
+        TestFirmHeavy(atoi(argv[2]));
   #endif
   #ifdef ESCAPEMENT_LEAD
      else if (argc > 1 && strcmp(argv[1], "lead") == 0)

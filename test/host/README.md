@@ -310,6 +310,8 @@ The model holds:
 - the selection, the lowest slot among equal deadlines, and `EDFCTRL` bit 1;
 - deadline-monotonic priorities, `EDFCTRL` bit 3, unless a test clears
   `HostXh3edfHasDM`, for a unit built without them;
+- the (m,k)-firm slots, their optional instances waiting until `EDFOPT` admits or drops
+  them, unless a test clears `HostXh3edfHasMK`, for a unit built without them;
 - the stack of running tasks, the claim (`EDFNEXT`) and the end (`EDFDONE`).
 
 The budgets (`EDFBUD`, `EDFUSED`, `EDFMAX`, `EDFRUN`) count cycles, which the model does
@@ -434,6 +436,17 @@ deadline preempts the task before it runs.
 | `dmties` | the same build: four tasks of one deadline, two of them event-driven: the one created first preempts, the others run in their order |
 | `dmevents` | the same build: two events signalled by `f`, then by an interrupt: each instance due a workload after its release, which waits for the last deadline |
 | `dmunit` | the same build, on a unit without these priorities: the start refuses, before `f` |
+| `firm` | `test_xh3kernel_firm` and `_firm_dm`, built with `ESCAPEMENT_FIRM`, which run most of the modes above too, each task then mandatory: what the creations refuse and take at the bounds; the workload of an event-driven task from its share; a test with no instance left waiting |
+| `firmstart` | the same builds: two first arrivals put off by `startInstance`; the number each instance reads, others dropped in between, and the same read while no task runs |
+| `firmevents <n>` | the same builds: an optional instance that the event-driven task leaves just the time for, or a tick too little, signalled or not; under deadline-monotonic scheduling, one of an equal deadline and one of a longer one |
+| `firmduring <ticks>` | the same builds: time passes in each test; a mandatory task that arrives meanwhile runs at once, and an instance replaced is not admitted; the test unmasks between two slots |
+| `firmtime` | the same builds: the test's own time, and that of a task that preempts it, leave the instance too little |
+| `firmchoice <n>` | the same builds: another instance comes to wait, or the one chosen is replaced, while a test chooses |
+| `firmread` | the same builds: an arrival that comes between two reads of its slot by the test, which then reads it again |
+| `firmheavy <n>` | the same builds: declared executions whose sum passes 2^30, or comes near |
+| `firmlast` | the same builds: an instance left one tick, which the event-driven task takes |
+| `firmwrap` | the same builds: instances dropped, or that do not read their number, over more than 2^32 ticks, each still counted |
+| `firmsums <n>` | the same builds, and `test_xh3kernel_firm_margin`, which keeps the two ticks of the target: sets drawn at random, periodic and event-driven; the first test of each admits the longest execution that a sum made arrival by arrival allows, and drops one a tick longer |
 | `slots` | `test_xh3kernel_few` and `_more`, the unit given 4 slots under a kernel of 8, and 8 under one of 4: the start refuses, and runs no task |
 | `events` | event-driven tasks beside periodic ones over 30,000 ticks: one woken by a periodic task, one by the start's `f` then by itself, two that share an event, one by a slot buffer filling up; each deadline the server's, the later of the release and the last deadline given, plus the workload |
 | `signals` | a few signals at chosen instants, from `f`, from a task and from an interrupt: each release and its deadline as the unit holds them (`EDFCFG`, `EDFABS`, `EDFSTART`); a signal no task waits for kept once in its event's queue, the next lost; the task that suspends on it releases itself, once; two tasks on one event in turn; what `f` may still create |
@@ -460,7 +473,12 @@ event-driven tasks, 300 sets and 100 that overrun held, 732 releases skipped; th
 day, with them, 300 sets held, 100 that overrun, 732 releases skipped, 56 with signals
 at one instant. `xh3_dm` is the kernel under deadline-monotonic scheduling, checked by
 `hard_dm`'s law. On 2026-12-31, 300 sets and 100 that overrun held, 238 releases
-skipped, 64 with signals at one instant.
+skipped, 64 with signals at one instant. `xh3_firm` and `xh3_firm_dm` draw (m,k)-firm
+sets too, as for the soft kernel, each test checked against a sum of the tool's own. On
+2027-01-01, 300 sets and 100 that overrun held for each. The same day, on 300 sets of
+(m,k)-firm tasks alone, the mandatory instances run were those of the soft kernel. Of
+some 6,700 optional ones it ran under EDF, 7 were not run here, and 14 others were; 5
+and 12 of some 7,000 under deadline-monotonic scheduling.
 `tools/mutants.py xh3` planted 87 mutants in the kernel on 2026-12-18, and the host test
 or `differential.py` killed each. On 2026-12-19, the start disarming every slot of the
 unit before `f` and clearing the overruns, 93: 92 killed, and one declared equivalent

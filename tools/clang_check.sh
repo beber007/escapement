@@ -55,9 +55,10 @@ done
 # KERNEL=XH3EDF, where this script builds for the Arm cores: with the host test's layer,
 # whose macros reach the model of the unit; with its pool (LIVE=4), with its budgets
 # too (BUDGET=1), with user mode besides (UMODE=1), with the early release (LEAD=1),
-# with none, and with none under deadline-monotonic scheduling.
+# with none, and with none or the (m,k)-firm tasks (FIRM=1) under each scheduling.
 echo "== cortex-m33, the kernel on Xh3edf, the host test's layer"
-for options in "" -DHOST_SCHEDULER=2 -DESCAPEMENT_LIVE_TASKS=4 \
+for options in "" -DHOST_SCHEDULER=2 -DESCAPEMENT_LIVE_TASKS=4 -DESCAPEMENT_FIRM \
+               "-DESCAPEMENT_FIRM -DHOST_SCHEDULER=2" \
                "-DESCAPEMENT_LIVE_TASKS=4 -DESCAPEMENT_BUDGET" \
                "-DESCAPEMENT_LIVE_TASKS=4 -DESCAPEMENT_BUDGET -DESCAPEMENT_UMODE" \
                "-DESCAPEMENT_LIVE_TASKS=4 -DESCAPEMENT_LEAD=1"; do

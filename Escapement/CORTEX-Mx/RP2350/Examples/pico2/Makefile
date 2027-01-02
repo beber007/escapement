@@ -66,15 +66,15 @@ ifeq ($(ARCH),riscv)
    LINKERFILE = ../../../../RISC-V/RP2350/RP2350_SRAM.ld
    B = build-riscv
    INCLUDE_ESCAPEMENT = -I. -I../../ -I../../../../RISC-V -I../../../ -I../../../../
-   # Its images are built in SRAM, KERNEL, SCHEDULER, LIVE, BUDGET, WINDOWS, LEAD
-   # and UMODE their only options so far (#77). DEEP, RUN, RUN_VSEL and PHASE_PERIODS
+   # Its images are built in SRAM, KERNEL, SCHEDULER, LIVE, BUDGET, WINDOWS, LEAD,
+   # UMODE and FIRM their only options so far (#77). DEEP, RUN, RUN_VSEL and PHASE_PERIODS
    # are SleepPico2's only, which ARCH=riscv does not build (#90).
    RISCV_NOT = $(strip $(foreach o,FLASH TRACE WCET SLEEP_GATE DEEP RUN RUN_VSEL \
                  PHASE_PERIODS,$(if $($(o)),$(o)=$($(o)))))
    ifneq ($(RISCV_NOT),)
       $(error ARCH=riscv does not take $(RISCV_NOT): its images are built in SRAM, \
-              KERNEL, SCHEDULER, LIVE, BUDGET, WINDOWS, LEAD and UMODE their only \
-              options so far (issue #77), and it \
+              KERNEL, SCHEDULER, LIVE, BUDGET, WINDOWS, LEAD, UMODE and FIRM their \
+              only options so far (issue #77), and it \
               does not build SleepPico2, the image DEEP, RUN, RUN_VSEL and \
               PHASE_PERIODS are for)
    endif
@@ -211,6 +211,21 @@ ifneq ($(strip $(LEAD)),)
    CFLAGS += -DESCAPEMENT_LEAD=$(strip $(LEAD))
    AFLAGS += -DESCAPEMENT_LEAD=$(strip $(LEAD))
 endif
+# make ARCH=riscv KERNEL=XH3EDF FIRM=1 gives the kernel on Xh3edf the soft kernel's API
+# and its (m,k)-firm tasks (EscapementSoft.h), for a unit built with EDF_MK.
+ifneq ($(strip $(FIRM)),)
+   ifneq ($(KERNEL),XH3EDF)
+      $(error FIRM=$(FIRM) is not an option of \
+              $(if $(KERNEL),KERNEL=$(KERNEL),the hard kernel): \
+              give ARCH=riscv KERNEL=XH3EDF$(if $(KERNEL),, or KERNEL=SOFT alone))
+   endif
+   ifneq ($(strip $(BUDGET)$(LEAD)$(LIVE)$(UMODE)),)
+      $(error FIRM=$(FIRM) is not an option of KERNEL=XH3EDF with BUDGET, LEAD, LIVE \
+              or UMODE)
+   endif
+   CFLAGS += -DESCAPEMENT_FIRM
+   AFLAGS += -DESCAPEMENT_FIRM
+endif
 # make LIVE=4 gives the hard kernel, under EDF, a pool of 4 tasks created and deleted
 # while it runs (EscapementHard.h, "LIVE TASKS"), and builds LiveTasksPico2, which uses
 # it; so with KERNEL=XH3EDF, whose pool takes the last four of its unit's slots, and
@@ -276,7 +291,7 @@ ifdef PHASE_PERIODS
 endif
 
 # The options taken here; any other is refused (CORTEX-Mx/Options.mk, #86).
-OPTIONS = ARCH BUDGET DEEP FLASH KERNEL LEAD LIVE PHASE_PERIODS POWER RUN RUN_VSEL \
+OPTIONS = ARCH BUDGET DEEP FIRM FLASH KERNEL LEAD LIVE PHASE_PERIODS POWER RUN RUN_VSEL \
           SCHEDULER SLEEP_GATE SLEEP_SPEED TRACE UMODE WCET WINDOWS
 KERNELS = SOFT PA XH3EDF
 SWITCHES = RUN

@@ -127,6 +127,8 @@ jobs:
                    "KERNEL=XH3EDF LIVE=4 BUDGET=1 UMODE=1" \
                    "KERNEL=XH3EDF LIVE=4 BUDGET=1 WINDOWS=1 UMODE=1" \
                    "KERNEL=XH3EDF LEAD=1" "KERNEL=XH3EDF WINDOWS=1 LEAD=1" \
+                   "KERNEL=XH3EDF FIRM=1" \
+                   "KERNEL=XH3EDF FIRM=1 WINDOWS=1 SCHEDULER=DEADLINE_MONOTONIC_SCHEDULING" \
                    "KERNEL=XH3EDF LIVE=4 BUDGET=1 UMODE=1 LEAD=1" \
                    "KERNEL=XH3EDF BUDGET=1 WINDOWS=1 UMODE=1 LEAD=1"; do
             n=$((n + 1))

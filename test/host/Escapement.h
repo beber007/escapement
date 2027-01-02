@@ -18,9 +18,10 @@
 #include "Escapement_Processor.h"
 #include "Escapement_Timer.h"
 
-#if defined(ESCAPEMENT_VERSION_HARD) || defined(ESCAPEMENT_VERSION_HARD_XH3EDF)
+#if defined(ESCAPEMENT_VERSION_HARD) || \
+    (defined(ESCAPEMENT_VERSION_HARD_XH3EDF) && !defined(ESCAPEMENT_FIRM))
    #include "EscapementHard.h"
-#elif defined(ESCAPEMENT_VERSION_SOFT)
+#elif defined(ESCAPEMENT_VERSION_SOFT) || defined(ESCAPEMENT_FIRM)
    #include "EscapementSoft.h"
 #elif defined(ESCAPEMENT_VERSION_HARD_PA)
    #include "EscapementHardPA.h"

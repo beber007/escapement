@@ -96,7 +96,7 @@ int main(void)
   TaskParameters = (TaskParametersDef *)OSMalloc(sizeof(TaskParametersDef));
   TaskParameters->Pin = FLAG1_PIN;
   TaskParameters->Delay = 500;
-  #if defined(ESCAPEMENT_VERSION_SOFT)
+  #if defined(ESCAPEMENT_VERSION_SOFT) || defined(ESCAPEMENT_FIRM)
      /* Under the soft kernel the first two tasks are (1,3)-firm, as in TaskLEDF4: one
      ** instance in three is mandatory, the others run if the declared execution times,
      ** generous here, leave room for them. The probe stays (1,1), i.e. hard. */
@@ -112,7 +112,7 @@ int main(void)
   TaskParameters = (TaskParametersDef *)OSMalloc(sizeof(TaskParametersDef));
   TaskParameters->Pin = FLAG2_PIN;
   TaskParameters->Delay = 1000;
-  #if defined(ESCAPEMENT_VERSION_SOFT)
+  #if defined(ESCAPEMENT_VERSION_SOFT) || defined(ESCAPEMENT_FIRM)
      OSCreateTask(FixedDelayTask,200,0,20000,20000,1,3,0,TaskParameters);
   #elif defined(ESCAPEMENT_VERSION_HARD_PA)
      OSCreateTask(FixedDelayTask,200,0,20000,20000,TaskParameters);
@@ -122,7 +122,7 @@ int main(void)
   TaskParameters = (TaskParametersDef *)OSMalloc(sizeof(TaskParametersDef));
   TaskParameters->Pin = FLAG3_PIN;
   TaskParameters->Delay = 4000;
-  #if defined(ESCAPEMENT_VERSION_SOFT)
+  #if defined(ESCAPEMENT_VERSION_SOFT) || defined(ESCAPEMENT_FIRM)
      OSCreateTask(VariableDelayTask,1000,0,60000,60000,1,1,0,TaskParameters);
   #elif defined(ESCAPEMENT_VERSION_HARD_PA)
      OSCreateTask(VariableDelayTask,1000,0,60000,60000,TaskParameters);
@@ -130,7 +130,7 @@ int main(void)
      OSCreateTask(VariableDelayTask,0,60000,60000,TaskParameters);
   #endif
   /* Measurement probe, 1 ms period, no payload. */
-  #if defined(ESCAPEMENT_VERSION_SOFT)
+  #if defined(ESCAPEMENT_VERSION_SOFT) || defined(ESCAPEMENT_FIRM)
      OSCreateTask(ProbeTask,20,0,1000,1000,1,1,0,NULL);
   #elif defined(ESCAPEMENT_VERSION_HARD_PA)
      OSCreateTask(ProbeTask,20,0,1000,1000,NULL);

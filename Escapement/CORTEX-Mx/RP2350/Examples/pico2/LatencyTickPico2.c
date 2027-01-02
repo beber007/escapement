@@ -48,7 +48,11 @@ static void LatencyTask(void *argument);
 int main(void)
 {
   OSInitializeSystemClocks();
-  OSCreateTask(LatencyTask,0,PERIOD,PERIOD,NULL);
+  #if defined(ESCAPEMENT_FIRM)
+     OSCreateTask(LatencyTask,0,0,PERIOD,PERIOD,1,1,0,NULL);
+  #else
+     OSCreateTask(LatencyTask,0,PERIOD,PERIOD,NULL);
+  #endif
   _OSIdleHook = Stamp;
   return OSStartMultitasking(NULL,NULL);
 } /* end of main */

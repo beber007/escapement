@@ -609,6 +609,11 @@ The items done are kept below, under Done.
 
 ### Issues closed
 
+- **(m,k)-firm tasks for the kernel on Xh3edf (after #207), 2027-01-01.** `make
+  ARCH=riscv KERNEL=XH3EDF FIRM=1` gives it the soft kernel's calls, for a unit built
+  with `EDF_MK` (`docs/api.md`, "On escapement-core's Hazard3"). escapement-core's
+  check of it passes on its simulated core and on the ULX3S, its SoC built so.
+
 - **Deadline-monotonic scheduling for the kernel on Xh3edf (after #207), 2026-12-31.**
   escapement-core's unit has, since its 6cfb149, deadline-monotonic priorities when
   built with `EDF_DM` 1. `make ARCH=riscv KERNEL=XH3EDF

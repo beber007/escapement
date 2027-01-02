@@ -77,7 +77,7 @@ int main(void)
   WATCHDOG_CTRL_CLR = WATCHDOG_ENABLE;
   OSInitializeSystemClocks();
   Buffer = OSInitBuffer(WORDS * sizeof(UINT32),OS_BUFFER_TYPE_3_SLOT,NULL);
-  #if defined(ESCAPEMENT_VERSION_SOFT)
+  #if defined(ESCAPEMENT_VERSION_SOFT) || defined(ESCAPEMENT_FIRM)
      OSCreateTask(ReaderTask,0,0,1000,1000,1,1,0,NULL);
   #else
      OSCreateTask(ReaderTask,0,1000,1000,NULL);

@@ -62,7 +62,7 @@ static void ProbeTask(void *argument);
 /* Periods and execution times are in ticks of a nanosecond. Every task is hard: (1,1)-firm
 ** under the soft kernel. The execution times are far above what the tasks take at
 ** 125 MHz. */
-#if defined(ESCAPEMENT_VERSION_SOFT)
+#if defined(ESCAPEMENT_VERSION_SOFT) || defined(ESCAPEMENT_FIRM)
    #define CreateTask(task,wcet,period,parameters) \
               OSCreateTask(task,wcet,0,period,period,1,1,0,parameters)
 #elif defined(ESCAPEMENT_VERSION_HARD_PA)

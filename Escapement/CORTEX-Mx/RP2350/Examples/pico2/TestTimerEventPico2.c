@@ -86,7 +86,7 @@ int main(void)
   /* Two pending events at most, the alarm at the priority of the application. */
   OSInitTimerEvent(2,1,EVENT_TIMER_INDEX);
   /* Each periodic task passes the event it schedules as its argument. */
-  #if defined(ESCAPEMENT_VERSION_SOFT)
+  #if defined(ESCAPEMENT_VERSION_SOFT) || defined(ESCAPEMENT_FIRM)
      event = OSCreateEventDescriptor();
      OSCreateSynchronousTask(ClearLed1Task,0,1000,0,event,NULL);
      OSCreateTask(SetLed1Task,0,0,5000,5000,1,1,0,event);

@@ -129,8 +129,13 @@ void _OSIOHandler(UINT32 irq);
 ** set, as the pico-sdk does (irq_set_priority): there is no write of one field.
 ** With the windows of registers, levels 4 to 14 are one: of the core's 16 windows, the
 ** idle task takes 1, the unit's 8 tasks, the overruns' interrupt and a fault 1 each,
-** which leaves the peripherals 5. One more trap would overwrite the first window. */
-#if defined(ESCAPEMENT_VERSION_HARD_XH3EDF) && defined(ESCAPEMENT_WINDOWS)
+** which leaves the peripherals 5. One more trap would overwrite the first window.
+** The test of optional instances (ESCAPEMENT_FIRM) takes a priority and a window more. */
+#if defined(ESCAPEMENT_FIRM) && defined(ESCAPEMENT_WINDOWS)
+   #define OS_IRQ_LOWEST_LEVEL 3u
+#elif defined(ESCAPEMENT_FIRM)
+   #define OS_IRQ_LOWEST_LEVEL 6u
+#elif defined(ESCAPEMENT_VERSION_HARD_XH3EDF) && defined(ESCAPEMENT_WINDOWS)
    #define OS_IRQ_LOWEST_LEVEL 4u
 #elif defined(ESCAPEMENT_VERSION_HARD_XH3EDF)
    #define OS_IRQ_LOWEST_LEVEL 7u

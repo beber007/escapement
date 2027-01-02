@@ -91,6 +91,16 @@ for d in "$P" "$P2" "$U3" "$U5" "$Q"; do
 done
 # LEAD is the kernel on Xh3edf's too, a count of ticks (#285).
 check taken "$P2" ARCH=riscv KERNEL=XH3EDF LEAD=1
+# FIRM=1, the (m,k)-firm tasks of the kernel on Xh3edf, with its windows and under DM.
+check taken "$P2" ARCH=riscv KERNEL=XH3EDF FIRM=1 WINDOWS=1 SCHEDULER=DEADLINE_MONOTONIC_SCHEDULING
+check refused "$P2" FIRM=1
+for d in "$P" "$U3" "$U5" "$Q"; do
+    check refused "$d" FIRM=1
+done
+check refused "$P2" ARCH=riscv KERNEL=SOFT FIRM=1
+for v in BUDGET=1 LEAD=1 LIVE=4 "BUDGET=1 UMODE=1"; do
+    check refused "$P2" ARCH=riscv KERNEL=XH3EDF FIRM=1 $v
+done
 check taken "$P2" ARCH=riscv KERNEL=XH3EDF LEAD=65535
 check taken "$P2" ARCH=riscv KERNEL=XH3EDF LIVE=4 BUDGET=1 WINDOWS=1 UMODE=1 LEAD=2
 for v in 0 01 65536 1x; do
@@ -138,6 +148,7 @@ switch "$P2" RUN
 switch "$P2" DEEP
 switch "$P2" BUDGET ARCH=riscv KERNEL=XH3EDF
 switch "$P2" WINDOWS ARCH=riscv KERNEL=XH3EDF
+switch "$P2" FIRM ARCH=riscv KERNEL=XH3EDF
 switch "$P2" UMODE ARCH=riscv KERNEL=XH3EDF BUDGET=1
 for o in FAST FLASH TRACE WCET; do
     switch "$U3" "$o"
