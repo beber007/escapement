@@ -723,11 +723,10 @@ running. The kernel then tests it, and runs it or drops it. What to know:
   same instances.
 - An arrival that finds an admitted instance not started yet is an overrun. The soft
   kernel replaces that instance without a word.
-- Under deadline-monotonic scheduling, as with the soft kernel, the test does not count
-  an event-driven task of a longer deadline than the instance: it may miss its deadline.
-- Under deadline-monotonic scheduling, the test counts an event-driven task's instances
-  whole, from the time of the test. The soft kernel cuts the last one at the deadline,
-  and starts from the task's last deadline if it is still ahead: it admits more.
+- Under deadline-monotonic scheduling, the test counts every event-driven task, its
+  instances whole, from the time of the test. The soft kernel leaves out those of a longer
+  deadline than the instance, cuts the last one at the deadline, and starts from the
+  task's last deadline if it is still ahead: it admits more.
 - `OSGetTaskInstance` is for the task's own code, not for an interrupt's handler nor a
   hook: called there, it may count the instance twice.
 - `OSCreateTask` refuses a first arrival, `startInstance` periods after the start, of
