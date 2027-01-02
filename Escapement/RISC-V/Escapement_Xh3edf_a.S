@@ -14,7 +14,8 @@
 ** preempts the task at depth d: the handler, entered at that level, claims the slot
 ** (EDFNEXT), which pushes it on the unit's stack, and calls its task interrupts on, at
 ** the level of line d, so that only line d + 1 and the devices, at 8 to 15, or 11 to 15
-** under ESCAPEMENT_WINDOWS, preempt it.
+** under ESCAPEMENT_WINDOWS, preempt it. Under ESCAPEMENT_FIRM, each of these priorities
+** is one higher, and the unit's last line at 0 (ExternalAdmit).
 ** A task in machine mode never returns: it ends with OSEndTask, or
 ** OSSuspendSynchronousTask for an event-driven one, which call _OSXh3edfEndTask
 ** interrupts off. That takes the stack back to the registers the handler pushed once
@@ -203,6 +204,7 @@
 .extern _OSStackBasePointer
 .extern _OSXh3edfTasks
 .extern _OSXh3edfOverrun
+.extern _OSXh3edfAdmit
 .extern _OSXh3edfIdleLoop
 .extern _OSIOHandler
 .extern _OSFault
@@ -260,7 +262,23 @@ ExternalNext:
     csrci mstatus, 8
     j    ExternalNext
     USER_SP External
+#ifdef ESCAPEMENT_FIRM
+/* An optional instance waits: the kernel tests it, interrupts on, every other line being
+** above this one. One admitted takes a trap of its own, after the mret. */
+ExternalAdmit:
+    li   t0, XH3EDF_OPT_ENTER
+    csrw XH3EDF_EDFOPT, t0           /* a task that preempts the test is charged */
+    csrsi mstatus, 8
+    call _OSXh3edfAdmit              /* returns with the interrupts off */
+    li   t0, XH3EDF_OPT_LEAVE
+    csrw XH3EDF_EDFOPT, t0
+    j    ExternalDone
+#endif
 ExternalClaim:
+#ifdef ESCAPEMENT_FIRM
+    li   t0, XH3EDF_IRQ_ADMIT
+    beq  a0, t0, ExternalAdmit
+#endif
     csrr a1, XH3EDF_EDFNEXT
     bltz a1, ExternalNext            /* the slot was claimed below: the line has fallen */
     /* The registers kept and the base of the stack, pushed once a claim succeeds. */

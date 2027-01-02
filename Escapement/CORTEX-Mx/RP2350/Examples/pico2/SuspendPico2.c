@@ -70,7 +70,7 @@ int main(void)
      OSInitProcessorSpeed();
   #endif
   Event = OSCreateEventDescriptor();
-  #if defined(ESCAPEMENT_VERSION_SOFT)
+  #if defined(ESCAPEMENT_VERSION_SOFT) || defined(ESCAPEMENT_FIRM)
      OSCreateTask(SignalTask,0,0,1000,1000,1,1,0,NULL);
      OSCreateSynchronousTask(SuspendTask,0,100,0,Event,NULL);
   #elif defined(ESCAPEMENT_VERSION_HARD_PA)

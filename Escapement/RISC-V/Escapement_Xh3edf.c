@@ -19,20 +19,33 @@ void _OSXh3edfIdleLoop(void);   // called by _OSXh3edfIdle (Escapement_Xh3edf_a.
    __asm volatile ("csrw " OS_CSR_XSTR(csr) ", %0" :: "r"((UINT32)(value)) : "memory")
 
 /* _OSXh3edfInitialize: Called by OSStartMultitasking, interrupts off. Line d of the unit,
-** interrupt XH3EDF_IRQ_BASE + d, at priority d, four a window of meipra, sixteen a window
+** interrupt XH3EDF_IRQ_BASE + d, at priority d, or d + 1 under ESCAPEMENT_FIRM, whose
+** last line is at 0; four a window of meipra, sixteen a window
 ** of meiea and meifa (RP2350 datasheet, 3.8.6.1), as escapement-core's sw/edf/edf.c sets
 ** them: the line of a deeper task higher, so that it preempts the shallower ones only,
 ** and the devices above them all (_OSIRQSetPriority, Escapement_RISCV.h). The timer
 ** interrupt, which the overruns raise, is enabled interrupts off: OSStartMultitasking
-** clears the bits an image before this one left in EDFOVR before it unmasks them. */
+** clears the bits an image before this one left in EDFOVR before it unmasks them.
+** Under ESCAPEMENT_FIRM the last line, of the tests of optional instances, takes priority
+** 0 and the others one more each: any task preempts a test. */
+#ifdef ESCAPEMENT_FIRM
+   #define ABOVE_ADMIT 0x1111u
+#else
+   #define ABOVE_ADMIT 0u
+#endif
 void _OSXh3edfInitialize(void)
 {
   UINT32 d;
   for (d = 0; d < XH3EDF_SLOTS; d += 4)
-     OS_CSR_WRITE(OS_CSR_MEIPRA, (d | (d + 1) << 4 | (d + 2) << 8 | (d + 3) << 12) << 16 |
-                                 (XH3EDF_IRQ_BASE + d) / 4);
+     OS_CSR_WRITE(OS_CSR_MEIPRA, ((d | (d + 1) << 4 | (d + 2) << 8 | (d + 3) << 12) +
+                                  ABOVE_ADMIT) << 16 | (XH3EDF_IRQ_BASE + d) / 4);
   _OSCSRClear(OS_CSR_MEIFA, ((1u << XH3EDF_SLOTS) - 1) << 16 | XH3EDF_IRQ_BASE / 16);
   _OSCSRSet(OS_CSR_MEIEA, ((1u << XH3EDF_SLOTS) - 1) << 16 | XH3EDF_IRQ_BASE / 16);
+  #ifdef ESCAPEMENT_FIRM
+     _OSCSRClear(OS_CSR_MEIPRA, 0xF000u << 16 | XH3EDF_IRQ_ADMIT / 4);
+     _OSCSRClear(OS_CSR_MEIFA, 1u << 31 | XH3EDF_IRQ_ADMIT / 16);
+     _OSCSRSet(OS_CSR_MEIEA, 1u << 31 | XH3EDF_IRQ_ADMIT / 16);
+  #endif
   #ifdef ESCAPEMENT_UMODE
      __asm volatile ("csrw mscratch, zero");   // machine mode runs (MACHINE_STACK)
   #endif

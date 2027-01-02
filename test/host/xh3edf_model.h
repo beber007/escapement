@@ -45,6 +45,15 @@
 #define XH3EDF_EDFMAX   0xbd6   /* the most cycles of its instances that ended */
 #define XH3EDF_EDFRUN   0xbd7   /* the cycles so far of the task on top */
 
+/* (m,k)-firm slots, which a unit built with EDF_MK 1 has. */
+#define XH3EDF_EDFMK    0xbd8   /* the slot's m in 7:0, k in 15:8, accumulator in 23:16 */
+#define XH3EDF_EDFOPT   0xbd9   /* written: an order, a slot in 3:0; read: those waiting */
+#define XH3EDF_EDFSRV   0xbda   /* read: the server's last deadline */
+#define XH3EDF_OPT_TRY     0x10u
+#define XH3EDF_OPT_ADMIT   0x20u
+#define XH3EDF_OPT_DROP    0x30u
+#define XH3EDF_OPT_WAITING 0xFFFFu
+
 /* The width of the counts of cycles, EDF_BUDGET_BITS: 0 for a unit without budgets,
 ** where an access to the four registers above stops the test. */
 #ifndef HOST_XH3EDF_BUDGET_BITS
@@ -68,6 +77,11 @@
 /* Whether the unit is built with EDF_DM 1, as it is unless a test clears this: without,
 ** bit 3 of EDFCTRL reads 0 and does nothing. */
 extern BOOL HostXh3edfHasDM;
+/* Whether it is built with EDF_MK 1, as it is unless a test clears this: without, an
+** access to EDFMK, EDFOPT or EDFSRV, an illegal instruction there, stops the test. */
+extern BOOL HostXh3edfHasMK;
+/* A test may set it to have time pass, or an interrupt come, just before a read. */
+extern void (*HostXh3edfReadHook)(UINT32 csr);
 /* The unit as its reset leaves it. */
 void HostXh3edfReset(void);
 /* csrr and csrw of one of the CSRs above. The read of EDFNEXT claims, as on the core.
@@ -79,6 +93,9 @@ void HostXh3edfTick(void);
 /* The line the unit raises: d with d tasks on its stack, the external interrupt
 ** EDF_IRQ_BASE + d on the core, or -1 when no slot preempts. */
 int HostXh3edfRequest(void);
+/* Whether the unit raises its last line: an optional instance waits for the kernel's
+** test, no slot is ready and no task runs. */
+BOOL HostXh3edfAdmission(void);
 /* Whether the unit raises the core's timer interrupt (mip.MTIP): a bit of EDFOVR set. */
 BOOL HostXh3edfOverrun(void);
 /* The task on top of the stack runs that many cycles, which the unit counts for it: the

@@ -137,8 +137,9 @@
 #ifdef ESCAPEMENT_BUDGET
    #error "ESCAPEMENT_BUDGET is not an option of this kernel"
 #endif
-/* Nor has another kernel its windows of registers or its user mode. */
-#ifdef ESCAPEMENT_WINDOWS
+/* Nor has another kernel its windows of registers or its user mode. The kernel on Xh3edf
+** built with ESCAPEMENT_FIRM takes this API, and its windows alone. */
+#if defined(ESCAPEMENT_WINDOWS) && !defined(ESCAPEMENT_FIRM)
    #error "ESCAPEMENT_WINDOWS is not an option of this kernel"
 #endif
 #ifdef ESCAPEMENT_LEAD
@@ -146,6 +147,15 @@
 #endif
 #ifdef ESCAPEMENT_UMODE
    #error "ESCAPEMENT_UMODE is not an option of this kernel"
+#endif
+
+/* The (m,k)-firm tasks of the kernel on Xh3edf (docs/api.md, "On escapement-core's
+** Hazard3"), for a unit that has them. This kernel has its own without an option. */
+#if defined(ESCAPEMENT_FIRM) && !defined(ESCAPEMENT_VERSION_HARD_XH3EDF)
+   #error "ESCAPEMENT_FIRM is an option of the kernel on Xh3edf"
+#endif
+#if defined(ESCAPEMENT_FIRM) && defined(ESCAPEMENT_MEASURE_WCET)
+   #error "The kernel on Xh3edf measures no execution times"
 #endif
 
 /* REAL-TIME SCHEDULING MODE --------------------------------------------------------- */
@@ -208,7 +218,8 @@ void *OSMalloc(UINT16 size);
 ** task is counted in timer ticks (1 us on the RP2040 and RP2350) in two parts: whole
 ** cycles of 2^30 ticks (periodCycles) and a remainder (periodOffset):
 **            P = periodCycles * 2^30 + periodOffset
-** The longest period, 2^46 ticks, is about 2.2 years at 1 MHz.
+** The longest period, 2^46 ticks, is about 2.2 years at 1 MHz. Under ESCAPEMENT_FIRM, a
+** period stays below 2^31 ticks.
 ** Parameters:
 **   (1) Pointer to the task's code;
 **   (2) (INT32) wcet (worst-case execution time): Number of cycles needed to execute the
@@ -228,7 +239,8 @@ void *OSMalloc(UINT16 size);
 **   function fails when memory runs out, on a period, a deadline, a wcet, an m or a k
 **   outside its limits, on a first arrival, startInstance periods after the start, of
 **   65535 cycles of 2^30 or more, or, under DM, on one task more than the kernel can
-**   count (docs/api.md). It does not check startInstance against k. */
+**   count (docs/api.md). Under ESCAPEMENT_FIRM, the first arrival's bound is 2^31 ticks.
+**   It does not check startInstance against k. */
 BOOL OSCreateTask(void task(void *), INT32 wcet, UINT16 periodCycles, INT32 periodOffset,
                   INT32 deadline, UINT8 m, UINT8 k, UINT8 startInstance, void *argument);
 

@@ -6,7 +6,8 @@
 ** core's windows (Escapement_Xh3edf_a.S, #238), which nothing on the host has.
 ** Built by make ARCH=riscv KERNEL=XH3EDF WINDOWS=1 alone, for escapement-core's SoC.
 **
-** The deepest nesting the kernel lets happen, but the overruns' interrupt and a fault:
+** The deepest nesting the kernel lets happen, but the overruns' interrupt, a fault and,
+** with FIRM=1, the test of an optional instance:
 ** the unit's 8 slots, then a peripheral's interrupt at each level. Task i has the
 ** period 200 + 5i ticks and the deadline 200 - 24i: all released together at 0, they
 ** arrive 5 ticks apart from the first period on, 10 from the second, each of an earlier
@@ -102,7 +103,11 @@ int main(void)
   UINT32 i;
   OSInitializeSystemClocks();
   for (i = 0; i < XH3EDF_SLOTS; i++)
-     OSCreateTask(Task,0,200 + 5 * i,200 - 24 * i,(void *)i);
+     #if defined(ESCAPEMENT_FIRM)
+        OSCreateTask(Task,0,0,200 + 5 * i,200 - 24 * i,1,1,0,(void *)i);
+     #else
+        OSCreateTask(Task,0,200 + 5 * i,200 - 24 * i,(void *)i);
+     #endif
   for (i = 0; i < DEVICES; i++) {
      UINT32 irq = Lines[i];
      Devices[i].Handler = DeviceHandler;

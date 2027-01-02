@@ -617,6 +617,7 @@ release does not hold it to the 8 hours of endurance, and ships none of its imag
   (`ESCAPEMENT_LEAD`), below.
 - Tasks in user mode, `make ARCH=riscv KERNEL=XH3EDF BUDGET=1 UMODE=1`
   (`ESCAPEMENT_UMODE`), below.
+- (m,k)-firm tasks, `make ARCH=riscv KERNEL=XH3EDF FIRM=1` (`ESCAPEMENT_FIRM`), below.
 - EDF, or DM on a unit built with `EDF_DM` 1, which escapement-core's SoC is not yet:
   `make ARCH=riscv KERNEL=XH3EDF SCHEDULER=DEADLINE_MONOTONIC_SCHEDULING`. The pool is
   for EDF, as the hard kernel's.
@@ -702,6 +703,36 @@ work does not shrink, the start is steadier. What to know:
   instance. An instance released when its task is deleted may start up to `LEAD` ticks
   before its arrival.
 - The event-driven tasks do not wait: their releases have no arrival known in advance.
+
+**(m,k)-firm tasks.** Under `FIRM=1`, the kernel takes the soft kernel's calls
+(`EscapementSoft.h`) in place of the hard kernel's. Of any *k* consecutive instances of
+a task, *m* are mandatory. An optional one waits until no other task is ready or
+running. The kernel then tests it, and runs it or drops it. What to know:
+
+- The unit must be built with `EDF_MK`. On another, the start takes an illegal
+  instruction.
+- `BUDGET`, `LEAD`, `LIVE` and `UMODE` do not go with `FIRM=1`.
+- The test trusts the execution time each task declares. An optional instance admitted
+  runs at its task's normal priority: one that runs longer may delay a mandatory one.
+- That time must hold what the kernel takes to preempt another task and to go back to it,
+  which the unit does not count: some 160 cycles without `WINDOWS=1` (2027-01-01,
+  escapement-core's simulator). Without it, an instance admitted may end late.
+- A mandatory task that arrives during the test preempts it.
+- The test counts the mandatory instances exactly, where the soft kernel rounds up, and
+  keeps a margin, two ticks at 150 cycles a tick: the two kernels do not always admit the
+  same instances.
+- An arrival that finds an admitted instance not started yet is an overrun. The soft
+  kernel replaces that instance without a word.
+- Under deadline-monotonic scheduling, as with the soft kernel, the test does not count
+  an event-driven task of a longer deadline than the instance: it may miss its deadline.
+- Under deadline-monotonic scheduling, the test counts an event-driven task's instances
+  whole, from the time of the test. The soft kernel cuts the last one at the deadline,
+  and starts from the task's last deadline if it is still ahead: it admits more.
+- `OSGetTaskInstance` is for the task's own code, not for an interrupt's handler nor a
+  hook: called there, it may count the instance twice.
+- `OSCreateTask` refuses a first arrival, `startInstance` periods after the start, of
+  2^31 ticks or more.
+- The devices' levels 6 to 14 are one, 3 to 14 with `WINDOWS=1`.
 
 **User mode.** Under `BUDGET=1 UMODE=1` (`ESCAPEMENT_UMODE`), a task can run in the
 core's user mode, where the core's memory protection lets it write one region alone,

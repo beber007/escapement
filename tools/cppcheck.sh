@@ -49,7 +49,8 @@ arm() {   # arm LABEL OPTIONS PORT_DIR EXAMPLE_DIR SOURCES...
     # shellcheck disable=SC2086  # the options, one word each
     cppcheck --quiet --error-exitcode=1 --inline-suppr --std=c99 -U__riscv \
         -UESCAPEMENT_VERSION_HARD_XH3EDF -UESCAPEMENT_BUDGET \
-        -UESCAPEMENT_WINDOWS -UESCAPEMENT_UMODE -UESCAPEMENT_LEAD $options \
+        -UESCAPEMENT_WINDOWS -UESCAPEMENT_UMODE -UESCAPEMENT_LEAD \
+        -UESCAPEMENT_FIRM $options \
         --enable=warning,portability,performance --platform=arm32-wchar_t4 \
         -I "$example" -I "$port" -I "$M" -I "$K" "$@"
 }
@@ -203,6 +204,19 @@ cppcheck --quiet --error-exitcode=1 --inline-suppr --std=c99 -D__riscv \
     --platform=unix32 -I "$P2/Examples/pico2" -I "$P2" -I "$R" -I "$M" -I "$K" \
     "$K/EscapementHardXh3edf.c" "$R"/*.c "$P2/Escapement_Core1.c" \
     "$P2/Examples/pico2/WindowsPico2.c" "$P2/Examples/pico2/UserPico2.c"
+# Its (m,k)-firm tasks, the soft kernel's API, and the examples that read it.
+for s in EARLIEST_DEADLINE_FIRST DEADLINE_MONOTONIC_SCHEDULING; do
+    echo "== $P2, RISC-V, KERNEL=XH3EDF FIRM=1 SCHEDULER=$s"
+    # shellcheck disable=SC2046  # one file per example
+    cppcheck --quiet --error-exitcode=1 --inline-suppr --std=c99 -D__riscv \
+        -DESCAPEMENT_VERSION_HARD_XH3EDF -DESCAPEMENT_FIRM -DSCHEDULER_REAL_TIME_MODE=$s \
+        --enable=warning,portability,performance \
+        --platform=unix32 -I "$P2/Examples/pico2" -I "$P2" -I "$R" -I "$M" -I "$K" \
+        "$K/EscapementHardXh3edf.c" "$R"/*.c \
+        $(for e in TaskLED UARTSenders TestTimerEvent TaskWrap IPC Soak FourSlotCores \
+                   ThreeSlotCores FIFOCores Latency LatencyTick Suspend StackGuard; do
+              echo "$P2/Examples/pico2/${e}Pico2.c"; done)
+done
 echo "== $P2, RISC-V, KERNEL=XH3EDF LIVE=4"
 cppcheck --quiet --error-exitcode=1 --inline-suppr --std=c99 -D__riscv \
     -DESCAPEMENT_VERSION_HARD_XH3EDF -DESCAPEMENT_LIVE_TASKS=4 \
@@ -226,8 +240,10 @@ cppcheck --quiet --error-exitcode=1 --inline-suppr --std=c99 \
 # The kernel on Xh3edf on the model of the unit, with its test (#207), without its pool
 # and with it, as test_xh3kernel_live, with its budgets too, as test_xh3kernel_budget,
 # and with its user mode or its early release besides, as test_xh3kernel_user and
-# test_xh3kernel_lead, and under deadline-monotonic scheduling, as test_xh3kernel_dm.
-for options in "" -DHOST_SCHEDULER=2 -DESCAPEMENT_LIVE_TASKS=4 \
+# test_xh3kernel_lead, under deadline-monotonic scheduling, as test_xh3kernel_dm, and
+# under each with its (m,k)-firm tasks, as test_xh3kernel_firm and _firm_dm.
+for options in "" -DHOST_SCHEDULER=2 -DESCAPEMENT_LIVE_TASKS=4 -DESCAPEMENT_FIRM \
+               "-DESCAPEMENT_FIRM -DHOST_SCHEDULER=2" \
                "-DESCAPEMENT_LIVE_TASKS=4 -DESCAPEMENT_BUDGET" \
                "-DESCAPEMENT_LIVE_TASKS=4 -DESCAPEMENT_BUDGET -DESCAPEMENT_UMODE" \
                "-DESCAPEMENT_LIVE_TASKS=4 -DESCAPEMENT_BUDGET -DESCAPEMENT_LEAD=2"; do

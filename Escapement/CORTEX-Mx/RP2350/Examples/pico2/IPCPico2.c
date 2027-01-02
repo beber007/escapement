@@ -77,7 +77,7 @@ int main(void)
   Drain = OSCreateEventDescriptor();
   /* Deadlines, and under deadline-monotonic scheduling priorities: the Drainer first,
   ** then the Poker, then the Filler. */
-  #if defined(ESCAPEMENT_VERSION_SOFT)
+  #if defined(ESCAPEMENT_VERSION_SOFT) || defined(ESCAPEMENT_FIRM)
      OSCreateSynchronousTask(DrainerTask,50,400,64,Drain,NULL);
      OSCreateTask(PokerTask,50,0,1000,1000,1,1,0,NULL);
      OSCreateTask(FillerTask,3000,0,5000,5000,1,1,0,NULL);

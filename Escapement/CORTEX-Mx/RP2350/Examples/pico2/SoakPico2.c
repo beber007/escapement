@@ -97,7 +97,7 @@ volatile struct {
 } Results;
 
 #ifdef SOAK_FIRM
-   #ifndef ESCAPEMENT_VERSION_SOFT
+   #ifndef ESCAPEMENT_VERSION_SOFT   // the kernel on Xh3edf has no slot for a ninth task
       #error SOAK_FIRM needs the soft kernel
    #endif
    #define FIRM_PERIOD 5000
@@ -196,7 +196,7 @@ static void CountLate(volatile UINT32 *bins, UINT32 late);
 
 /* Task creation for each kernel: (1,1)-firm, that is hard, tasks for the soft one. The
 ** power-aware kernel runs on the Arm cores only. */
-#if defined(ESCAPEMENT_VERSION_SOFT)
+#if defined(ESCAPEMENT_VERSION_SOFT) || defined(ESCAPEMENT_FIRM)
    #define PERIODIC(task,wcet,period) OSCreateTask(task,wcet,0,period,period,1,1,0,NULL)
    #define EVENT_DRIVEN(task,wcet,workload,event) \
               OSCreateSynchronousTask(task,wcet,workload,32,event,NULL)

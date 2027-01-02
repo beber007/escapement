@@ -46,6 +46,18 @@
 #define XH3EDF_EDFMAX  0xbd6   /* the most cycles of its instances that ended */
 #define XH3EDF_EDFRUN  0xbd7   /* the cycles so far of the task on top */
 
+/* (m,k)-firm slots, which a unit built with EDF_MK 0 does not have: an access is then an
+** illegal instruction. The kernel makes one under ESCAPEMENT_FIRM alone. */
+#define XH3EDF_EDFMK   0xbd8   /* the slot's m in 7:0, k in 15:8, accumulator in 23:16 */
+#define XH3EDF_EDFOPT  0xbd9   /* written: an order, a slot in 3:0; read: those waiting */
+#define XH3EDF_EDFSRV  0xbda   /* read: the server's last deadline */
+#define XH3EDF_OPT_TRY     0x10u      /* opens the test of the slot's instance */
+#define XH3EDF_OPT_ADMIT   0x20u      /* releases it, if no slot is ready */
+#define XH3EDF_OPT_DROP    0x30u
+#define XH3EDF_OPT_ENTER   0x40       /* the test's handler entered, then left: between */
+#define XH3EDF_OPT_LEAVE   0x80       /* the two, a task that preempts it is charged */
+#define XH3EDF_OPT_WAITING 0xFFFFu    /* read: a bit a slot */
+
 #define XH3EDF_CTRL_ENABLE  1u
 #define XH3EDF_CTRL_TIES    2u
 #define XH3EDF_CTRL_USER    4u   /* user mode may read the time */
@@ -57,6 +69,8 @@
 ** slot preempts the task at depth d (hazard3_edf.v). */
 #define XH3EDF_SLOTS    8
 #define XH3EDF_IRQ_BASE 64
+/* The last line: an optional instance waits for its test, and nothing runs. */
+#define XH3EDF_IRQ_ADMIT (XH3EDF_IRQ_BASE + 15)
 
 /* The core's cycles in a tick: 150, a microsecond at the RP2350's 150 MHz, TIMER0's tick
 ** there; on escapement-core's simulated SoC, at 18.75 MHz, 8 us, as its own images take

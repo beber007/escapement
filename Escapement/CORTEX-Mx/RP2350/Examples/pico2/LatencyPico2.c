@@ -64,7 +64,7 @@ int main(void)
   ** leaves running. */
   WATCHDOG_CTRL_CLR = WATCHDOG_ENABLE;
   OSInitializeSystemClocks();
-  #if defined(ESCAPEMENT_VERSION_SOFT)
+  #if defined(ESCAPEMENT_VERSION_SOFT) || defined(ESCAPEMENT_FIRM)
      OSCreateTask(LatencyTask,0,0,1000,1000,1,1,0,NULL);
   #else
      OSCreateTask(LatencyTask,0,1000,1000,NULL);

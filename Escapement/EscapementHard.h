@@ -288,6 +288,10 @@ UINT32 OSGetTaskOverruns(void);
 #if defined(ESCAPEMENT_LEAD) && !defined(ESCAPEMENT_VERSION_HARD_XH3EDF)
    #error "ESCAPEMENT_LEAD is not an option of this kernel"
 #endif
+/* So are its (m,k)-firm tasks, whose API is EscapementSoft.h's. */
+#if defined(ESCAPEMENT_FIRM)
+   #error "ESCAPEMENT_FIRM is not an option of this kernel"
+#endif
 
 /* BUDGETS -------------------------------------------------------------------------- */
 /* Built with ESCAPEMENT_BUDGET (make ARCH=riscv KERNEL=XH3EDF BUDGET=1), the kernel on

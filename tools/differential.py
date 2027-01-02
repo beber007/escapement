@@ -29,8 +29,8 @@ times; the trace counts time from the start. At every instant of a trace:
   by response-time analysis for deadline-monotonic scheduling, the power-aware kernels
   having to keep that at the speeds they pick;
 - under EDF at the fastest speed (hard_edf, soft_edf, their _wcet builds, hard_edf_live
-  and the builds of UNIT_ORDER but xh3_dm), every task periodic and none overrunning,
-  within the worst response Spuri's analysis gives its task (tools/response_times.py,
+  and the builds of UNIT_ORDER but xh3_dm and xh3_firm_dm), every task periodic and
+  none overrunning, within the worst response Spuri's analysis gives its task (tools/response_times.py,
   without the kernel's costs, which the host does not have);
 - the timer interrupts only at a release, and once at an instant (lines "I"): the kernel
   has no periodic tick. Not on the builds of UNIT_ORDER, where a unit of the processor
@@ -40,10 +40,11 @@ times; the trace counts time from the start. At every instant of a trace:
   deadline; the second run of each such set gives each instance a time of its own, and
   counts the drops a WCET schedule, or the same test at a later point, would have admitted.
 
-Then a third as many sets that overrun, periodic tasks or, for the soft kernel, (m,k)-firm
-ones half the time, one instance of one task taking 1.2 to 3 times its period, the hook of
-the trace going on (EscapementHard.h, "OVERRUNS"), half of them with the timer interrupt
-taken at the kernel's barriers, test/host checking the ready queue whole meanwhile:
+Then a third as many sets that overrun, periodic tasks or, for the builds of FIRM,
+(m,k)-firm ones half the time, one instance of one task taking 1.2 to 3 times its period,
+the hook of the trace going on (EscapementHard.h, "OVERRUNS"), half of them with the timer
+interrupt taken at the kernel's barriers, test/host checking the ready queue whole
+meanwhile:
 the same checks but for the deadlines, which an overload breaks, and each release that
 finds an instance of its task unfinished skipped, the very releases the kernel tells
 ("O"), computed here apart; under EDF the late instance keeps its deadline.
@@ -70,12 +71,14 @@ queue of event-driven tasks and writes the release to the unit, at the signal if
 waits on its event, at its suspension if it runs; the unit then gives the deadlines in
 the order instances() takes for it, so its sets are checked as xh3_model's. xh3_dm is
 that kernel under deadline-monotonic scheduling, checked as hard_dm: there is no server,
-and the order of the signals of one instant changes nothing.
+and the order of the signals of one instant changes nothing. xh3_firm and xh3_firm_dm are
+both with (m,k)-firm tasks, whose test counts the mandatory instances exactly.
 
   python3 tools/differential.py                 every build, 300 task sets each
   python3 tools/differential.py xh3_model       the model of Xh3edf alone
   python3 tools/differential.py xh3_edf         the kernel on that model
   python3 tools/differential.py xh3_dm          the same, deadline-monotonic
+  python3 tools/differential.py xh3_firm        the same, (m,k)-firm tasks; xh3_firm_dm
   python3 tools/differential.py hard_edf 2000   one build, more sets
   python3 tools/differential.py --self-test     faulty traces must be caught
   BUILD=build-O2 python3 tools/differential.py  the binaries of another build of test/host
@@ -117,14 +120,17 @@ BUILDS = ["hard_edf", "hard_dm", "soft_edf", "soft_dm", "pa_edf", "pa_dm", "pa_e
 # as the kernels do, then the signals in the order they are written, where the kernels'
 # order is that of the tasks (instances()). Run after BUILDS, and no build of
 # tools/exhaustive.py, which takes its own from BUILDS.
-UNIT_ORDER = ["xh3_model", "xh3_edf", "xh3_dm"]
+UNIT_ORDER = ["xh3_model", "xh3_edf", "xh3_dm", "xh3_firm", "xh3_firm_dm"]
 BINARIES = {"xh3_model": "test_xh3edf", "xh3_edf": "test_xh3kernel",
-            "xh3_dm": "test_xh3kernel_dm"}
+            "xh3_dm": "test_xh3kernel_dm", "xh3_firm": "test_xh3kernel_firm",
+            "xh3_firm_dm": "test_xh3kernel_firm_dm"}
 # The builds whose kernel starts its unit's time at 0: their sets run from the phase 0,
 # those drawn to cross the wraparound with the signals drawn about it (nth_set()).
-FROM_ZERO = {"xh3_edf", "xh3_dm"}
+FROM_ZERO = {"xh3_edf", "xh3_dm", "xh3_firm", "xh3_firm_dm"}
+# The builds that take (m,k)-firm tasks.
+FIRM = {"soft_edf", "soft_dm", "soft_edf_wcet", "soft_dm_wcet", "xh3_firm", "xh3_firm_dm"}
 DEADLINE_MONOTONIC = {"hard_dm", "soft_dm", "pa_dm", "pa_dmslack", "hard_dm_wcet",
-                      "soft_dm_wcet", "pa_dm_u3", "pa_dmslack_u3", "xh3_dm"}
+                      "soft_dm_wcet", "pa_dm_u3", "pa_dmslack_u3", "xh3_dm", "xh3_firm_dm"}
 # The work done per tick at each operating point of a power-aware build is in
 # tools/speed_reference.py (rates_of); the other builds run at the fastest only.
 DURATION = 6000
@@ -622,6 +628,8 @@ def check(build, tasks, trace, speeds=True, phase=0, decisions=None, overruns=Fa
     # The decisions on optional instances are checked against the WCETs, which a set that
     # overruns breaks: left out there.
     firm_only = all(x["kind"] == "F" for x in tasks) and not overruns
+    # The unit holds each pattern, and its kernel counts the mandatory instances exactly.
+    rounded = build not in UNIT_ORDER
 
     def decide(t, admitted=None):
         """The optional instances the kernel decided on by t, nothing else due: admitted
@@ -659,7 +667,7 @@ def check(build, tasks, trace, speeds=True, phase=0, decisions=None, overruns=Fa
                     decisions["examined_sum"] += examined
         if admitted is not None:
             j = next(j for j, pending in jobs.items() if admitted in pending)
-            if not any(admission_test(tasks, j, admitted, at) for at in admitted[6] + [t]):
+            if not any(admission_test(tasks, j, admitted, at, rounded) for at in admitted[6] + [t]):
                 raise Failure("t=%d: an optional instance of task %d starts that the "
                               "admission test refuses, at %s" % (t, j, admitted[6] + [t]))
             admitted.append("admitted")
@@ -696,7 +704,7 @@ def check(build, tasks, trace, speeds=True, phase=0, decisions=None, overruns=Fa
             return
         if any(other[5] and other[5] - 1 >= job[8][0] for other in job[8][2]):
             return
-        if admission_test(tasks, i, job, job[8][0]):
+        if admission_test(tasks, i, job, job[8][0], rounded):
             raise Failure("t=%d: an optional instance of task %d released at %d is dropped "
                           "that the admission test admits" % (job[8][0], i, job[0]))
         if decisions is not None:
@@ -711,7 +719,8 @@ def check(build, tasks, trace, speeds=True, phase=0, decisions=None, overruns=Fa
             return
         for j, pending in jobs.items():
             for job in pending:
-                if len(job) > 9 and job[9] == "dropped" and admission_test(tasks, j, job, t):
+                if len(job) > 9 and job[9] == "dropped" and \
+                        admission_test(tasks, j, job, t, rounded):
                     job[9] = "later"
                     decisions["later"] += 1
 
@@ -1222,7 +1231,7 @@ def nth_set(build, seed, n, rng=None):
         rng = random.Random("%s-%d" % (build, seed))
         for _ in range(n):
             nth_set(build, seed, _, rng)
-    if build.startswith("soft") and rng.random() < 0.5:
+    if build in FIRM and rng.random() < 0.5:
         tasks = draw_firm(rng, build in DEADLINE_MONOTONIC)
     else:
         tasks = draw(rng, build in DEADLINE_MONOTONIC)
@@ -1281,8 +1290,8 @@ def nth_overrun(build, seed, n, rng=None):
     if rng is None:
         rng = random.Random("%s-%d-overrun" % (build, seed))
         for _ in range(n):
-            draw_overrun(rng, build in DEADLINE_MONOTONIC, firm_too=build.startswith("soft"))
-    tasks = draw_overrun(rng, build in DEADLINE_MONOTONIC, firm_too=build.startswith("soft"))
+            draw_overrun(rng, build in DEADLINE_MONOTONIC, firm_too=build in FIRM)
+    tasks = draw_overrun(rng, build in DEADLINE_MONOTONIC, firm_too=build in FIRM)
     wrap = random.Random("%s-%d-%d-overrun-wrap" % (build, seed, n))
     phase = 0x40000000 - wrap.randint(1, DURATION) if wrap.random() < 0.5 else 0
     # Half of them with the timer interrupt taken at the kernel's barriers too, where
@@ -1329,8 +1338,8 @@ def main():
                     tasks = [dict(t, each=[light.randint(1, t["wcet"])
                                            for _ in range(DURATION // t["period"] + 1)])
                              for t in tasks]
-                    check(build, tasks, run(build, tasks, phase), phase=phase,
-                          decisions=decisions)
+                    check(build, tasks, run(build, tasks, phase, written=written),
+                          phase=phase, decisions=decisions, written=written)
             except (Failure, subprocess.TimeoutExpired) as e:
                 failed += isinstance(e, Failure)
                 late += not isinstance(e, Failure)
